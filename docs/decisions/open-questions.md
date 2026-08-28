@@ -24,6 +24,7 @@ timestamptz` et `error text`, qui impliquent nécessairement une mise à jour ap
 UPDATE`), car le traitement légitime des webhooks échouerait.
 
 **Résolution retenue.** Scinder en deux tables :
+
 - `payment_webhooks` — preuve brute **strictement immuable** : `id`, `provider`, `event_id`
   (unique), `payload jsonb`, `signature_valid`, `received_at` ;
 - `payment_webhook_processing` — état mutable : `webhook_id`, `attempts`, `processed_at`, `error`,
@@ -48,6 +49,7 @@ production, sur des tables append-only — une migration `integer → bigint` y 
 risque élevé.
 
 **Résolution retenue.**
+
 - Montants **unitaires** (par réservation, par ligne de tarif) : `integer` — le panier maximum
   documenté est de 40 000 MAD = 4 M centimes, largement dans les bornes.
 - Montants **agrégés ou de solde** (`payout_batches.total_cents`,
@@ -65,7 +67,7 @@ risque élevé.
 slot_id, pax, expires_at = now() + 15 min)`, mais aucune table de holds ne figure au schéma des
 disponibilités (§5.3), qui ne comporte que le compteur `availability_slots.capacity_held`.
 
-**Impact.** Sans table dédiée, le job de libération ne peut pas identifier *quels* holds ont expiré,
+**Impact.** Sans table dédiée, le job de libération ne peut pas identifier _quels_ holds ont expiré,
 seulement qu'un compteur est non nul — rendant la libération impossible à implémenter correctement.
 
 **Résolution retenue.** Définir explicitement une table `capacity_holds`. Sa forme tient compte du
@@ -118,6 +120,7 @@ l'établissement**, jamais au salarié. Mais le tableau de bord établissement i
 sans l'outil de suivi côté hébergement.
 
 **Résolution retenue.** La V1 :
+
 - calcule et enregistre les écritures de commission de chaque réservation conciergerie dans
   `ledger_entries` avec `entity_type = HOTEL` (déjà prévu au schéma V1) ;
 - permet le suivi, l'export et le déclenchement manuel du règlement depuis le back-office
@@ -140,6 +143,7 @@ supérieur à 1 500 MAD, afin de limiter les défections. Le mécanisme techniqu
 part, et les identifiants des passerelles ne sont pas disponibles.
 
 **Résolution retenue.** Deux voies, seuil configurable :
+
 1. Pré-autorisation carte via l'interface `PaymentProvider` lorsque la passerelle le permet pour le
    canal concerné ;
 2. À défaut, mise en attente de la réservation pour vérification manuelle en back-office au-delà du
@@ -159,7 +163,7 @@ d'échange voyageur.
 **Résolution retenue.** L'exigence est satisfaite par l'**export et l'impression PDF** de la feuille
 de route (EF-204, bien V1), et non par un service worker complet côté PRO. C'est cohérent avec la
 Spec V2 §4.1, qui identifie la « feuille de route consultable sans connexion » comme un besoin
-*dégradé en web* justifiant l'application mobile professionnelle en V2 — confirmant qu'un hors
+_dégradé en web_ justifiant l'application mobile professionnelle en V2 — confirmant qu'un hors
 ligne natif n'est pas attendu en V1.
 
 **À confirmer par le porteur** : un PDF téléchargé le matin est-il acceptable comme mode dégradé
@@ -184,7 +188,7 @@ le prix client ») et l'exemple chiffré du business plan §10.3 (620 MAD encais
 
 **Constat.** EF-321 exige l'interface opérateur « en français et en arabe, niveau de langue
 simple ». La mise en page RTL complète est explicitement V2 (EF-324), mais ne concerne
-littéralement que l'interface *voyageur*. Le degré de support directionnel attendu côté PRO en V1
+littéralement que l'interface _voyageur_. Le degré de support directionnel attendu côté PRO en V1
 n'est pas précisé.
 
 **Résolution retenue.** Livrer les traductions arabes de l'interface opérateur avec un support
@@ -327,11 +331,11 @@ restent hors du dépôt, n'ayant pas été désignés comme documents de référ
 **Constat.** Le plan marketing introduit trois mécanismes de rétribution absents de tous les cahiers
 des charges :
 
-| Mécanisme | Référence | Implication technique |
-|---|---|---|
-| Programme d'affiliation permanent à 8 % | §7.4 | Liens traçables, attribution, calcul et règlement de commission — un **quatrième canal de rétribution** à côté d'opérateur et hébergement |
-| Parrainage client (50 MAD parrain et filleul) | §10 | Génération de codes personnels et suivi de parrainage ; s'appuierait sur EF-168 (codes promotionnels, Phase 17) |
-| Prime de parrainage opérateur (500 MAD) | §4.2 | Traçabilité du parrain et déclenchement à l'activation |
+| Mécanisme                                     | Référence | Implication technique                                                                                                                     |
+| --------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Programme d'affiliation permanent à 8 %       | §7.4      | Liens traçables, attribution, calcul et règlement de commission — un **quatrième canal de rétribution** à côté d'opérateur et hébergement |
+| Parrainage client (50 MAD parrain et filleul) | §10       | Génération de codes personnels et suivi de parrainage ; s'appuierait sur EF-168 (codes promotionnels, Phase 17)                           |
+| Prime de parrainage opérateur (500 MAD)       | §4.2      | Traçabilité du parrain et déclenchement à l'activation                                                                                    |
 
 **Décision du porteur : hors périmètre pour l'instant.** À arbitrer une fois la V1 lancée et le coût
 d'acquisition réel mesuré par canal.
@@ -362,18 +366,18 @@ plus longue, vraie, et opposable.
 Ces points ont été tranchés et n'appellent pas d'arbitrage du porteur. Ils seront formalisés en ADR
 lors de leur implémentation.
 
-| Décision | Choix | Formalisation |
-|---|---|---|
-| ORM | Drizzle (et non Prisma) — PostGIS natif, SQL brut de première classe, migrations SQL éditables | ADR en Phase 2 |
-| Monorepo | pnpm workspaces + Turborepo | ADR en Phase 1 |
-| Serveur HTTP | NestJS + adaptateur Fastify (et non Express) — cible ENF-04 p95 < 350 ms | ADR en Phase 2 |
-| Site voyageur | Next.js 15 RSC-first (et non Astro) — `packages/ui` partagé avec les trois SPA | ADR en Phase 7 |
-| Applications internes | Trois SPA séparées (PRO/CONC/ADM) — isolation de sécurité des bundles, trois mécanismes d'authentification distincts | ADR en Phase 3 |
-| Validation | Zod 4 comme source unique, pont `nestjs-zod` (et non `class-validator`) | ADR en Phase 2 |
-| Worker | Même base de code que `apps/api`, entrypoint distinct, même image Docker | ADR en Phase 1 |
-| Immuabilité | Deux rôles PostgreSQL + `REVOKE` + trigger (et non discipline applicative) | ADR en Phase 2 |
-| Journalisation | Pino (redaction PII native) | ADR en Phase 2 |
-| Modèle de commande | Table `orders` dès la Phase 2, paiements attachés à `order_id` — sans quoi le panier multi-expériences (Phase 19) serait une réécriture de la couche financière | ADR en Phase 2 |
-| Soldes du registre | Table `entity_balances` verrouillée `FOR UPDATE` — corrige une course qui corromprait `balance_after_cents` de façon irréparable | ADR en Phase 2 |
-| Verrous de jauge | `pg_advisory_xact_lock` sur clés hachées et **triées**, signature ensembliste dès la Phase 6 — évite l'interblocage lors de l'ajout des ressources partagées en Phase 17 | ADR en Phase 6 |
-| Tarification | `audience` + `validity daterange` avec contrainte `EXCLUDE`, et `price_breakdown jsonb` figé sur la réservation | ADR en Phase 5 |
+| Décision              | Choix                                                                                                                                                                    | Formalisation  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| ORM                   | Drizzle (et non Prisma) — PostGIS natif, SQL brut de première classe, migrations SQL éditables                                                                           | ADR en Phase 2 |
+| Monorepo              | pnpm workspaces + Turborepo                                                                                                                                              | ADR en Phase 1 |
+| Serveur HTTP          | NestJS + adaptateur Fastify (et non Express) — cible ENF-04 p95 < 350 ms                                                                                                 | ADR en Phase 2 |
+| Site voyageur         | Next.js 15 RSC-first (et non Astro) — `packages/ui` partagé avec les trois SPA                                                                                           | ADR en Phase 7 |
+| Applications internes | Trois SPA séparées (PRO/CONC/ADM) — isolation de sécurité des bundles, trois mécanismes d'authentification distincts                                                     | ADR en Phase 3 |
+| Validation            | Zod 4 comme source unique, pont `nestjs-zod` (et non `class-validator`)                                                                                                  | ADR en Phase 2 |
+| Worker                | Même base de code que `apps/api`, entrypoint distinct, même image Docker                                                                                                 | ADR en Phase 1 |
+| Immuabilité           | Deux rôles PostgreSQL + `REVOKE` + trigger (et non discipline applicative)                                                                                               | ADR en Phase 2 |
+| Journalisation        | Pino (redaction PII native)                                                                                                                                              | ADR en Phase 2 |
+| Modèle de commande    | Table `orders` dès la Phase 2, paiements attachés à `order_id` — sans quoi le panier multi-expériences (Phase 19) serait une réécriture de la couche financière          | ADR en Phase 2 |
+| Soldes du registre    | Table `entity_balances` verrouillée `FOR UPDATE` — corrige une course qui corromprait `balance_after_cents` de façon irréparable                                         | ADR en Phase 2 |
+| Verrous de jauge      | `pg_advisory_xact_lock` sur clés hachées et **triées**, signature ensembliste dès la Phase 6 — évite l'interblocage lors de l'ajout des ressources partagées en Phase 17 | ADR en Phase 6 |
+| Tarification          | `audience` + `validity daterange` avec contrainte `EXCLUDE`, et `price_breakdown jsonb` figé sur la réservation                                                          | ADR en Phase 5 |

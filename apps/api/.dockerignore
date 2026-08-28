@@ -1,0 +1,24 @@
+# Never send these into the build context: they bloat it, slow builds, and in
+# the case of .env would bake secrets into an image layer.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+
+.git
+.github
+.vscode
+.idea
+
+.env
+.env.*
+!.env.example
+
+docs/
+*.md
+!apps/*/README.md
+
+infra/docker/data
+backups/

@@ -1,0 +1,64 @@
+# =============================================================================
+# ASLIVO — pile de test d'intégration
+#
+#   pnpm run test:integration
+#   pnpm run test:integration:down     (supprime les volumes éphémères)
+#
+# Isolée de la pile de développement : projet, ports et volumes distincts, pour
+# qu'un test ne détruise jamais des données de développement.
+#
+# Les tests critiques du projet — verrou de jauge, scénarios financiers —
+# s'exécutent contre un vrai PostgreSQL, jamais contre un simulacre.
+# =============================================================================
+name: aslivo-test
+
+services:
+  postgres-test:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_DB: aslivo_test
+      POSTGRES_USER: aslivo_test
+      POSTGRES_PASSWORD: aslivo_test
+      POSTGRES_INITDB_ARGS: '--locale=C --encoding=UTF8'
+    # tmpfs: the test database lives in RAM. Faster, and nothing survives a run,
+    # which keeps tests honest about setting up their own fixtures.
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aslivo_test -d aslivo_test']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [aslivo-test]
+
+  redis-test:
+    image: redis:7.4-alpine
+    command: redis-server --save '' --appendonly no
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [aslivo-test]
+
+  api-test:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile.test
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+    environment:
+      NODE_ENV: test
+      LOG_LEVEL: warn
+      DATABASE_URL: postgresql://aslivo_test:aslivo_test@postgres-test:5432/aslivo_test
+      REDIS_URL: redis://redis-test:6379
+    networks: [aslivo-test]
+
+networks:
+  aslivo-test:
+    driver: bridge

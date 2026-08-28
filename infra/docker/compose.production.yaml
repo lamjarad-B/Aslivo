@@ -1,0 +1,97 @@
+# =============================================================================
+# ASLIVO — surcharges de production
+#
+#   docker compose -f infra/docker/compose.yaml \
+#                  -f infra/docker/compose.production.yaml up -d
+#
+# Différences essentielles avec le développement :
+#   - le code est CONTENU DANS LES IMAGES, jamais monté depuis l'hôte ;
+#   - aucun port de base de données n'est exposé à l'extérieur ;
+#   - redémarrage systématique, limites de ressources, rotation des journaux ;
+#   - les secrets proviennent de l'environnement de déploiement, jamais d'un
+#     fichier du dépôt.
+# =============================================================================
+name: aslivo
+
+services:
+  postgres:
+    restart: always
+    # No published port: the database is reachable only from the internal
+    # network. Administration goes through a bastion, not a public port.
+    ports: !override []
+    command:
+      - postgres
+      - '-c'
+      - 'max_connections=200'
+      - '-c'
+      - 'shared_buffers=512MB'
+      - '-c'
+      - 'log_min_duration_statement=500'
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
+
+  redis:
+    restart: always
+    ports: !override []
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    logging: *logging
+
+  minio:
+    restart: always
+    ports: !override []
+    logging: *logging
+
+  # Local mail capture has no place in production: a real SMTP provider is
+  # configured through SMTP_* environment variables instead.
+  mailpit:
+    profiles: ['never']
+
+  minio-init:
+    profiles: ['never']
+
+  api:
+    restart: always
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 1G
+    logging: *logging
+
+  worker:
+    restart: always
+    environment:
+      NODE_ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    deploy:
+      # Single worker until job volume justifies more. Scaling workers before
+      # the jobs are idempotent under concurrency would create duplicates.
+      replicas: 1
+      resources:
+        limits:
+          memory: 1G
+    logging: *logging
+
+  web:
+    restart: always
+    environment:
+      NODE_ENV: production
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 768M
+    logging: *logging

@@ -10,12 +10,12 @@
 
 ## Charge globale
 
-| Périmètre | Charge | Phases |
-|---|---|---|
-| V1 | 152 j-h | 1 à 14 |
-| V1.5 | ≈ 132 j-h | 15 à 20 |
-| Extensions V2 retenues | 53 j-h | 18 et 19 |
-| **Total** | **≈ 337 j-h** | |
+| Périmètre              | Charge        | Phases   |
+| ---------------------- | ------------- | -------- |
+| V1                     | 152 j-h       | 1 à 14   |
+| V1.5                   | ≈ 132 j-h     | 15 à 20  |
+| Extensions V2 retenues | 53 j-h        | 18 et 19 |
+| **Total**              | **≈ 337 j-h** |          |
 
 Au facteur de productivité de 2,17× assumé par les spécifications, cela représente environ
 **31 semaines à temps plein**.
@@ -25,15 +25,15 @@ Au facteur de productivité de 2,17× assumé par les spécifications, cela repr
 Le découpage des phases V1 est plus fin que les lots L0-L6 de la spécification (152 jours-homme),
 pour permettre une validation phase par phase. Correspondance approximative :
 
-| Lot spec | Charge | Phases correspondantes |
-|---|---|---|
-| L0 — Socle | 12 j | 1, 2, 3 |
-| L1 — Catalogue, disponibilités, jauges, recherche | 30 j | 4, 5, 6 |
-| L2 — Site voyageur, SEO, tunnel, paiement, PWA | 35 j | 7, 8, 9, 10 |
-| L3 — Bon d'échange, scan, notifications | 18 j | 10 |
-| L4 — Espace opérateur | 22 j | 11 |
-| L5 — Back-office, réconciliation | 20 j | 12, 13 |
-| L6 — Recette, tests, mise en production | 15 j | 14 |
+| Lot spec                                          | Charge | Phases correspondantes |
+| ------------------------------------------------- | ------ | ---------------------- |
+| L0 — Socle                                        | 12 j   | 1, 2, 3                |
+| L1 — Catalogue, disponibilités, jauges, recherche | 30 j   | 4, 5, 6                |
+| L2 — Site voyageur, SEO, tunnel, paiement, PWA    | 35 j   | 7, 8, 9, 10            |
+| L3 — Bon d'échange, scan, notifications           | 18 j   | 10                     |
+| L4 — Espace opérateur                             | 22 j   | 11                     |
+| L5 — Back-office, réconciliation                  | 20 j   | 12, 13                 |
+| L6 — Recette, tests, mise en production           | 15 j   | 14                     |
 
 ---
 
@@ -134,8 +134,9 @@ publication ; job quotidien de conformité (J-30 / J-7 / J-0, dépublication aut
 **Exigences visées.** EF-101 à EF-104, EF-107, EF-201, EF-292, RG-101 à RG-104, RG-001 à RG-003.
 
 **Ajouts issus du plan marketing.**
+
 - **Charte photographique opposable** : contrôles automatiques à la soumission (nombre minimal de
-  clichés, résolution, cadrage horizontal *et* vertical, absence de filigrane) et workflow de refus
+  clichés, résolution, cadrage horizontal _et_ vertical, absence de filigrane) et workflow de refus
   motivé. Les visuels sont fournis par l'opérateur — voir question ouverte B6.
 - **Taux de remplissage déclaré avant Aslivo**, saisi à l'inscription de l'opérateur. Donnée
   **non reconstituable a posteriori**, indispensable à l'indicateur n°5 du tableau de bord marketing.
@@ -343,7 +344,7 @@ n°6 (note moyenne > 4,5).
 motif et pièces justificatives ; délai de résolution suivi ; historique consolidé par opérateur ;
 statistiques de litige ; signalement d'incident pendant la prestation.
 
-**Exigences visées.** EF-272, EF-187. *Le fil tripartite (EF-276) reste hors périmètre.*
+**Exigences visées.** EF-272, EF-187. _Le fil tripartite (EF-276) reste hors périmètre._
 
 **Charge.** ≈ 16 j.
 
@@ -374,6 +375,7 @@ croisée est ajouté (réserver l'expérience A décrémente bien la ressource p
 **Exigences visées.** EF-230 (complète), EF-237, EF-238, **EF-239**, **EF-240**.
 
 **Points d'attention.**
+
 - Le widget est servi en cross-origin : CSP, CORS, thématisation par établissement.
   `channel = WIDGET`, commission au taux standard **sans rétrocession** ;
   `hotels.billing_model` rend abonnement et rétrocession exclusifs (question ouverte B8).
@@ -425,13 +427,13 @@ L'assistance par IA accélère la production de code, **pas les délais externes
 suivent leur propre rythme et conditionnent le lancement commercial plus que le développement
 lui-même :
 
-| Chaîne | Délai typique | Conséquence d'un retard |
-|---|---|---|
-| Dossier CMI | 3 à 8 semaines | Perte du segment MRE et résidents au lancement |
-| Compte et modèles WhatsApp Business | 4 à 6 semaines | Perte du canal de notification principal |
-| Production photographique du catalogue | 12 à 16 semaines | Catalogue sans photos = catalogue invendable |
-| Consultation juridique (qualification de l'activité) | — | Retarde les comités d'engagement de plusieurs semaines |
-| Dépôt OMPIC, réservation des domaines | — | Bloque toute production graphique |
+| Chaîne                                               | Délai typique    | Conséquence d'un retard                                |
+| ---------------------------------------------------- | ---------------- | ------------------------------------------------------ |
+| Dossier CMI                                          | 3 à 8 semaines   | Perte du segment MRE et résidents au lancement         |
+| Compte et modèles WhatsApp Business                  | 4 à 6 semaines   | Perte du canal de notification principal               |
+| Production photographique du catalogue               | 12 à 16 semaines | Catalogue sans photos = catalogue invendable           |
+| Consultation juridique (qualification de l'activité) | —                | Retarde les comités d'engagement de plusieurs semaines |
+| Dépôt OMPIC, réservation des domaines                | —                | Bloque toute production graphique                      |
 
 Ces chaînes ne sont pas des phases de développement mais doivent démarrer **avant la première ligne
 de code applicatif**.

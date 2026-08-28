@@ -1,0 +1,48 @@
+{
+  "name": "aslivo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plateforme marocaine de réservation d'expériences et d'activités touristiques",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "pnpm install && pnpm run env:init",
+    "env:init": "node scripts/init-env.mjs",
+    "dev": "docker compose -f infra/docker/compose.yaml up --build",
+    "dev:down": "docker compose -f infra/docker/compose.yaml down",
+    "dev:local": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "lint:fix": "turbo run lint -- --fix",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:integration": "docker compose -f infra/docker/compose.test.yaml run --rm --build api-test",
+    "test:integration:down": "docker compose -f infra/docker/compose.test.yaml down -v",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yaml,yml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,yaml,yml}\"",
+    "clean": "turbo run clean && rimraf node_modules",
+    "docker:build": "docker compose -f infra/docker/compose.yaml build",
+    "docker:logs": "docker compose -f infra/docker/compose.yaml logs -f",
+    "docker:ps": "docker compose -f infra/docker/compose.yaml ps",
+    "down": "docker compose -f infra/docker/compose.yaml down"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss@<8.5.18": ">=8.5.18"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@types/node": "^22.10.7",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^10.0.1",
+    "prettier": "^3.4.2",
+    "rimraf": "^6.0.1",
+    "turbo": "^2.3.4",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.21.0"
+  }
+}

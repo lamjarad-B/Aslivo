@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# A new push supersedes an in-flight run on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: '9.15.4'
+  TURBO_TELEMETRY_DISABLED: 1
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Lint, types, unit tests and build — the fast feedback loop.
+  # ---------------------------------------------------------------------------
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      # --frozen-lockfile fails if the lockfile does not match the manifests,
+      # which is what makes CI installs reproducible.
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Format check
+        run: pnpm run format:check
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Unit tests
+        run: pnpm run test
+
+      - name: Build
+        run: pnpm run build
+
+      # A dirty tree here means a generated artefact was not committed.
+      - name: Working tree must stay clean
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Build or install modified tracked files:"
+            git status --porcelain
+            git diff
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------
+  # Docker images must build, and the stack must actually come up healthy.
+  # ---------------------------------------------------------------------------
+  docker:
+    name: Docker stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Generate a throwaway environment
+        run: node scripts/init-env.mjs
+
+      - name: Validate compose files
+        run: |
+          docker compose -f infra/docker/compose.yaml --env-file .env config --quiet
+          docker compose -f infra/docker/compose.yaml \
+                         -f infra/docker/compose.production.yaml \
+                         --env-file .env config --quiet
+
+      - name: Start the stack
+        run: docker compose -f infra/docker/compose.yaml --env-file .env up -d --build
+
+      # Building is not enough: the services have to become healthy.
+      - name: Wait for health
+        run: |
+          for i in $(seq 1 60); do
+            unhealthy=$(docker compose -f infra/docker/compose.yaml --env-file .env ps \
+              --format '{{.Service}} {{.Status}}' | grep -Ev 'healthy|Exited \(0\)' || true)
+            if [ -z "$unhealthy" ]; then
+              echo "All services healthy."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Services did not become healthy in time:"
+          docker compose -f infra/docker/compose.yaml --env-file .env ps
+          docker compose -f infra/docker/compose.yaml --env-file .env logs --tail=80
+          exit 1
+
+      - name: Probe the endpoints
+        run: |
+          set -e
+          curl -fsS http://localhost:3101/health/live  | grep -q '"status":"ok"'
+          curl -fsS http://localhost:3101/health/ready | grep -q '"ready":true'
+          curl -fsS http://localhost:3100/api/health   | grep -q '"status":"ok"'
+          # SEO is the first acquisition channel: the page must be usable
+          # without client-side JavaScript.
+          curl -fsS http://localhost:3100/ | grep -q '<h1>'
+
+      - name: Containers must not run as root
+        run: |
+          set -e
+          for service in api worker web; do
+            uid=$(docker compose -f infra/docker/compose.yaml --env-file .env \
+                    exec -T "$service" id -u | tr -d '\r')
+            if [ "$uid" = "0" ]; then
+              echo "::error::Service $service runs as root"
+              exit 1
+            fi
+            echo "$service runs as uid $uid"
+          done
+
+      - name: Dump logs on failure
+        if: failure()
+        run: docker compose -f infra/docker/compose.yaml --env-file .env logs --tail=200
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f infra/docker/compose.yaml --env-file .env down -v
+
+  # ---------------------------------------------------------------------------
+  # Supply chain and secrets.
+  # ---------------------------------------------------------------------------
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the secret scan can inspect every commit.
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Fails the build on high or critical advisories only: lower severities
+      # would block delivery without a matching risk.
+      - name: Audit dependencies
+        run: pnpm audit --audit-level high
+
+      - name: Scan for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: A real .env must never be committed
+        run: |
+          if git ls-files --error-unmatch .env 2>/dev/null; then
+            echo "::error::.env is tracked by git"
+            exit 1
+          fi
+          echo ".env is not tracked."

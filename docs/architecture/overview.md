@@ -58,24 +58,24 @@ une seule personne (ENF-12).
 Les choix ci-dessous ont été réexaminés indépendamment des suggestions initiales. Lorsqu'ils
 s'écartent d'une recommandation par défaut, la justification est explicite.
 
-| Couche | Choix | Justification |
-|---|---|---|
-| Site voyageur | **Next.js 15**, App Router, RSC-first, ISR | Le référencement est le premier canal ; chaque fiche doit être indexable sans JS. Retenu face à Astro car `packages/ui` doit être partagé avec les trois SPA React — argument décisif pour un mainteneur unique. |
-| PWA | Service worker, manifeste, cache du bon d'échange | ENF-06 : fonctionnement en connexion dégradée |
-| PRO / CONC / ADM | **React 19 + Vite + TanStack Query + TanStack Table** | Applications internes : pas de besoin SEO, build rapide, SPA |
-| Composants | **Tailwind CSS + composants headless accessibles** | Vitesse, cohérence, pas de dépendance lourde |
-| API | **NestJS (Node 22 LTS) + adaptateur Fastify** | NestJS impose *structurellement* les frontières de modules exigées par l'architecture modulaire. Fastify plutôt qu'Express pour tenir ENF-04 (p95 < 350 ms). |
-| Validation | **Zod 4**, source unique dans `packages/contracts`, pont `nestjs-zod` | Une seule définition de schéma partagée front/back. Retenu face à `class-validator`, qui imposerait de dupliquer les schémas côté clients. |
-| Base de données | **PostgreSQL 16 + PostGIS** | Transactionnel, JSONB, recherche par distance (PostGIS indispensable pour CONC « trié par distance ») |
-| ORM | **Drizzle** | Voir §4 — décision structurante |
-| Cache, verrous, files | **Redis + BullMQ** | Sessions, files asynchrones, tâches planifiées |
-| Recherche | **PostgreSQL full-text** (`pg_trgm`, `unaccent`) | Catalogue initial de 250 fiches ; Typesense n'est justifié qu'au-delà de 2 000 (dette V2 documentée) |
-| Médias | Stockage objet S3-compatible + traitement d'images + CDN | Le poids des images est le premier facteur de perte de référencement |
-| Documents PDF | **`@react-pdf/renderer`, généré en asynchrone** | Voir §7 — écart délibéré et justifié par rapport à la spec |
-| Logs | **Pino** (JSON structuré, redaction PII native) | Plus rapide que Winston, meilleure API de masquage |
-| Supervision | Sentry + journaux structurés + supervision de disponibilité | Détection avant le client |
-| Monorepo | **pnpm workspaces + Turborepo** | Voir §4 |
-| CI | GitHub Actions | Lint, tests, build, déploiement |
+| Couche                | Choix                                                                 | Justification                                                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Site voyageur         | **Next.js 15**, App Router, RSC-first, ISR                            | Le référencement est le premier canal ; chaque fiche doit être indexable sans JS. Retenu face à Astro car `packages/ui` doit être partagé avec les trois SPA React — argument décisif pour un mainteneur unique. |
+| PWA                   | Service worker, manifeste, cache du bon d'échange                     | ENF-06 : fonctionnement en connexion dégradée                                                                                                                                                                    |
+| PRO / CONC / ADM      | **React 19 + Vite + TanStack Query + TanStack Table**                 | Applications internes : pas de besoin SEO, build rapide, SPA                                                                                                                                                     |
+| Composants            | **Tailwind CSS + composants headless accessibles**                    | Vitesse, cohérence, pas de dépendance lourde                                                                                                                                                                     |
+| API                   | **NestJS (Node 22 LTS) + adaptateur Fastify**                         | NestJS impose _structurellement_ les frontières de modules exigées par l'architecture modulaire. Fastify plutôt qu'Express pour tenir ENF-04 (p95 < 350 ms).                                                     |
+| Validation            | **Zod 4**, source unique dans `packages/contracts`, pont `nestjs-zod` | Une seule définition de schéma partagée front/back. Retenu face à `class-validator`, qui imposerait de dupliquer les schémas côté clients.                                                                       |
+| Base de données       | **PostgreSQL 16 + PostGIS**                                           | Transactionnel, JSONB, recherche par distance (PostGIS indispensable pour CONC « trié par distance »)                                                                                                            |
+| ORM                   | **Drizzle**                                                           | Voir §4 — décision structurante                                                                                                                                                                                  |
+| Cache, verrous, files | **Redis + BullMQ**                                                    | Sessions, files asynchrones, tâches planifiées                                                                                                                                                                   |
+| Recherche             | **PostgreSQL full-text** (`pg_trgm`, `unaccent`)                      | Catalogue initial de 250 fiches ; Typesense n'est justifié qu'au-delà de 2 000 (dette V2 documentée)                                                                                                             |
+| Médias                | Stockage objet S3-compatible + traitement d'images + CDN              | Le poids des images est le premier facteur de perte de référencement                                                                                                                                             |
+| Documents PDF         | **`@react-pdf/renderer`, généré en asynchrone**                       | Voir §7 — écart délibéré et justifié par rapport à la spec                                                                                                                                                       |
+| Logs                  | **Pino** (JSON structuré, redaction PII native)                       | Plus rapide que Winston, meilleure API de masquage                                                                                                                                                               |
+| Supervision           | Sentry + journaux structurés + supervision de disponibilité           | Détection avant le client                                                                                                                                                                                        |
+| Monorepo              | **pnpm workspaces + Turborepo**                                       | Voir §4                                                                                                                                                                                                          |
+| CI                    | GitHub Actions                                                        | Lint, tests, build, déploiement                                                                                                                                                                                  |
 
 ## 4. Décisions structurantes
 
@@ -157,7 +157,7 @@ applicatif :
 
 - Deux rôles Postgres : `migration_role` (privilégié, utilisé uniquement par le lanceur de
   migrations) et `app_role` (restreint, utilisé par l'API et les workers en exécution).
-- `REVOKE UPDATE, DELETE ON <table> FROM app_role` — l'application ne *peut physiquement pas*
+- `REVOKE UPDATE, DELETE ON <table> FROM app_role` — l'application ne _peut physiquement pas_
   muter l'historique, même en cas de bug.
 - Un trigger `BEFORE UPDATE OR DELETE` levant une exception, en défense en profondeur : protège
   d'une erreur de `GRANT` future et documente l'invariant par un message d'erreur clair.
@@ -286,7 +286,7 @@ available = capacity_total - capacity_held - capacity_booked - capacity_external
 ```
 
 **Conception ouverte aux ressources partagées (Phase 17).** Ordonner les verrous par clé primaire
-serait un piège : en Phase 17, une réservation devra verrouiller un créneau *et* une ou plusieurs
+serait un piège : en Phase 17, une réservation devra verrouiller un créneau _et_ une ou plusieurs
 ressources partagées, et deux réservations concurrentes sur des expériences différentes pourraient
 les acquérir dans des ordres opposés — interblocage. Le dépôt expose donc, **dès la Phase 6**, une
 signature ensembliste :
@@ -359,15 +359,15 @@ motif :
 4. une documentation explicite des variables d'environnement à renseigner ;
 5. un statut visible **« intégration réelle en attente »**.
 
-| Intégration | Statut V1 | Délai externe |
-|---|---|---|
-| CMI (cartes marocaines) | Interface + simulateur ; dossier à instruire | 3 à 8 semaines |
-| Passerelle internationale | Interface + simulateur | — |
-| WhatsApp Business API | Interface + simulateur ; modèles à faire approuver | 4 à 6 semaines |
-| Courriel transactionnel | Interface + capture locale (Mailpit) | — |
-| Stockage objet | MinIO en local, S3-compatible en production | — |
-| Cartographie | MapLibre + fond de carte à quota gratuit | — |
-| Portefeuilles électroniques marocains | Phase 20 — nouvel adaptateur `PaymentProvider`, aucune refonte | — |
+| Intégration                           | Statut V1                                                      | Délai externe  |
+| ------------------------------------- | -------------------------------------------------------------- | -------------- |
+| CMI (cartes marocaines)               | Interface + simulateur ; dossier à instruire                   | 3 à 8 semaines |
+| Passerelle internationale             | Interface + simulateur                                         | —              |
+| WhatsApp Business API                 | Interface + simulateur ; modèles à faire approuver             | 4 à 6 semaines |
+| Courriel transactionnel               | Interface + capture locale (Mailpit)                           | —              |
+| Stockage objet                        | MinIO en local, S3-compatible en production                    | —              |
+| Cartographie                          | MapLibre + fond de carte à quota gratuit                       | —              |
+| Portefeuilles électroniques marocains | Phase 20 — nouvel adaptateur `PaymentProvider`, aucune refonte | —              |
 
 **Interdiction absolue** : ne jamais simuler qu'une intégration réelle est terminée, ni inventer le
 contrat d'API d'un prestataire externe.

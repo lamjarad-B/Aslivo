@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# Turborepo
+.turbo/
+
+# Environment — never commit real secrets
+.env
+.env.*
+!.env.example
+
+# Test and coverage
+coverage/
+*.lcov
+test-results/
+playwright-report/
+.vitest/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+logs/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.recommended.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local data volumes and dumps
+/data/
+*.dump
+*.sql.gz
+backups/
+
+# Generated artefacts
+openapi.json
+lighthouse-report.*

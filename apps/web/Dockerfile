@@ -1,0 +1,68 @@
+# syntax=docker/dockerfile:1.7
+# =============================================================================
+# Traveller site (Next.js 15) — server-rendered, SEO-critical.
+# =============================================================================
+
+FROM node:22.13-alpine AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH="$PNPM_HOME:$PATH"
+# The corepack bundled in this image ships an outdated signing key and fails
+# to verify package-manager downloads. Updating it is the correct fix; disabling
+# signature verification would not be.
+RUN npm install -g corepack@latest && corepack enable
+WORKDIR /app
+
+# -----------------------------------------------------------------------------
+# Prune
+# -----------------------------------------------------------------------------
+FROM base AS pruner
+COPY . .
+RUN pnpm dlx turbo@2 prune @aslivo/web --docker
+
+# -----------------------------------------------------------------------------
+# Install and build
+# -----------------------------------------------------------------------------
+FROM base AS builder
+
+COPY --from=pruner /app/out/json/ .
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile
+
+COPY --from=pruner /app/out/full/ .
+# turbo prune omits root-level files that are not package manifests, but every
+# workspace tsconfig extends this one.
+COPY --from=pruner /app/tsconfig.base.json ./
+
+# Standalone output is enabled only here: it emits symlinks, which Windows
+# refuses without Developer Mode, so local builds keep the default output.
+ENV NEXT_OUTPUT_STANDALONE=1
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm turbo run build --filter=@aslivo/web
+
+# -----------------------------------------------------------------------------
+# Runtime — standalone bundle, no node_modules needed
+# -----------------------------------------------------------------------------
+FROM node:22.13-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+
+RUN apk add --no-cache dumb-init
+
+# The standalone server, its traced dependencies and the static assets.
+COPY --from=builder --chown=node:node /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=node:node /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder --chown=node:node /app/apps/web/public ./apps/web/public
+
+USER node
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+ENTRYPOINT ["dumb-init", "--"]
+CMD ["node", "apps/web/server.js"]

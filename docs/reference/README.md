@@ -4,13 +4,13 @@ Ces quatre documents sont les documents contractuels/de référence du projet AS
 versionnés ici pour que l'équipe de réalisation dispose toujours de la version exacte utilisée
 pour cadrer le développement, indépendamment de leur emplacement d'origine.
 
-| Fichier | Rôle | Référence interne |
-|---|---|---|
-| [ASLIVO-Cahier-des-charges-fonctionnel.pdf](source/ASLIVO-Cahier-des-charges-fonctionnel.pdf) | Exigences fonctionnelles (EF-xxx), règles de gestion (RG-xxx), critères d'acceptation V1 — **document contractuel prioritaire** | ASL-CDC-02 |
-| [ASLIVO-Specifications-techniques-V1.pdf](source/ASLIVO-Specifications-techniques-V1.pdf) | Architecture, pile technique, modèle de données, points techniques critiques, planning V1 | ASL-ST1-02 |
-| [ASLIVO-Specifications-techniques-V2.pdf](source/ASLIVO-Specifications-techniques-V2.pdf) | Trajectoire produit V1.5/V2/V3 — **à ne pas implémenter**, sert uniquement à calibrer les points d'extension de la V1 | ASL-ST2-02 |
-| [ASLIVO-Business-Plan.pdf](source/ASLIVO-Business-Plan.pdf) | Contexte métier, modèle économique, positionnement concurrentiel | ASL-BP-02 |
-| [ASLIVO-Plan-marketing.md](source/ASLIVO-Plan-marketing.md) | Acquisition de l'offre et de la demande, stratégie de contenu et de référencement, calendrier, indicateurs | — |
+| Fichier                                                                                       | Rôle                                                                                                                            | Référence interne |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| [ASLIVO-Cahier-des-charges-fonctionnel.pdf](source/ASLIVO-Cahier-des-charges-fonctionnel.pdf) | Exigences fonctionnelles (EF-xxx), règles de gestion (RG-xxx), critères d'acceptation V1 — **document contractuel prioritaire** | ASL-CDC-02        |
+| [ASLIVO-Specifications-techniques-V1.pdf](source/ASLIVO-Specifications-techniques-V1.pdf)     | Architecture, pile technique, modèle de données, points techniques critiques, planning V1                                       | ASL-ST1-02        |
+| [ASLIVO-Specifications-techniques-V2.pdf](source/ASLIVO-Specifications-techniques-V2.pdf)     | Trajectoire produit V1.5/V2/V3 — **à ne pas implémenter**, sert uniquement à calibrer les points d'extension de la V1           | ASL-ST2-02        |
+| [ASLIVO-Business-Plan.pdf](source/ASLIVO-Business-Plan.pdf)                                   | Contexte métier, modèle économique, positionnement concurrentiel                                                                | ASL-BP-02         |
+| [ASLIVO-Plan-marketing.md](source/ASLIVO-Plan-marketing.md)                                   | Acquisition de l'offre et de la demande, stratégie de contenu et de référencement, calendrier, indicateurs                      | —                 |
 
 Tous en version 2.0, août 2026.
 
