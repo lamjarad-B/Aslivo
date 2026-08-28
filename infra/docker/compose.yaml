@@ -138,6 +138,7 @@ services:
       API_HOST: 0.0.0.0
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
       DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run "pnpm run env:init"}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-localhost:3000}
@@ -164,6 +165,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-debug}
       LOG_PRETTY: '0'
       DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run "pnpm run env:init"}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
     # The worker exposes no port; it is not an HTTP surface. It therefore cannot

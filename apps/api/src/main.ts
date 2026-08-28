@@ -7,7 +7,7 @@ import { loadApiEnv, parseCorsOrigins } from '@aslivo/config';
 import { CORRELATION_HEADER, createLogger, resolveCorrelationId } from '@aslivo/observability';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common';
-import { setupOpenApi } from './openapi';
+import { buildOpenApiDocument, serveOpenApiDocument } from './openapi';
 
 async function bootstrap(): Promise<void> {
   // Validate the environment before anything else: a malformed configuration
@@ -53,10 +53,10 @@ async function bootstrap(): Promise<void> {
   // One error shape for every failure, and nothing internal in any of them.
   app.useGlobalFilters(new ApiExceptionFilter());
 
-  // The explorer is not exposed in production: it hands an attacker a complete
-  // map of the API surface for free.
+  // Not exposed in production: a full map of the API surface is of more use
+  // to an attacker than to anyone else.
   if (env.NODE_ENV !== 'production') {
-    setupOpenApi(app, '1.0.0');
+    serveOpenApiDocument(app, buildOpenApiDocument(app, '1.0.0'));
   }
 
   app.enableShutdownHooks();

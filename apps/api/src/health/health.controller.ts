@@ -1,7 +1,10 @@
 import { Controller, Get, HttpCode, HttpStatus, Res } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
 import { HealthService, type ReadinessReport } from './health.service';
+import { Public } from '../auth/decorators/public.decorator';
 
+// Probes are called by the orchestrator, which holds no credentials.
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly health: HealthService) {}

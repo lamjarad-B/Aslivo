@@ -33,6 +33,8 @@ const generated = new Map([
   ['POSTGRES_APP_PASSWORD', secret()],
   ['S3_ACCESS_KEY', secret(12)],
   ['S3_SECRET_KEY', secret()],
+  // Minimum 32 characters; the API refuses to start below that.
+  ['JWT_SECRET', secret(48)],
 ]);
 
 const output = readFileSync(examplePath, 'utf8')
