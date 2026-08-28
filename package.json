@@ -27,7 +27,11 @@
     "docker:build": "docker compose -f infra/docker/compose.yaml build",
     "docker:logs": "docker compose -f infra/docker/compose.yaml logs -f",
     "docker:ps": "docker compose -f infra/docker/compose.yaml ps",
-    "down": "docker compose -f infra/docker/compose.yaml down"
+    "down": "docker compose -f infra/docker/compose.yaml down",
+    "db:migrate": "pnpm --filter @aslivo/database db:migrate",
+    "db:seed": "pnpm --filter @aslivo/database db:seed",
+    "db:generate": "pnpm --filter @aslivo/database db:generate",
+    "db:check": "node packages/database/scripts/check-migrations.mjs"
   },
   "pnpm": {
     "overrides": {

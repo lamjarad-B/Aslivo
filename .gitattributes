@@ -1,0 +1,19 @@
+# LF everywhere in the repository. Windows checkouts keep CRLF locally, but the
+# committed form stays LF so the CI (Linux) never sees a diff caused solely by
+# line endings — the "working tree must stay clean" gate depends on this.
+* text=auto eol=lf
+
+# Binary: never touch these.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+# Generated: keep out of diffs and language statistics.
+pnpm-lock.yaml linguist-generated=true -diff
+docs/reference/source/** linguist-documentation=true

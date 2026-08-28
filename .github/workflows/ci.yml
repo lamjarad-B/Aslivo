@@ -71,6 +71,90 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
+  # Database guarantees. These only exist in PostgreSQL — append-only history,
+  # the impossibility of overselling, unambiguous pricing — so they are verified
+  # against a real server. A mock would assert nothing.
+  # ---------------------------------------------------------------------------
+  database:
+    name: Database guarantees
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_DB: aslivo_test
+          POSTGRES_USER: aslivo_migration
+          POSTGRES_PASSWORD: ci_only_not_a_secret
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U aslivo_migration -d aslivo_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+
+    env:
+      DATABASE_MIGRATION_URL: postgresql://aslivo_migration:ci_only_not_a_secret@localhost:5432/aslivo_test
+      DATABASE_URL: postgresql://aslivo_app:ci_only_not_a_secret@localhost:5432/aslivo_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Catches drizzle-kit output problems that only surface when applied.
+      - name: Check generated migrations
+        run: node packages/database/scripts/check-migrations.mjs
+
+      # The service container does not run the init script, so the extensions
+      # the schema depends on are created here.
+      - name: Create extensions
+        run: |
+          PGPASSWORD=ci_only_not_a_secret psql -h localhost -U aslivo_migration -d aslivo_test \
+            -f infra/docker/postgres/init/01-extensions.sql
+
+      - name: Build
+        run: pnpm --filter @aslivo/database... build
+
+      - name: Apply migrations
+        run: node packages/database/dist/scripts/migrate.js
+
+      # The application role is created by the migration without a password;
+      # one is assigned here so the restricted-role tests can connect.
+      - name: Grant the application role a password
+        run: |
+          PGPASSWORD=ci_only_not_a_secret psql -h localhost -U aslivo_migration -d aslivo_test \
+            -c "ALTER ROLE aslivo_app WITH PASSWORD 'ci_only_not_a_secret';"
+
+      - name: Run integration tests
+        run: pnpm --filter @aslivo/database exec vitest run --reporter=verbose
+
+      # These tests skip themselves when the database URLs are absent, which
+      # would let them silently never run. Fail if that happens here.
+      - name: Integration tests must not have been skipped
+        run: |
+          output=$(pnpm --filter @aslivo/database exec vitest run --reporter=json 2>/dev/null || true)
+          skipped=$(echo "$output" | node -e "
+            let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{
+              try { const j=JSON.parse(d.slice(d.indexOf('{')));
+                console.log(j.numPendingTests ?? 0); } catch { console.log('parse-error'); }
+            })")
+          if [ "$skipped" != "0" ]; then
+            echo "::error::$skipped integration test(s) were skipped — the database was not reachable."
+            exit 1
+          fi
+          echo "No integration tests were skipped."
+
+  # ---------------------------------------------------------------------------
   # Docker images must build, and the stack must actually come up healthy.
   # ---------------------------------------------------------------------------
   docker:

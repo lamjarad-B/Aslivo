@@ -1,11 +1,22 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { HealthModule } from './health/health.module';
+import { CorrelationMiddleware } from './common';
 
 /**
- * Root module of the modular monolith. Feature modules are added here with
- * explicit boundaries: no module reaches into another module's internals.
+ * Root module of the modular monolith.
+ *
+ * Feature modules are added here with explicit boundaries: a module never
+ * reaches into another module's internals. That constraint is what keeps the
+ * monolith modular rather than merely large, and what would make a module
+ * extractable later if it ever needed to be.
  */
 @Module({
   imports: [HealthModule],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    // Every route, including health probes: an incident during a probe should
+    // still be traceable.
+    consumer.apply(CorrelationMiddleware).forRoutes('*');
+  }
+}

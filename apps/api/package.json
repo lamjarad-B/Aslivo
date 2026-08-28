@@ -24,7 +24,11 @@
     "fastify": "^5.2.1",
     "ioredis": "^5.4.2",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "@aslivo/contracts": "workspace:*",
+    "@aslivo/database": "workspace:*",
+    "@nestjs/swagger": "^11.0.3",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.2",

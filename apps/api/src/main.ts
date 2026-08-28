@@ -6,6 +6,8 @@ import type { IncomingMessage } from 'node:http';
 import { loadApiEnv, parseCorsOrigins } from '@aslivo/config';
 import { CORRELATION_HEADER, createLogger, resolveCorrelationId } from '@aslivo/observability';
 import { AppModule } from './app.module';
+import { ApiExceptionFilter } from './common';
+import { setupOpenApi } from './openapi';
 
 async function bootstrap(): Promise<void> {
   // Validate the environment before anything else: a malformed configuration
@@ -47,6 +49,15 @@ async function bootstrap(): Promise<void> {
     // a stable probe URL across API versions.
     exclude: ['health/live', 'health/ready'],
   });
+
+  // One error shape for every failure, and nothing internal in any of them.
+  app.useGlobalFilters(new ApiExceptionFilter());
+
+  // The explorer is not exposed in production: it hands an attacker a complete
+  // map of the API surface for free.
+  if (env.NODE_ENV !== 'production') {
+    setupOpenApi(app, '1.0.0');
+  }
 
   app.enableShutdownHooks();
 
