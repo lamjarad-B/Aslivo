@@ -8,3 +8,4 @@ export {
   type ConfirmOutcome,
   type LockTarget,
 } from './repositories/availability.repository';
+export { LedgerRepository, type LedgerContext } from './repositories/ledger.repository';

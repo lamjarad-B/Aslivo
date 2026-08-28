@@ -29,13 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -97,13 +97,13 @@ jobs:
       DATABASE_URL: postgresql://aslivo_app:ci_only_not_a_secret@localhost:5432/aslivo_test
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -162,9 +162,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v3.11.1
 
       - name: Generate a throwaway environment
         run: node scripts/init-env.mjs
@@ -201,10 +201,36 @@ jobs:
           set -e
           curl -fsS http://localhost:3101/health/live  | grep -q '"status":"ok"'
           curl -fsS http://localhost:3101/health/ready | grep -q '"ready":true'
-          curl -fsS http://localhost:3100/api/health   | grep -q '"status":"ok"'
-          # SEO is the first acquisition channel: the page must be usable
-          # without client-side JavaScript.
-          curl -fsS http://localhost:3100/ | grep -q '<h1>'
+          curl -fsS http://localhost:3100/api/health/  | grep -q '"status":"ok"'
+
+          # The bare root carries no content of its own and must redirect
+          # permanently to the default locale: two URLs serving one page split
+          # the ranking signals between them.
+          root_status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3100/)
+          if [ "$root_status" != "308" ]; then
+            echo "::error::Expected a permanent redirect from /, got $root_status"
+            exit 1
+          fi
+
+          # SEO is the first acquisition channel: a localised page must be
+          # usable without any client-side JavaScript.
+          curl -fsS http://localhost:3100/fr/ | grep -q '<h1>'
+          curl -fsS http://localhost:3100/en/ | grep -q '<h1>'
+
+          # The language cluster must be present and reciprocal, or search
+          # engines discard it entirely. Attribute matching is case-insensitive
+          # because React emits `hrefLang`.
+          curl -fsS http://localhost:3100/fr/ | grep -qi 'hreflang="en"'
+          curl -fsS http://localhost:3100/en/ | grep -qi 'hreflang="fr"'
+
+          # No rating may be published before the review system exists.
+          if curl -fsS http://localhost:3100/fr/ | grep -q 'aggregateRating'; then
+            echo "::error::Structured data carries a rating before reviews exist"
+            exit 1
+          fi
+
+          # A non-production deployment must never be indexable.
+          curl -fsS http://localhost:3100/robots.txt | grep -q 'Disallow: /'
 
       - name: Containers must not run as root
         run: |
@@ -235,16 +261,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # Full history so the secret scan can inspect every commit.
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4.1.0
         with:
           version: ${{ env.PNPM_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm

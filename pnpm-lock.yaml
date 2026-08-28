@@ -195,6 +195,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@aslivo/domain':
+        specifier: workspace:*
+        version: link:../domain
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.2(gel@2.2.0)(postgres@3.4.9)
@@ -202,9 +205,6 @@ importers:
         specifier: ^3.4.5
         version: 3.4.9
     devDependencies:
-      '@aslivo/domain':
-        specifier: workspace:*
-        version: link:../domain
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.1
@@ -230,6 +230,18 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^3.2.0
         version: 3.2.7(vitest@3.2.7(@types/node@22.20.1)(terser@5.51.2)(tsx@4.23.12))
+      typescript:
+        specifier: ^5.7.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.4
+        version: 3.2.7(@types/node@22.20.1)(terser@5.51.2)(tsx@4.23.12)
+
+  packages/integrations:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.7
+        version: 22.20.1
       typescript:
         specifier: ^5.7.3
         version: 5.9.3
