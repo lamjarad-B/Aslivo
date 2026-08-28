@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { RedisModule } from './redis/redis.module';
 import { DatabaseModule } from './database/database.module';
 import { ComplianceModule } from './compliance/compliance.module';
+import { InventoryModule } from './inventory/inventory.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -15,7 +16,14 @@ import { CorrelationMiddleware } from './common';
  * extractable later if it ever needed to be.
  */
 @Module({
-  imports: [DatabaseModule, RedisModule, AuthModule, ComplianceModule, HealthModule],
+  imports: [
+    DatabaseModule,
+    RedisModule,
+    AuthModule,
+    ComplianceModule,
+    InventoryModule,
+    HealthModule,
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

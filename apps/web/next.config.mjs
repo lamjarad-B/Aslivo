@@ -11,6 +11,12 @@ const nextConfig = {
 
   reactStrictMode: true,
 
+  // Trailing slashes everywhere, matching the URL architecture in the
+  // specification. The choice matters less than the consistency: a canonical
+  // that points at a URL which then redirects wastes crawl budget and splits
+  // the signals it was meant to consolidate.
+  trailingSlash: true,
+
   // Do not advertise the framework and version to attackers.
   poweredByHeader: false,
 };

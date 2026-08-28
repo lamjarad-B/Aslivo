@@ -199,7 +199,8 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001}
-      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3100}
+      ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
     ports:
       - '${WEB_HOST_PORT:-3100}:3000'

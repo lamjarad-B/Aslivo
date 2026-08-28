@@ -1,14 +1,13 @@
-const brandName = process.env['BRAND_NAME'] ?? 'Aslivo';
+import { permanentRedirect } from 'next/navigation';
+import { site } from '@/lib/site';
 
 /**
- * Placeholder home page. Real destination, category and experience pages are
- * built in Phase 7, where SEO becomes an architectural constraint.
+ * The bare root has no content of its own.
+ *
+ * It redirects to the default locale rather than rendering a copy of it: two
+ * URLs serving the same page split the ranking signals between them.
+ * Permanent, so the redirect is cached and the equity consolidates.
  */
-export default function HomePage() {
-  return (
-    <main>
-      <h1>{brandName}</h1>
-      <p>Socle technique en place. Le site voyageur est construit en phase 7.</p>
-    </main>
-  );
+export default function RootPage() {
+  permanentRedirect(`/${site.defaultLocale}/`);
 }

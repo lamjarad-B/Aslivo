@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assertNoFabricatedRating,
+  breadcrumbJsonLd,
+  experienceJsonLd,
+  formatPrice,
+  organisationJsonLd,
+} from './structured-data';
+import {
+  DEFAULT_LOCALE,
+  buildAlternates,
+  buildCanonical,
+  buildPath,
+  buildRobotsTxt,
+  buildSitemapXml,
+  isTravellerLocale,
+} from './urls';
+
+const SITE = 'https://aslivo.example';
+
+describe('URL construction', () => {
+  it.each([
+    [{ locale: 'fr' as const, destination: 'marrakech' }, '/fr/marrakech/'],
+    [
+      { locale: 'fr' as const, destination: 'marrakech', theme: 'desert-agafay' },
+      '/fr/marrakech/desert-agafay/',
+    ],
+    [
+      {
+        locale: 'fr' as const,
+        destination: 'marrakech',
+        theme: 'desert-agafay',
+        experience: 'diner-spectacle-quad',
+      },
+      '/fr/marrakech/desert-agafay/diner-spectacle-quad/',
+    ],
+    [
+      { locale: 'fr' as const, destination: 'marrakech', guide: 'agafay-ou-merzouga' },
+      '/fr/marrakech/guide/agafay-ou-merzouga/',
+    ],
+    [{ locale: 'en' as const, destination: 'marrakech' }, '/en/marrakech/'],
+  ])('builds %o as %s', (parts, expected) => {
+    expect(buildPath(parts)).toBe(expected);
+  });
+
+  it('always ends with a slash', () => {
+    // With and without are two URLs for one page, splitting ranking signals.
+    expect(buildPath({ locale: 'fr' })).toBe('/fr/');
+  });
+
+  it('builds an absolute canonical', () => {
+    expect(buildCanonical(SITE, { locale: 'fr', destination: 'marrakech' })).toBe(
+      'https://aslivo.example/fr/marrakech/',
+    );
+  });
+
+  it('recognises only the locales actually served', () => {
+    expect(isTravellerLocale('fr')).toBe(true);
+    expect(isTravellerLocale('en')).toBe(true);
+    // Spanish arrives in Phase 20; Arabic RTL is out of scope entirely.
+    expect(isTravellerLocale('es')).toBe(false);
+    expect(isTravellerLocale('ar')).toBe(false);
+  });
+});
+
+describe('hreflang', () => {
+  const alternates = buildAlternates(SITE, { destination: 'marrakech' });
+
+  it('declares every served locale', () => {
+    expect(alternates.map((a) => a.hreflang)).toEqual(['fr', 'en', 'x-default']);
+  });
+
+  it('points x-default at the primary market', () => {
+    const xDefault = alternates.find((a) => a.hreflang === 'x-default');
+    const french = alternates.find((a) => a.hreflang === DEFAULT_LOCALE);
+
+    expect(xDefault?.href).toBe(french?.href);
+  });
+
+  it('is reciprocal — every alternate resolves to a real page path', () => {
+    // A page declaring an alternate that does not declare it back is ignored,
+    // and the whole cluster loses the signal.
+    for (const alternate of alternates) {
+      expect(alternate.href).toMatch(/^https:\/\/aslivo\.example\/(fr|en)\/marrakech\/$/);
+    }
+  });
+
+  it('uses absolute URLs', () => {
+    expect(alternates.every((a) => a.href.startsWith('https://'))).toBe(true);
+  });
+});
+
+describe('structured data', () => {
+  const experience = {
+    name: 'Dîner spectacle à Agafay',
+    description: 'Soirée dans le désert d’Agafay avec dîner et spectacle.',
+    url: `${SITE}/fr/marrakech/desert-agafay/diner-spectacle/`,
+    images: [`${SITE}/media/agafay-1.avif`],
+    offer: {
+      priceCents: 62_000,
+      currency: 'MAD',
+      url: `${SITE}/fr/marrakech/desert-agafay/diner-spectacle/`,
+      inStock: true,
+    },
+    operatorName: 'Agafay Nomad',
+    city: 'Marrakech',
+    durationMinutes: 300,
+  };
+
+  it('formats centimes as a decimal price', () => {
+    expect(formatPrice(62_000)).toBe('620.00');
+    expect(formatPrice(1)).toBe('0.01');
+  });
+
+  it('emits a Product with an Offer', () => {
+    const jsonLd = experienceJsonLd(experience);
+
+    expect(jsonLd['@type']).toBe('Product');
+    expect(jsonLd['offers']).toMatchObject({
+      '@type': 'Offer',
+      price: '620.00',
+      priceCurrency: 'MAD',
+      availability: 'https://schema.org/InStock',
+    });
+  });
+
+  it('marks a sold-out departure as such', () => {
+    const jsonLd = experienceJsonLd({
+      ...experience,
+      offer: { ...experience.offer, inStock: false },
+    });
+
+    // The markup must match the page: claiming availability for a full
+    // departure misleads the reader who trusted the rich result.
+    expect((jsonLd['offers'] as Record<string, unknown>)['availability']).toBe(
+      'https://schema.org/SoldOut',
+    );
+  });
+
+  it('never emits a rating before reviews exist', () => {
+    const jsonLd = experienceJsonLd(experience);
+
+    expect(JSON.stringify(jsonLd)).not.toContain('aggregateRating');
+    expect(() => assertNoFabricatedRating(jsonLd)).not.toThrow();
+  });
+
+  it('refuses structured data carrying a fabricated rating', () => {
+    // The guard exists so that adding a rating "just to see" fails the build
+    // rather than shipping an invented score.
+    const tampered = {
+      ...experienceJsonLd(experience),
+      aggregateRating: { '@type': 'AggregateRating', ratingValue: '4.8', reviewCount: '127' },
+    };
+
+    expect(() => assertNoFabricatedRating(tampered)).toThrow(/must not carry a rating/i);
+  });
+
+  it('numbers breadcrumb positions from one, contiguously', () => {
+    const jsonLd = breadcrumbJsonLd([
+      { name: 'Accueil', url: `${SITE}/fr/` },
+      { name: 'Marrakech', url: `${SITE}/fr/marrakech/` },
+      { name: 'Désert d’Agafay', url: `${SITE}/fr/marrakech/desert-agafay/` },
+    ]);
+
+    const items = jsonLd['itemListElement'] as { position: number }[];
+
+    expect(items.map((item) => item.position)).toEqual([1, 2, 3]);
+  });
+
+  it('describes the organisation', () => {
+    const jsonLd = organisationJsonLd({ name: 'Aslivo', url: SITE });
+
+    expect(jsonLd).toMatchObject({ '@type': 'Organization', name: 'Aslivo', url: SITE });
+  });
+
+  it('omits optional fields rather than emitting empty ones', () => {
+    const jsonLd = organisationJsonLd({ name: 'Aslivo', url: SITE });
+
+    expect(jsonLd).not.toHaveProperty('logo');
+    expect(jsonLd).not.toHaveProperty('sameAs');
+  });
+});
+
+describe('sitemap', () => {
+  it('emits well-formed XML', () => {
+    const xml = buildSitemapXml(SITE, [
+      { path: '/fr/marrakech/', lastModified: new Date('2026-06-15T00:00:00Z') },
+    ]);
+
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain('<loc>https://aslivo.example/fr/marrakech/</loc>');
+    expect(xml).toContain('<lastmod>2026-06-15</lastmod>');
+  });
+
+  it('carries the language cluster inline', () => {
+    const xml = buildSitemapXml(SITE, [
+      {
+        path: '/fr/marrakech/',
+        alternates: buildAlternates(SITE, { destination: 'marrakech' }),
+      },
+    ]);
+
+    expect(xml).toContain('hreflang="fr"');
+    expect(xml).toContain('hreflang="en"');
+    expect(xml).toContain('hreflang="x-default"');
+  });
+
+  it('omits lastmod when it is unknown', () => {
+    // A fabricated date tells a crawler to re-fetch pages that have not changed.
+    expect(buildSitemapXml(SITE, [{ path: '/fr/' }])).not.toContain('<lastmod>');
+  });
+});
+
+describe('robots.txt', () => {
+  it('allows indexing in production and points at the sitemap', () => {
+    const robots = buildRobotsTxt({ siteUrl: SITE, allowIndexing: true });
+
+    expect(robots).toContain('Allow: /');
+    expect(robots).toContain('Sitemap: https://aslivo.example/sitemap.xml');
+  });
+
+  it('blocks internal result pages', () => {
+    const robots = buildRobotsTxt({ siteUrl: SITE, allowIndexing: true });
+
+    // Thin, near-duplicate pages dilute the ones that deserve to rank.
+    expect(robots).toContain('Disallow: /*?');
+    expect(robots).toContain('Disallow: /api/');
+  });
+
+  it('blocks everything outside production', () => {
+    // A staging deployment indexed alongside production competes with it for
+    // the same queries and can outrank it.
+    const robots = buildRobotsTxt({ siteUrl: SITE, allowIndexing: false });
+
+    expect(robots).toContain('Disallow: /');
+    expect(robots).not.toContain('Allow: /');
+    expect(robots).not.toContain('Sitemap:');
+  });
+});
