@@ -142,6 +142,12 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-localhost:3000}
+      VOUCHER_SIGNING_SECRET: ${VOUCHER_SIGNING_SECRET:?VOUCHER_SIGNING_SECRET is required — run "pnpm run env:init"}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_FROM: ${SMTP_FROM:-Aslivo <no-reply@example.invalid>}
     ports:
       - '${API_HOST_PORT:-3101}:3001'
     networks: [aslivo]
@@ -168,6 +174,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run "pnpm run env:init"}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
+      VOUCHER_SIGNING_SECRET: ${VOUCHER_SIGNING_SECRET:?VOUCHER_SIGNING_SECRET is required — run "pnpm run env:init"}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_FROM: ${SMTP_FROM:-Aslivo <no-reply@example.invalid>}
     # The worker exposes no port; it is not an HTTP surface. It therefore cannot
     # use the image's HTTP healthcheck, inherited from the API. For a queue
     # consumer the meaningful signal is "can it still reach the queue".

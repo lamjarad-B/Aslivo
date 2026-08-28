@@ -10,6 +10,7 @@ import {
   webSiteJsonLd,
 } from '@aslivo/seo';
 import { site } from '@/lib/site';
+import { ServiceWorkerRegistration } from '@/components/service-worker';
 
 /**
  * Locale segment layout.
@@ -65,6 +66,10 @@ export default async function LocaleLayout({
     <html lang={locale}>
       <body>
         {children}
+
+        {/* Renders nothing; runs after hydration so it cannot affect what a
+            crawler sees or delay the first paint. */}
+        <ServiceWorkerRegistration />
 
         {/* Site-wide entities, emitted once per page. */}
         <script

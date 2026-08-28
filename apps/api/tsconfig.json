@@ -9,7 +9,12 @@
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "isolatedModules": false,
-    "strictPropertyInitialization": false
+    "strictPropertyInitialization": false,
+    // The voucher PDF is described as a React tree rendered by
+    // @react-pdf/renderer. That keeps a printable layout readable as markup
+    // instead of imperative drawing calls, and avoids putting a headless
+    // browser (~300 MB) into the worker image.
+    "jsx": "react-jsx"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

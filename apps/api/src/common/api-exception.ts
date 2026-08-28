@@ -26,6 +26,21 @@ export class ApiException extends HttpException {
     return new ApiException('FORBIDDEN', 'You do not have access to this resource');
   }
 
+  /**
+   * Deliberately vague, and identical for every cause.
+   *
+   * A sign-in failure that distinguishes "no such account" from "wrong code"
+   * hands an attacker a way to enumerate registered phone numbers, which is the
+   * target list for every subsequent attempt.
+   */
+  static unauthorized(message = 'Authentication required'): ApiException {
+    return new ApiException('UNAUTHENTICATED', message);
+  }
+
+  static conflict(message: string): ApiException {
+    return new ApiException('CONFLICT', message);
+  }
+
   static capacityUnavailable(): ApiException {
     return new ApiException('CAPACITY_UNAVAILABLE', 'Not enough seats remain for this departure');
   }

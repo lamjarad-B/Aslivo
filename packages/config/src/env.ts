@@ -35,6 +35,30 @@ const apiSchema = baseSchema.extend({
 
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+
+  // Outbound email. Locally this is Mailpit, which speaks real SMTP and holds
+  // what it receives, so development exercises the same path as production.
+  SMTP_HOST: z.string().min(1).default('mailpit'),
+  SMTP_PORT: port.default(1025),
+  SMTP_SECURE: z
+    .enum(['0', '1', 'true', 'false'])
+    .default('0')
+    .transform((value) => value === '1' || value === 'true'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM: z.string().min(1).default('Aslivo <no-reply@example.invalid>'),
+
+  /**
+   * Signs the QR payload on vouchers.
+   *
+   * Long enough that a forged voucher is not worth attempting: the signature is
+   * what a guide with no signal verifies against, so a weak secret means anyone
+   * who works out the scheme can walk onto a departure.
+   */
+  VOUCHER_SIGNING_SECRET: z.string().min(32),
+
+  /** Public origin used to build voucher links inside messages. */
+  PUBLIC_WEB_URL: z.string().min(1).default('http://localhost:3000'),
 });
 
 export type BaseEnv = z.infer<typeof baseSchema>;

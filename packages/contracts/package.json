@@ -17,8 +17,9 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "vitest run --passWithNoTests",
-    "clean": "rimraf dist .turbo *.tsbuildinfo"
+    "test": "vitest run",
+    "clean": "rimraf dist .turbo *.tsbuildinfo",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "zod": "^4.0.0"

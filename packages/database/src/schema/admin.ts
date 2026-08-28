@@ -4,13 +4,16 @@ import {
   date,
   index,
   inet,
+  integer,
   jsonb,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { adminRole, adminStatus, bookingSource, notificationChannel, recipientType } from './enums';
+import { bookings } from './orders';
 import { moneyCentsAggregate, primaryId, timestamps, timestampsWithSoftDelete } from './columns';
 
 /** Internal Aslivo staff. Two-factor authentication is mandatory (Phase 3). */
@@ -70,17 +73,63 @@ export const notifications = pgTable(
     recipientId: uuid('recipient_id'),
     type: text('type').notNull(),
     channel: notificationChannel('channel').notNull(),
+    /**
+     * Stable key identifying what this notification is about, for example
+     * `booking:<id>:J_MINUS_2`.
+     *
+     * Unique when present, so a retrying job produces an insert conflict rather
+     * than a second message to the customer. At-most-once delivery is a
+     * database guarantee here, not something the worker checks for itself:
+     * between an application-side read and its write there is a window in which
+     * a second worker reads the same answer.
+     *
+     * Null for notifications with no natural key — a back-office message sent
+     * by hand — which are therefore never deduplicated.
+     */
+    dedupeKey: text('dedupe_key'),
+    /**
+     * Which booking this concerns.
+     *
+     * The recipient alone cannot identify a reminder: the same customer may
+     * hold several bookings, and a reminder for one must not suppress the other.
+     */
+    bookingId: uuid('booking_id').references(() => bookings.id),
     payload: jsonb('payload').notNull().default({}),
     sentAt: timestamp('sent_at', { withTimezone: true }),
     deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    /** Separates a transient outage from an address that will never work. */
+    attempts: integer('attempts').notNull().default(0),
+    /**
+     * Lease held by the worker currently attempting delivery; in the past means
+     * unclaimed.
+     *
+     * A unique key alone gives at-most-once only if a failure is never retried,
+     * which would silently cost a traveller their reminder whenever a mail
+     * server hiccups. Allowing a retry naively reopens the double-send window.
+     * The lease closes it: claiming moves this into the future inside the same
+     * statement that conflicts on the key, so a second worker re-evaluates
+     * against the updated row and gets nothing. It expires, so a worker that
+     * dies mid-send does not strand the notification forever.
+     */
+    claimedUntil: timestamp('claimed_until', { withTimezone: true })
+      .notNull()
+      .default(sql`'-infinity'`),
     error: text('error'),
     ...timestamps(),
   },
   (table) => [
     index('notifications_recipient_idx').on(table.recipientType, table.recipientId),
+    index('notifications_booking_idx').on(table.bookingId),
+    uniqueIndex('notifications_dedupe_key_unique')
+      .on(table.dedupeKey)
+      .where(sql`dedupe_key IS NOT NULL`),
     index('notifications_unsent_idx')
       .on(table.createdAt)
       .where(sql`sent_at IS NULL`),
+    index('notifications_retryable_idx')
+      .on(table.claimedUntil)
+      .where(sql`sent_at IS NULL`),
+    check('notifications_attempts_non_negative', sql`attempts >= 0`),
   ],
 );
 

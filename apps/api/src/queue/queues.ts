@@ -1,19 +1,26 @@
 /**
  * Queue registry. Every asynchronous job in the platform is declared here so
  * the set of background work stays visible in one place.
- *
- * Phase 1 defines only the plumbing. Real jobs arrive with their phases:
- *   - hold expiry reaper (Phase 6)
- *   - compliance expiry checks (Phase 4)
- *   - notifications and PDF generation (Phase 10)
- *   - daily financial reconciliation (Phase 13)
  */
 export const QUEUE_NAMES = {
-  /** Smoke queue proving the worker plumbing end to end. Removed in Phase 4. */
-  system: 'system',
+  /** Releases seats held by abandoned checkouts. */
+  inventory: 'inventory',
+  /** Licence and insurance expiry sweep — acceptance criteria 7 and 8. */
+  compliance: 'compliance',
+  /** Departure reminders and any other outbound message. */
+  notifications: 'notifications',
+  /** Voucher PDF rendering, kept off the request path. */
+  documents: 'documents',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
+
+export const JOB_NAMES = {
+  releaseExpiredHolds: 'release-expired-holds',
+  complianceSweep: 'compliance-sweep',
+  departureReminders: 'departure-reminders',
+  renderVoucherPdf: 'render-voucher-pdf',
+} as const;
 
 /**
  * Shared defaults. Retries use exponential backoff so a transient dependency
@@ -26,3 +33,41 @@ export const DEFAULT_JOB_OPTIONS = {
   removeOnComplete: { age: 3600, count: 1000 },
   removeOnFail: { age: 24 * 3600 },
 } as const;
+
+/**
+ * Recurring work, and why each runs when it does.
+ *
+ * Every schedule carries an explicit job id. BullMQ keys repeatable jobs by it,
+ * so changing an interval replaces the schedule instead of leaving the old one
+ * running beside the new — which is how a job silently ends up firing twice.
+ */
+export const SCHEDULES = [
+  {
+    queue: QUEUE_NAMES.inventory,
+    name: JOB_NAMES.releaseExpiredHolds,
+    jobId: 'inventory:release-expired-holds',
+    // Every minute. A seat held by someone who closed their browser should come
+    // back while the next visitor is still looking at the page, not at the end
+    // of the day — and the reaper is a cheap indexed delete.
+    pattern: '* * * * *',
+  },
+  {
+    queue: QUEUE_NAMES.notifications,
+    name: JOB_NAMES.departureReminders,
+    jobId: 'notifications:departure-reminders',
+    // Every fifteen minutes. The J-0 reminder targets three hours before
+    // departure; a quarter-hour of drift is invisible to a traveller, and
+    // sweeping more often buys nothing.
+    pattern: '*/15 * * * *',
+  },
+  {
+    queue: QUEUE_NAMES.compliance,
+    name: JOB_NAMES.complianceSweep,
+    jobId: 'compliance:daily-sweep',
+    // 03:15 Africa/Casablanca. Expiry is a date, not an instant, so it only
+    // needs checking once a day — and running it in the quiet hours keeps a
+    // sweep that unpublishes experiences away from peak booking traffic.
+    pattern: '15 3 * * *',
+    timezone: 'Africa/Casablanca',
+  },
+] as const;

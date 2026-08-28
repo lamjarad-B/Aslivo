@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import type { AccessTokenClaims } from '@aslivo/contracts';
 import { ApiException } from '../../common/api-exception';
 import { TokenService } from '../token.service';
+import { SessionRevocationService } from '../session-revocation.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 /** The authenticated principal, attached to the request after verification. */
@@ -22,6 +23,7 @@ export interface AuthenticatedRequest extends FastifyRequest {
 export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly tokens: TokenService,
+    private readonly revocations: SessionRevocationService,
     private readonly reflector: Reflector,
   ) {}
 
@@ -43,6 +45,13 @@ export class JwtAuthGuard implements CanActivate {
     const claims = await this.tokens.verifyAccessToken(token);
 
     if (!claims) {
+      throw new ApiException('UNAUTHENTICATED', 'The session is invalid or has expired');
+    }
+
+    // A valid signature is not enough. A principal suspended two minutes ago
+    // still holds a token that verifies for another thirteen, and an operator
+    // suspended for cause must stop checking travellers in immediately.
+    if (await this.revocations.isRevoked(claims.sub)) {
       throw new ApiException('UNAUTHENTICATED', 'The session is invalid or has expired');
     }
 

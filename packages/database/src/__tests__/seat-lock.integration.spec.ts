@@ -36,7 +36,6 @@ describe.skipIf(!canRun)('seat lock', () => {
     close = () => created.client.end();
 
     const [operator] = await db.execute<{ id: string }>(
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
       (await import('drizzle-orm')).sql`
         INSERT INTO operators (legal_name, contact_name, phone, city, status)
         VALUES ('Lock Operator', 'Contact', ${'+2129' + Date.now().toString().slice(-8)},

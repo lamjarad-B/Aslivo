@@ -5,3 +5,4 @@ export * from './pricing/pricing';
 export * from './availability/availability';
 export * from './booking/cancellation';
 export * from './finance/ledger';
+export * from './voucher/voucher';

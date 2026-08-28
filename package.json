@@ -31,7 +31,8 @@
     "db:migrate": "pnpm --filter @aslivo/database db:migrate",
     "db:seed": "pnpm --filter @aslivo/database db:seed",
     "db:generate": "pnpm --filter @aslivo/database db:generate",
-    "db:check": "node packages/database/scripts/check-migrations.mjs"
+    "db:check": "node packages/database/scripts/check-migrations.mjs",
+    "db:setup": "pnpm --filter @aslivo/database build && node scripts/db-setup.mjs"
   },
   "pnpm": {
     "overrides": {

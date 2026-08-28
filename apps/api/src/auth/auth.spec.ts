@@ -5,6 +5,7 @@ import { PasswordService } from './password.service';
 import { TotpService } from './totp.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
+import { SessionRevocationService } from './session-revocation.service';
 import { RateLimitService, RATE_LIMITS } from './rate-limit.service';
 import { JwtAuthGuard, extractBearerToken } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
@@ -362,9 +363,13 @@ describe('JwtAuthGuard', () => {
     } as never;
   }
 
-  function guardWith(isPublic: boolean, tokens: TokenService) {
+  function guardWith(isPublic: boolean, tokens: TokenService, revokedIds: string[] = []) {
     const reflector = { getAllAndOverride: vi.fn(() => isPublic) } as unknown as Reflector;
-    return new JwtAuthGuard(tokens, reflector);
+    const revocations = {
+      isRevoked: (id: string) => Promise.resolve(revokedIds.includes(id)),
+    } as unknown as SessionRevocationService;
+
+    return new JwtAuthGuard(tokens, revocations, reflector);
   }
 
   it('lets a public route through without a token', async () => {
@@ -405,6 +410,55 @@ describe('JwtAuthGuard', () => {
     expect(
       (context as unknown as { _req: { principal?: AccessTokenClaims } })._req.principal,
     ).toMatchObject({ typ: 'OPERATOR' });
+  });
+
+  it('refuses a revoked session whose token has not yet expired', async () => {
+    // The whole reason the denylist exists. An operator suspended two minutes
+    // ago still holds a signature that verifies for another thirteen, and must
+    // not be able to keep checking travellers in with it.
+    const operatorId = '33333333-3333-4333-8333-333333333333';
+    const tokens = new TokenService(jwt, fakeRedis());
+    const session = await tokens.issue({ sub: operatorId, typ: 'OPERATOR', ver: 0 });
+
+    const context = contextWith({ authorization: `Bearer ${session.accessToken}` });
+
+    await expect(guardWith(false, tokens, [operatorId]).canActivate(context)).rejects.toThrow(
+      /invalid or has expired/i,
+    );
+  });
+
+  it('says nothing about why a revoked session was refused', async () => {
+    // "Your account was suspended" told to whoever holds a stolen token is a
+    // fact they did not have. Revoked and expired must be indistinguishable.
+    const operatorId = '44444444-4444-4444-8444-444444444444';
+    const tokens = new TokenService(jwt, fakeRedis());
+    const session = await tokens.issue({ sub: operatorId, typ: 'OPERATOR', ver: 0 });
+
+    const revoked = await guardWith(false, tokens, [operatorId])
+      .canActivate(contextWith({ authorization: `Bearer ${session.accessToken}` }))
+      .catch((error: Error) => error.message);
+
+    const forged = await guardWith(false, tokens)
+      .canActivate(contextWith({ authorization: 'Bearer forged.token.value' }))
+      .catch((error: Error) => error.message);
+
+    expect(revoked).toBe(forged);
+  });
+
+  it('lets an unrevoked principal through', async () => {
+    const tokens = new TokenService(jwt, fakeRedis());
+    const session = await tokens.issue({
+      sub: '55555555-5555-4555-8555-555555555555',
+      typ: 'OPERATOR',
+      ver: 0,
+    });
+
+    const context = contextWith({ authorization: `Bearer ${session.accessToken}` });
+
+    // Someone else being revoked must not affect this session.
+    await expect(
+      guardWith(false, tokens, ['66666666-6666-4666-8666-666666666666']).canActivate(context),
+    ).resolves.toBe(true);
   });
 });
 

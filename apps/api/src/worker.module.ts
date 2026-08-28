@@ -1,0 +1,30 @@
+import { Module } from '@nestjs/common';
+import { DatabaseModule } from './database/database.module';
+import { RedisModule } from './redis/redis.module';
+import { ComplianceModule } from './compliance/compliance.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { VoucherModule } from './voucher/voucher.module';
+
+/**
+ * What the worker needs, and nothing more.
+ *
+ * Deliberately not `AppModule`: the worker has no HTTP surface, so importing
+ * the controllers, guards and rate limiters would mean booting an
+ * authentication stack that will never see a request — and would make a
+ * misconfigured JWT secret crash a process that has no use for one.
+ *
+ * Jobs are shared with the API through their own modules, so the back-office
+ * can trigger the same sweep on demand rather than waiting for a schedule.
+ */
+@Module({
+  imports: [
+    DatabaseModule,
+    RedisModule,
+    ComplianceModule,
+    InventoryModule,
+    NotificationsModule,
+    VoucherModule,
+  ],
+})
+export class WorkerModule {}

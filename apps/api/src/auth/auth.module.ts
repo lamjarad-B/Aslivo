@@ -5,6 +5,7 @@ import { PasswordService } from './password.service';
 import { TotpService } from './totp.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
+import { SessionRevocationService } from './session-revocation.service';
 import { RateLimitService } from './rate-limit.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
@@ -43,6 +44,7 @@ import { AuthController } from './auth.controller';
     RateLimitService,
     OtpService,
     TokenService,
+    SessionRevocationService,
     {
       provide: OTP_SENDER,
       // No real provider exists yet: the WhatsApp Business account needs a
@@ -56,6 +58,17 @@ import { AuthController } from './auth.controller';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
-  exports: [PasswordService, TotpService, OtpService, TokenService, RateLimitService],
+  exports: [
+    PasswordService,
+    TotpService,
+    OtpService,
+    TokenService,
+    SessionRevocationService,
+    RateLimitService,
+    // Exported so each surface owns its own sign-in routes — the operator space
+    // in Phase 11, the concierge module in Phase 12 — while the adapter stays
+    // configured in one place.
+    OTP_SENDER,
+  ],
 })
 export class AuthModule {}

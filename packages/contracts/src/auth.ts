@@ -68,12 +68,35 @@ export type AdminTotpVerify = z.infer<typeof adminTotpVerifySchema>;
 // -----------------------------------------------------------------------------
 
 /**
- * E.164. Operators are onboarded in the field and will type their number in
- * whatever shape they know it, so normalisation happens before validation.
+ * E.164, after normalisation.
+ *
+ * Operators are onboarded in the field and type their number the way they know
+ * it — `0612345678`, `+212 612 345 678`, `06 12 34 56 78`. Accepting only the
+ * canonical form would reject the shape a Moroccan operator actually knows, on
+ * the sign-in screen, with nothing to tell them what is wrong.
+ *
+ * So the input is normalised first and validated after: separators dropped, a
+ * national leading zero replaced by the country code. What reaches the database
+ * is always E.164, which is what makes the number usable as a stable identity.
  */
 export const phoneSchema = z
   .string()
-  .regex(/^\+[1-9]\d{7,14}$/, 'An international number is expected, e.g. +212600000000');
+  .trim()
+  .transform((value) => {
+    // Spaces, dots, dashes and brackets carry no information in a phone number
+    // and appear in every combination.
+    const compact = value.replace(/[\s.\-()]/g, '');
+
+    // 00 is the international prefix used across Morocco and Europe.
+    if (compact.startsWith('00')) return `+${compact.slice(2)}`;
+    // A leading zero is the national trunk prefix; +212 replaces it.
+    if (compact.startsWith('0')) return `+212${compact.slice(1)}`;
+
+    return compact;
+  })
+  .refine((value) => /^\+[1-9]\d{7,14}$/.test(value), {
+    message: 'An international number is expected, e.g. +212600000000',
+  });
 
 export const operatorOtpRequestSchema = z.object({
   phone: phoneSchema,

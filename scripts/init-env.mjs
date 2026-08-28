@@ -35,6 +35,8 @@ const generated = new Map([
   ['S3_SECRET_KEY', secret()],
   // Minimum 32 characters; the API refuses to start below that.
   ['JWT_SECRET', secret(48)],
+  // Minimum 32 characters, same reasoning: it is verified offline by guides.
+  ['VOUCHER_SIGNING_SECRET', secret(48)],
 ]);
 
 const output = readFileSync(examplePath, 'utf8')

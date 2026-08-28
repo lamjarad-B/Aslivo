@@ -5,6 +5,9 @@ import { RedisModule } from './redis/redis.module';
 import { DatabaseModule } from './database/database.module';
 import { ComplianceModule } from './compliance/compliance.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { VoucherModule } from './voucher/voucher.module';
+import { OperatorModule } from './operator/operator.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -22,6 +25,9 @@ import { CorrelationMiddleware } from './common';
     AuthModule,
     ComplianceModule,
     InventoryModule,
+    NotificationsModule,
+    VoucherModule,
+    OperatorModule,
     HealthModule,
   ],
 })
