@@ -91,13 +91,33 @@ export function validateCart(lines: CartLine[]): { ok: true } | { ok: false; rea
  * on both — which is exactly RG-203, and exactly what a single order-level
  * channel could not express.
  */
-export function priceCart(lines: CartLine[], rates: CartRates, discountCents = 0): PricedCart {
+export function priceCart(
+  lines: CartLine[],
+  rates: CartRates,
+  discountCents = 0,
+  /**
+   * Which lines the discount may be attributed to.
+   *
+   * Undefined means all of them, which is the platform-wide case. A code
+   * restricted to one experience passes the refs it covers, and the others take
+   * a zero weight: attributing part of the discount to a line the code never
+   * applied to would refund it when that line is cancelled — money handed back
+   * against a promotion the traveller never earned on it.
+   */
+  eligibleRefs?: ReadonlySet<string>,
+): PricedCart {
   const grossCents = lines.reduce((sum, line) => sum + line.grossAmountCents, 0);
-  const discount = Math.max(0, Math.min(discountCents, grossCents));
-  const shares = allocate(
-    discount,
-    lines.map((line) => line.grossAmountCents),
+
+  const weights = lines.map((line) =>
+    !eligibleRefs || eligibleRefs.has(line.ref) ? line.grossAmountCents : 0,
   );
+
+  // Clamped to what the eligible lines are actually worth, not to the whole
+  // cart. A fixed-amount code covering one cheap line must not eat into the
+  // rest of the basket.
+  const eligibleGross = weights.reduce((sum, weight) => sum + weight, 0);
+  const discount = Math.max(0, Math.min(discountCents, eligibleGross));
+  const shares = allocate(discount, weights);
 
   const priced = lines.map((line, index) => {
     const commission = computeCommission({

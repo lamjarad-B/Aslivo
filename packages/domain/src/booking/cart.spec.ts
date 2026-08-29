@@ -138,6 +138,24 @@ describe('pricing a cart', () => {
     expect(cart.discountCents).toBe(100_000);
     expect(cart.totalCents).toBe(0);
   });
+
+  it('attributes a restricted code only to the lines it covers', () => {
+    // Attributing part of it to line b would refund that part when b is
+    // cancelled — money handed back against a promotion b never earned.
+    const cart = priceCart(lines, RATES, 6_000, new Set(['a']));
+
+    expect(cart.lines.map((l) => l.discountCents)).toEqual([6_000, 0]);
+    expect(cart.totalCents).toBe(94_000);
+  });
+
+  it('caps a restricted code at what the covered lines are worth', () => {
+    // Line b is 40 000, so a 90 000 code covering only b cannot reach into
+    // line a's 60 000.
+    const cart = priceCart(lines, RATES, 90_000, new Set(['b']));
+
+    expect(cart.discountCents).toBe(40_000);
+    expect(cart.lines.map((l) => l.discountCents)).toEqual([0, 40_000]);
+  });
 });
 
 describe('a cart in the ledger', () => {

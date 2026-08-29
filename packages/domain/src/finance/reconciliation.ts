@@ -33,11 +33,28 @@ export interface Discrepancy {
 }
 
 export interface DayTotals {
-  /** Gross of every booking confirmed that day. */
+  /**
+   * Gross of every booking confirmed that day.
+   *
+   * Every one of them, including any later cancelled. A booking that was
+   * confirmed did produce its ledger entries, and the ledger is append-only —
+   * so dropping it here while its SALE entry stays makes the day fail to
+   * balance by exactly the amount that was, in fact, correctly recorded.
+   * Cancellation is a separate movement, with entries of its own.
+   */
   bookingsGrossCents: number;
   bookingsCommissionCents: number;
   bookingsHotelCommissionCents: number;
   bookingsOperatorCents: number;
+  /**
+   * The promotional discount attributed to those bookings.
+   *
+   * The gap between what the operator sold and what the traveller paid. The
+   * platform absorbs it, so it never reduces the operator's side — but it does
+   * reduce what came in, and without it every discounted day looks short by
+   * exactly the campaign.
+   */
+  bookingsDiscountCents: number;
 
   /**
    * Ledger entries written that day, by type.
@@ -52,6 +69,10 @@ export interface DayTotals {
   ledgerSaleCents: number;
   ledgerCommissionCents: number;
   ledgerRebateCents: number;
+  /**
+   * Refunds paid out that day. Reported, and deliberately **not** part of any
+   * equation below — see `COLLECTED_VS_SALES`.
+   */
   ledgerRefundCents: number;
   /** Cash the operator collected on site, debited back so the payout nets it. */
   ledgerCashOffsetCents: number;
@@ -110,18 +131,28 @@ export function reconcileDay(totals: DayTotals): ReconciliationResult {
     `gross ${totals.bookingsGrossCents} vs operator ${totals.bookingsOperatorCents} + commission ${totals.bookingsCommissionCents}`,
   );
 
-  // 4. What was collected must equal what was sold, net of refunds.
+  // 4. What was collected must equal what was sold, less what was discounted.
   //
   // A folio charge is collected from the guest by the establishment, so it
   // counts as collected here even though the platform has not yet been paid —
   // the receivable is settled in the hotel's own statement, not in this check.
+  //
+  // Refunds are deliberately absent from this equation, and that is a
+  // correction rather than an omission. Subtracting them was only ever right
+  // for a booking refunded on the same day it was confirmed; a refund paid on
+  // any later day appears here with no sale and no collection beside it, and
+  // unbalanced the day by its own amount. Both totals are now measured over the
+  // same population — the bookings confirmed that day — so a cancellation
+  // simply belongs to the day it happens on, where its own entries record it.
   const collected =
     totals.collectedOnlineCents + totals.collectedCashCents + totals.collectedFolioCents;
 
+  const owed = totals.bookingsGrossCents - totals.bookingsDiscountCents;
+
   add(
     'COLLECTED_VS_SALES',
-    totals.bookingsGrossCents - totals.ledgerRefundCents - collected,
-    `sold ${totals.bookingsGrossCents} less refunds ${totals.ledgerRefundCents} vs collected ${collected}`,
+    owed - collected,
+    `sold ${totals.bookingsGrossCents} less discount ${totals.bookingsDiscountCents} vs collected ${collected}`,
   );
 
   // 5. Cash taken on site is money the operator already holds.

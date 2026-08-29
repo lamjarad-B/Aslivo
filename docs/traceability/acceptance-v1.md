@@ -1,16 +1,17 @@
 # Les douze critères d'acceptation V1 — état vérifié
 
-> Phase 14. Ce document dit ce qui a été mesuré, comment, et ce qui ne l'a pas été. Un critère n'est
-> marqué respecté que si une exécution réelle le prouve.
+> Ce document dit ce qui a été mesuré, comment, et ce qui ne l'a pas été. Un critère n'est marqué
+> respecté que si une exécution réelle le prouve.
 >
-> Vérifié le 29 août 2026 sur la pile Docker complète (`compose.yaml`), base réinitialisée.
+> Révisé le 29 août 2026, à l'achèvement des phases 8 et 9, sur la pile Docker complète
+> (`compose.yaml`), base réinitialisée.
 
 ## Synthèse
 
 | #   | Critère                                        | État                      |
 | --- | ---------------------------------------------- | ------------------------- |
 | 1   | Opérateur crée une expérience en < 10 min      | ❌ non réalisable         |
-| 2   | Voyageur réserve et paie en < 90 s             | ❌ non réalisable         |
+| 2   | Voyageur réserve et paie en < 90 s             | ✅ prouvé                 |
 | 3   | Réceptionniste réserve en < 45 s               | ⚠️ côté serveur seulement |
 | 4   | Core Web Vitals vert sur mobile                | ⚠️ non mesuré             |
 | 5   | Surréservation impossible                      | ✅ prouvé                 |
@@ -22,9 +23,55 @@
 | 11  | Paiement sur place compensé automatiquement    | ✅ prouvé                 |
 | 12  | 50 réservations, taux d'erreur financier nul   | ✅ prouvé                 |
 
-**Cinq critères sur douze sont prouvés. La V1 n'est pas en état d'ouverture commerciale**, pour une
-raison qui n'est pas un défaut mais un périmètre : les interfaces de création d'expérience et de
-réservation voyageur n'existent pas encore.
+**Six critères sur douze sont prouvés.** Le tunnel voyageur des phases 8 et 9 fait passer le critère 2
+de « non réalisable » à prouvé. Ce qui reste tient à une seule absence : **aucune route ne crée une
+expérience**, ce qui bloque le critère 1 et rend le critère 4 non mesurable, faute de fiche à mesurer.
+
+---
+
+## 2 — Le voyageur réserve et paie en moins de 90 secondes
+
+`pnpm run test:funnel`, en HTTP contre la pile réelle. **43 contrôles, 0,2 s** pour un budget de 90.
+
+Le panier de recette porte **deux opérateurs** délibérément. Une commande à une ligne est le cas
+facile et masque tout ce qui compte : que chaque opérateur soit crédité de sa propre ligne, qu'une
+ligne refusée entraîne toute la commande, et qu'annuler mardi laisse jeudi intact.
+
+Ce que la recette prouve, du catalogue au registre :
+
+| Étape         | Ce qui est vérifié                                                                       |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Catalogue     | recherche, filtre de prix, fiche, départs tarifés ; une expérience dépubliée répond 404  |
+| Devis         | total exact, **aucune place réservée**, code inconnu refusé avec son motif                |
+| Commande      | quatre places retenues, échéance posée ; une soumission rejouée rend **la même** commande |
+| Paiement      | intention créée au montant du panier                                                      |
+| Rappel        | mal signé → 200 sans effet ; signé → confirmation ; **rejoué → aucune seconde écriture**  |
+| Confirmation  | chaque opérateur crédité de sa ligne, commission à 20 %, débits et crédits appariés       |
+| Bon d'échange | un bon émis par ligne, par le worker, hors du chemin de paiement                          |
+| Annulation    | une ligne annulée et remboursée, **l'autre intacte**, la place rendue au stock             |
+| Tout ou rien  | un panier dont une ligne ne passe pas ne laisse **aucune place** derrière                  |
+| Accès         | la référence client — séquentielle — **n'ouvre pas** la commande                           |
+
+### Trois défauts trouvés en éprouvant le tunnel
+
+**La clé d'idempotence des blocages était unique sans condition.** Un blocage libéré gardait sa clé
+pour toujours, donc *tout* nouvel essai après un échec était refusé — définitivement. Le voyageur
+n'avait d'autre issue que de recommencer un panier neuf. Corrigé en migration 0012 : la contrainte
+porte désormais sur les blocages **vivants**, ce qu'elle a toujours voulu dire.
+
+**Le rappel de bon d'échange n'était produit par personne.** Le gestionnaire était enregistré depuis
+la phase 10 et aucun chemin ne mettait le travail en file : aucune réservation confirmée, y compris
+en conciergerie, n'avait jamais envoyé de bon. Un consommateur sans producteur ressemble exactement
+à un logiciel qui marche — la file est vide, le worker est sain, et rien n'arrive.
+
+**La réconciliation excluait les réservations annulées.** Cela paraît évident et c'est faux : une
+réservation confirmée a écrit son écriture de vente, et le registre est immuable. La retirer d'un
+côté pendant que son écriture reste de l'autre laissait la journée en écart **du montant même qui
+avait été correctement enregistré**. Invisible jusqu'ici parce que rien ne pouvait annuler une
+réservation le jour de sa création. Le tunnel le peut.
+
+Vérifié après correction : une journée mêlant **152 réservations** — conciergerie en espèces, carte
+et folio, plus un panier web multi-opérateurs partiellement annulé — réconcilie à zéro écart.
 
 ---
 
@@ -146,9 +193,13 @@ Le cycle n'est donc pas complet au sens du critère.
 
 ### 4 — Core Web Vitals
 
-Non mesuré, et non mesurable de façon significative aujourd'hui : le critère porte sur _une fiche
-expérience_, page qui n'existe pas encore. Ce qui est mesuré est le temps de réponse serveur
-(ENF-04) : **p95 à 42 ms** pour un budget de 350 ms, 886 req/s, zéro erreur sur 17 710 requêtes.
+Non mesuré. L'API de la fiche existe désormais — `GET /catalog/experiences/:slug` répond avec ses
+photos, ses départs et son opérateur — mais la page qui la rend n'est pas construite, et les données
+réalistes qu'il faudrait pour une mesure honnête supposent une route de publication qui n'existe pas
+(critère 1). Mesurer sur une fiche de recette à une photo dirait surtout que la page est vide.
+
+Ce qui est mesuré est le temps de réponse serveur (ENF-04) : **p95 à 42 ms** pour un budget de
+350 ms, 886 req/s, zéro erreur sur 17 710 requêtes.
 
 ---
 
@@ -160,24 +211,33 @@ expérience_, page qui n'existe pas encore. Ce qui est mesuré est le temps de r
 l'API expose l'inscription opérateur, le profil et la feuille de route. La création d'expérience,
 l'ajout de photos et la tarification n'ont pas de surface HTTP.
 
-### 2 — Un voyageur réserve et paie en moins de 90 secondes
-
-**Aucune route ne permet à un voyageur de réserver.** Le seul chemin de réservation existant est
-celui de la conciergerie, qui exige une session d'établissement. Le site voyageur sert l'accueil, le
-plan du site, le manifeste et la page de bon.
-
-Le moteur de tarification, le verrou de jauge, le registre et les politiques d'annulation existent
-et sont testés ; c'est le tunnel qui n'est pas branché dessus.
-
 ---
 
 ## Ce que cela implique
 
-Les critères 1, 2, 4, 6 et 10 dépendent d'interfaces et de routes qui restent à construire. Ce ne
-sont pas des régressions : ce sont des lots non livrés. Les cinq critères qui portent sur les
-garanties structurelles — jauge, conformité, réconciliation, compensation des espèces, intégrité
-financière sous charge — sont prouvés, et ce sont ceux dont une correction tardive coûterait le plus
-cher.
+Les critères 1, 4, 6 et 10 dépendent d'interfaces et de routes qui restent à construire. Ce ne sont
+pas des régressions : ce sont des lots non livrés, et ils tiennent presque tous au même manque —
+**aucune route ne crée une expérience**. Le critère 4 porte sur une fiche expérience, et c'est
+l'API de publication, pas le site, qui empêche d'en produire une réaliste à mesurer.
 
-Reprendre la vérification après chaque lot : `pnpm run test:acceptance`, `pnpm run test:load`, et
-la campagne d'intégration.
+Les six critères qui portent sur les garanties structurelles — jauge, conformité, réconciliation,
+compensation des espèces, intégrité financière sous charge, et désormais le tunnel de bout en bout —
+sont prouvés, et ce sont ceux dont une correction tardive coûterait le plus cher.
+
+Limites connues du tunnel, énoncées plutôt que masquées :
+
+- **La mise en file d'un bon est silencieuse en cas d'échec.** Elle est délibérément avalée sur le
+  chemin de paiement : un Redis injoignable ne doit pas transformer un paiement encaissé en erreur
+  500. La conséquence est qu'un bon peut être perdu sans que le voyageur le sache, avec pour seule
+  trace une ligne de journal en niveau `error`. Le bon reste consultable depuis l'URL de commande.
+- **Le paiement en espèces est refusé sur le web.** Au comptoir un réceptionniste a vu le client et
+  la note de chambre fait recours ; sur le web ouvert il n'y a ni l'un ni l'autre, et la garantie qui
+  les remplacerait — l'empreinte de carte au-delà de 1 500 MAD — est la question ouverte B2, sans
+  prestataire derrière. L'autoriser laisserait bloquer des places sur n'importe quel départ,
+  anonymement et sans limite.
+- **Une réservation en espèces remisée n'a pas de règle.** Aucun chemin ne peut en produire une, le
+  web refusant les espèces et la conciergerie n'ayant pas de mécanisme de remise. À trancher avant
+  qu'un chemin ne l'autorise, plutôt qu'en le découvrant.
+
+Reprendre la vérification après chaque lot : `pnpm run test:acceptance`, `pnpm run test:funnel`,
+`pnpm run test:load`, et la campagne d'intégration.

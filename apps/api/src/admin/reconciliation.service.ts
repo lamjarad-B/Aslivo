@@ -31,31 +31,35 @@ export class ReconciliationService {
       (${day}::date + 1)::timestamp AT TIME ZONE 'Africa/Casablanca'
     `;
 
+    // Keyed on `confirmed_at` alone, with no status filter, and that is the
+    // correction Phase 9 forced.
+    //
+    // Excluding cancelled bookings looks obviously right and is wrong: a
+    // booking that was confirmed *did* write its SALE entry, and the ledger is
+    // append-only, so the entry stays. Dropping the booking while its entry
+    // stands leaves the day short by exactly the amount that was recorded
+    // correctly — the least explicable kind of failure this check can produce.
+    // A cancellation is a separate movement and belongs to the day it happens
+    // on, where its own refund entries account for it.
+    //
+    // It never showed before because nothing could cancel a traveller's booking
+    // on the day it was made. The funnel can.
     const [sold] = await this.db.execute<{
       gross: string;
       commission: string;
       hotel: string;
       operator: string;
+      discount: string;
     }>(sql`
       SELECT
         coalesce(sum(gross_amount_cents), 0)::text     AS gross,
         coalesce(sum(commission_cents), 0)::text       AS commission,
         coalesce(sum(hotel_commission_cents), 0)::text AS hotel,
-        coalesce(sum(operator_amount_cents), 0)::text  AS operator
+        coalesce(sum(operator_amount_cents), 0)::text  AS operator,
+        coalesce(sum(coalesce((price_breakdown ->> 'discountCents')::int, 0)), 0)::text
+                                                       AS discount
       FROM bookings
       WHERE confirmed_at >= ${bounds} AND confirmed_at < ${nextBounds}
-        -- A cancelled booking was reversed by its own ledger entries; counting
-        -- it here would demand a sale the ledger no longer claims.
-        --
-        -- Listed one by one because booking_status has no plain 'CANCELLED'
-        -- value: it records who cancelled, which the refund policy depends on.
-        -- Comparing against 'CANCELLED' does not merely miss rows — it is not a
-        -- member of the enum, so PostgreSQL rejects the whole statement and the
-        -- day cannot be reconciled at all.
-        AND status NOT IN (
-          'CANCELLED_CUSTOMER', 'CANCELLED_OPERATOR',
-          'CANCELLED_MINPAX', 'CANCELLED_TIMEOUT'
-        )
     `);
 
     // One side of each double entry, never both.
@@ -94,21 +98,34 @@ export class ReconciliationService {
       WHERE created_at >= ${bounds} AND created_at < ${nextBounds}
     `);
 
+    // Measured over the **bookings**, not the orders, and over exactly the
+    // population above.
+    //
+    // Summing `orders.gross_amount_cents` was right only while every order had
+    // one line. A partially cancelled cart still carries its full order gross,
+    // so it over-reported what came in by the cancelled line — and the day
+    // failed to balance for a cart that behaved perfectly. Taking the amount
+    // from each booking and the route from its order keeps both sides of the
+    // comparison measuring the same thing, which is the only reason the
+    // comparison means anything.
     const [collected] = await this.db.execute<{
       online: string;
       cash: string;
       folio: string;
     }>(sql`
       SELECT
-        coalesce(sum(o.gross_amount_cents)
-          FILTER (WHERE o.payment_method IN ('CARD_INTL','CARD_MA','WALLET_MA')), 0)::text AS online,
-        coalesce(sum(o.gross_amount_cents)
-          FILTER (WHERE o.payment_method = 'CASH_ONSITE'), 0)::text                        AS cash,
-        coalesce(sum(o.gross_amount_cents)
-          FILTER (WHERE o.payment_method = 'HOTEL_FOLIO'), 0)::text                        AS folio
-      FROM orders o
-      WHERE o.confirmed_at >= ${bounds} AND o.confirmed_at < ${nextBounds}
-        AND o.status <> 'CANCELLED'
+        coalesce(sum(paid) FILTER (
+          WHERE method IN ('CARD_INTL','CARD_MA','WALLET_MA')), 0)::text AS online,
+        coalesce(sum(paid) FILTER (WHERE method = 'CASH_ONSITE'), 0)::text  AS cash,
+        coalesce(sum(paid) FILTER (WHERE method = 'HOTEL_FOLIO'), 0)::text  AS folio
+      FROM (
+        SELECT o.payment_method AS method,
+               b.gross_amount_cents
+                 - coalesce((b.price_breakdown ->> 'discountCents')::int, 0) AS paid
+        FROM bookings b
+        JOIN orders o ON o.id = b.order_id
+        WHERE b.confirmed_at >= ${bounds} AND b.confirmed_at < ${nextBounds}
+      ) lines
     `);
 
     const totals: DayTotals = {
@@ -116,6 +133,7 @@ export class ReconciliationService {
       bookingsCommissionCents: Number(sold?.commission ?? 0),
       bookingsHotelCommissionCents: Number(sold?.hotel ?? 0),
       bookingsOperatorCents: Number(sold?.operator ?? 0),
+      bookingsDiscountCents: Number(sold?.discount ?? 0),
 
       ledgerSaleCents: Number(ledger?.sale ?? 0),
       ledgerCommissionCents: Number(ledger?.commission ?? 0),

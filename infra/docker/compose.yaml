@@ -148,6 +148,7 @@ services:
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-localhost:3000}
       VOUCHER_SIGNING_SECRET: ${VOUCHER_SIGNING_SECRET:?VOUCHER_SIGNING_SECRET is required — run "pnpm run env:init"}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET is required — run "pnpm run env:init"}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -180,6 +181,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
       VOUCHER_SIGNING_SECRET: ${VOUCHER_SIGNING_SECRET:?VOUCHER_SIGNING_SECRET is required — run "pnpm run env:init"}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?PAYMENT_WEBHOOK_SECRET is required — run "pnpm run env:init"}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}

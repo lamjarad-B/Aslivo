@@ -5,6 +5,7 @@ const minimalApiEnv = {
   DATABASE_URL: 'postgresql://user:pass@postgres:5432/aslivo',
   REDIS_URL: 'redis://redis:6379',
   VOUCHER_SIGNING_SECRET: 'x'.repeat(48),
+  PAYMENT_WEBHOOK_SECRET: 'y'.repeat(48),
 } as unknown as NodeJS.ProcessEnv;
 
 describe('loadApiEnv', () => {
@@ -76,6 +77,16 @@ describe('loadApiEnv', () => {
     expect(() =>
       loadApiEnv({ ...minimalApiEnv, VOUCHER_SIGNING_SECRET: 'too-short' } as NodeJS.ProcessEnv),
     ).toThrow(/VOUCHER_SIGNING_SECRET/);
+  });
+
+  it('refuses to start without a payment webhook secret', () => {
+    // The webhook endpoint is unauthenticated, publicly reachable, and it
+    // confirms orders. The signature is the only thing between a provider's
+    // callback and anyone who guesses the URL, so an absent secret has to stop
+    // the process rather than disable a check.
+    const { PAYMENT_WEBHOOK_SECRET: _omitted, ...withoutSecret } = minimalApiEnv;
+
+    expect(() => loadApiEnv(withoutSecret as NodeJS.ProcessEnv)).toThrow(/PAYMENT_WEBHOOK_SECRET/);
   });
 
   it('never echoes a secret in the error it raises', () => {

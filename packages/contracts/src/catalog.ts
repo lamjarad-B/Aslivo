@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import { slugSchema, travellerLanguageSchema } from './primitives';
+
+/**
+ * The public catalogue.
+ *
+ * Everything here is unauthenticated and cacheable, and both facts shape it.
+ * Unauthenticated means no filter may leak anything an anonymous caller should
+ * not see — a draft listing, an operator whose insurance lapsed, a departure in
+ * the past. Cacheable means the query has to be expressible as a URL a CDN and
+ * a search engine can both reason about, which is why filters are flat query
+ * parameters rather than a posted body.
+ */
+
+/**
+ * Search filters.
+ *
+ * Every one of them narrows an index that already exists
+ * (`experiences_status_city_category_idx`), which is deliberate: a filter with
+ * no index behind it is a full scan of the catalogue on a page that is meant to
+ * be the fastest in the product.
+ */
+export const catalogSearchSchema = z.object({
+  city: z.string().trim().min(1).max(80).optional(),
+  categorySlug: slugSchema.optional(),
+  /**
+   * Free text over titles and summaries.
+   *
+   * Deliberately not a fuzzy match. A traveller searching "cooking" expects
+   * cooking classes, and trigram similarity on a catalogue this size returns
+   * camel treks with a plausible score.
+   */
+  query: z.string().trim().max(120).optional(),
+
+  /**
+   * Departure date, in Moroccan local time.
+   *
+   * A date rather than a range: a traveller knows the day they are free. The
+   * range form belongs to the departures endpoint, which answers "when is this
+   * one available" for a single experience.
+   */
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
+    .optional(),
+
+  pax: z.coerce.number().int().min(1).max(50).default(2),
+
+  /**
+   * Price bounds in centimes, applied to the card's "from" price.
+   *
+   * The from price, not the party total, and the difference is not laziness.
+   * Resolving an exact party total means running the pricing rules — tiers,
+   * group prices, the child rate — and that logic lives in one tested place in
+   * the domain. Restating it in SQL so a filter could use it is how a search
+   * result starts saying 620 while checkout says 680. The exact total is
+   * resolved on the departures and quote routes, which is where a traveller
+   * commits to a number.
+   */
+  minPriceCents: z.coerce.number().int().nonnegative().optional(),
+  maxPriceCents: z.coerce.number().int().nonnegative().optional(),
+
+  maxDurationMinutes: z.coerce.number().int().min(15).max(10_080).optional(),
+  /** Filters on the weighted score from Phase 15, not the raw average. */
+  minRating: z.coerce.number().min(1).max(5).optional(),
+  wheelchairAccess: z.coerce.boolean().optional(),
+
+  lang: travellerLanguageSchema.default('fr'),
+
+  /**
+   * Offset paging, not a cursor — and this is the one place it is right.
+   *
+   * A catalogue page is ranked, shared, and indexed: page 2 has to be a stable
+   * URL that returns the same thing tomorrow. A cursor cannot express "page 2"
+   * to a crawler, and the drift that makes cursors necessary on a booking list
+   * does not exist here, where the ordering key is not time of insertion.
+   */
+  page: z.coerce.number().int().min(1).max(100).default(1),
+  perPage: z.coerce.number().int().min(1).max(48).default(24),
+});
+
+export type CatalogSearch = z.infer<typeof catalogSearchSchema>;
+
+export const catalogDetailQuerySchema = z.object({
+  lang: travellerLanguageSchema.default('fr'),
+  pax: z.coerce.number().int().min(1).max(50).default(2),
+});
+
+export type CatalogDetailQuery = z.infer<typeof catalogDetailQuerySchema>;
+
+/**
+ * Departures for one experience over a window.
+ *
+ * Capped at 90 days. An unbounded window invites a caller to ask for a year of
+ * a hundred experiences and makes the calendar view indistinguishable from a
+ * scrape.
+ */
+export const catalogDeparturesSchema = z.object({
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
+    .optional(),
+  days: z.coerce.number().int().min(1).max(90).default(30),
+  pax: z.coerce.number().int().min(1).max(50).default(2),
+});
+
+export type CatalogDepartures = z.infer<typeof catalogDeparturesSchema>;

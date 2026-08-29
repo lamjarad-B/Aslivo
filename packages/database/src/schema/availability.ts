@@ -10,6 +10,7 @@ import {
   time,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { slotExceptionAction, slotStatus } from './enums';
@@ -155,7 +156,10 @@ export const externalBlocks = pgTable(
  * without restructuring this table later.
  *
  * `idempotencyKey` lets a retried checkout request reuse its own hold instead
- * of consuming a second seat.
+ * of consuming a second seat. Its uniqueness is scoped to **live** holds: a
+ * released hold has given its seats back, so a retry must be able to take them
+ * again. Enforcing it unconditionally made every retry after a failed checkout
+ * collide with the row it had just released, permanently.
  */
 export const capacityHolds = pgTable(
   'capacity_holds',
@@ -175,7 +179,10 @@ export const capacityHolds = pgTable(
   },
   (table) => [
     check('capacity_holds_pax_positive', sql`${table.pax} > 0`),
-    unique('capacity_holds_idempotency_unique').on(table.idempotencyKey),
+    // One *live* hold per key, not one row ever — see the note above.
+    uniqueIndex('capacity_holds_live_idempotency_unique')
+      .on(table.idempotencyKey)
+      .where(sql`idempotency_key IS NOT NULL AND released_at IS NULL`),
     // Partial index: the reaper only ever looks at live holds, which are a
     // small and bounded subset.
     index('capacity_holds_live_idx')

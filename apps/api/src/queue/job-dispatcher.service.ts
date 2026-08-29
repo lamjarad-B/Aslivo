@@ -1,0 +1,95 @@
+import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { Queue } from 'bullmq';
+import IORedis from 'ioredis';
+import { loadApiEnv } from '@aslivo/config';
+import { DEFAULT_JOB_OPTIONS, JOB_NAMES, QUEUE_NAMES } from './queues';
+
+/**
+ * The API's side of the queue.
+ *
+ * Until now the worker consumed jobs nobody produced: the voucher delivery
+ * handler had been registered since Phase 10 and no code path ever enqueued it,
+ * so no confirmed booking ever produced a voucher email. A consumer without a
+ * producer looks exactly like working software — the queue is empty, the worker
+ * is healthy, and nothing arrives.
+ *
+ * Its own connection rather than the shared one from `RedisModule`: BullMQ
+ * requires `maxRetriesPerRequest: null` because it blocks on commands, and the
+ * shared client is deliberately configured the other way for rate limiting,
+ * where a command that never gives up would hang a request.
+ */
+@Injectable()
+export class JobDispatcher implements OnApplicationShutdown {
+  private readonly logger = new Logger(JobDispatcher.name);
+  private readonly connection: IORedis;
+  private readonly queues = new Map<string, Queue>();
+
+  constructor() {
+    this.connection = new IORedis(loadApiEnv().REDIS_URL, { maxRetriesPerRequest: null });
+    this.connection.on('error', () => undefined);
+  }
+
+  /**
+   * Queues a voucher for delivery.
+   *
+   * Deduplicated on the booking, so a webhook redelivery or a retried
+   * confirmation does not send a second email. BullMQ treats a job id it
+   * already holds as a duplicate and discards it, which is the behaviour wanted
+   * here — the first job is the one that matters, and `VoucherService.issue` is
+   * idempotent behind it anyway.
+   */
+  async deliverVoucher(bookingId: string): Promise<void> {
+    await this.enqueue(
+      QUEUE_NAMES.documents,
+      JOB_NAMES.renderVoucherPdf,
+      { bookingId },
+      // Hyphen, not a colon: BullMQ refuses a custom id containing one, and
+      // because enqueue failures are deliberately swallowed on the payment
+      // path, the rejection would show only as a log line beside a confirmed
+      // booking whose voucher never arrived.
+      `voucher-${bookingId}`,
+    );
+  }
+
+  private async enqueue(
+    queueName: string,
+    jobName: string,
+    payload: object,
+    jobId: string,
+  ): Promise<void> {
+    let queue = this.queues.get(queueName);
+
+    if (!queue) {
+      queue = new Queue(queueName, {
+        connection: this.connection,
+        defaultJobOptions: DEFAULT_JOB_OPTIONS,
+      });
+      this.queues.set(queueName, queue);
+    }
+
+    try {
+      await queue.add(jobName, payload, { jobId });
+    } catch (error) {
+      // Never fatal to the caller. This is called from the payment path, and
+      // an unreachable Redis must not turn a captured payment into a 500 —
+      // the money has moved and the booking is confirmed. The voucher is
+      // recoverable; a failed confirmation after a successful charge is not.
+      this.logger.error(
+        {
+          queue: queueName,
+          job: jobName,
+          jobId,
+          err: error instanceof Error ? error.message : error,
+        },
+        'Could not enqueue job',
+      );
+    }
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await Promise.all(
+      [...this.queues.values()].map((queue) => queue.close().catch(() => undefined)),
+    );
+    await this.connection.quit().catch(() => undefined);
+  }
+}

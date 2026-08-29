@@ -24,6 +24,7 @@ function balancedDay(overrides: Partial<DayTotals> = {}): DayTotals {
     bookingsCommissionCents: 20_000,
     bookingsHotelCommissionCents: 0,
     bookingsOperatorCents: 80_000,
+    bookingsDiscountCents: 0,
 
     ledgerSaleCents: 100_000,
     ledgerCommissionCents: 20_000,
@@ -81,10 +82,45 @@ describe('daily reconciliation (acceptance criterion 9)', () => {
     expect(reconcileDay(folioDay).balanced).toBe(true);
   });
 
-  it('balances a day with a refund', () => {
-    const refundDay = balancedDay({ ledgerRefundCents: 30_000, collectedOnlineCents: 70_000 });
+  it('balances a day carrying a refund for an earlier booking', () => {
+    // The refund is money leaving today for something sold on another day.
+    // Subtracting it from today's sales — which is what this check used to do —
+    // unbalanced every day that carried one, by exactly its own amount. The
+    // cancelled booking's own entries record it; this equation compares what
+    // was sold today with what came in today.
+    const refundDay = balancedDay({ ledgerRefundCents: 30_000 });
 
     expect(reconcileDay(refundDay).balanced).toBe(true);
+  });
+
+  it('balances a discounted day', () => {
+    // The traveller paid 900, the operator sold 1000, and the platform absorbed
+    // the difference. Without a discount term the day looks short by exactly
+    // the campaign — on every day the campaign runs.
+    const promoDay = balancedDay({
+      bookingsDiscountCents: 10_000,
+      collectedOnlineCents: 90_000,
+    });
+
+    expect(reconcileDay(promoDay).balanced).toBe(true);
+  });
+
+  it('still catches money that never arrived', () => {
+    // The check has to keep failing for the reason it exists: sold more than
+    // was collected, with no discount explaining the gap.
+    const short = balancedDay({ collectedOnlineCents: 90_000 });
+
+    expect(reconcileDay(short).discrepancies.map((d) => d.kind)).toContain('COLLECTED_VS_SALES');
+  });
+
+  it('counts a booking cancelled the same day it was confirmed', () => {
+    // The SALE entry was written and the ledger is append-only, so the booking
+    // has to stay on the sold side. Dropping it while its entry stands is the
+    // shape of failure this check is least able to explain: a day short by an
+    // amount that was, in fact, recorded perfectly.
+    const sameDay = balancedDay({ ledgerRefundCents: 100_000 });
+
+    expect(reconcileDay(sameDay).balanced).toBe(true);
   });
 
   it('flags cash taken on site with nothing offsetting it', () => {

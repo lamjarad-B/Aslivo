@@ -1,0 +1,511 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { sql, type SQL } from 'drizzle-orm';
+import type { CatalogDepartures, CatalogSearch } from '@aslivo/contracts';
+import { quote, type PriceBreakdown, type PricingRule } from '@aslivo/domain';
+import { ApiException } from '../common';
+import { DATABASE, type Db } from '../database/database.module';
+
+/**
+ * The public catalogue.
+ *
+ * Two rules govern everything below, and both are about what an anonymous
+ * caller may see.
+ *
+ * A listing is visible only while its operator is publishable. `status =
+ * 'ACTIVE'` already carries that — the compliance sweep delists an experience
+ * whose operator's insurance lapsed — so the catalogue trusts one column rather
+ * than re-deriving the rule. Re-deriving it would mean two definitions of
+ * "publishable" that drift, and the one on the public site would be the one
+ * nobody checks.
+ *
+ * A departure is visible only while it can still be booked. Not merely open:
+ * open, in the future, and with room for the party asked about. Showing a full
+ * departure and refusing it at checkout is the failure that costs the booking.
+ */
+
+export type PriceBasis = 'PER_PERSON' | 'PER_GROUP';
+
+export interface CatalogCard {
+  slug: string;
+  title: string;
+  summary: string;
+  city: string;
+  durationMinutes: number;
+  difficulty: string | null;
+  wheelchairAccess: boolean;
+  hotelPickup: boolean;
+  imageUrl: string | null;
+  imageAlt: string | null;
+  /** Per person, or the group price when the experience is sold whole. */
+  fromPriceCents: number;
+  priceBasis: PriceBasis;
+  currency: 'MAD';
+  ratingAverage: number | null;
+  ratingCount: number;
+  /** Soonest bookable departure for the requested party, if any. */
+  nextDepartureAt: Date | null;
+}
+
+export interface CatalogPage {
+  items: CatalogCard[];
+  page: number;
+  perPage: number;
+  total: number;
+}
+
+export interface Departure {
+  slotId: string;
+  startsAt: Date;
+  seatsRemaining: number;
+  /** Resolved by the domain, for the exact party asked about. */
+  totalCents: number;
+  breakdown: PriceBreakdown;
+  currency: 'MAD';
+}
+
+export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
+  experienceId: string;
+  description: string;
+  highlights: string[];
+  included: string[];
+  notIncluded: string[];
+  toBring: string[];
+  meetingInstructions: string | null;
+  minPax: number;
+  maxPax: number;
+  minAge: number | null;
+  languages: string[];
+  cancellationHours: number;
+  operatorName: string;
+  images: { url: string; alt: string | null }[];
+}
+
+@Injectable()
+export class CatalogService {
+  constructor(@Inject(DATABASE) private readonly db: Db) {}
+
+  async search(input: CatalogSearch): Promise<CatalogPage> {
+    const offset = (input.page - 1) * input.perPage;
+
+    // Assembled as fragments rather than interpolated strings: every value
+    // below still binds as a parameter, so a city name containing a quote is a
+    // city name and not a syntax error somebody discovers by accident.
+    const filters: SQL[] = [];
+
+    if (input.city) filters.push(sql`AND e.city ILIKE ${input.city}`);
+    if (input.categorySlug) filters.push(sql`AND c.slug = ${input.categorySlug}`);
+    if (input.maxDurationMinutes) {
+      filters.push(sql`AND e.duration_minutes <= ${input.maxDurationMinutes}`);
+    }
+    if (input.wheelchairAccess) filters.push(sql`AND e.wheelchair_access`);
+    if (input.query) {
+      const pattern = `%${input.query}%`;
+      filters.push(sql`AND (i.title ILIKE ${pattern} OR i.summary ILIKE ${pattern})`);
+    }
+
+    // The party has to fit the experience itself, not only the departure. An
+    // experience that takes at most six will not take eight however empty the
+    // minibus is.
+    filters.push(sql`AND e.min_pax <= ${input.pax} AND e.max_pax >= ${input.pax}`);
+
+    // Applied in the outer query, against the CTE's own output columns. The
+    // lateral aliases that produced them (`price`, `rating`) exist only inside
+    // the CTE, so naming them here is a query that parses and then fails.
+    const priceFilters: SQL[] = [];
+    if (input.minPriceCents !== undefined) {
+      priceFilters.push(sql`AND m.from_cents >= ${input.minPriceCents}`);
+    }
+    if (input.maxPriceCents !== undefined) {
+      priceFilters.push(sql`AND m.from_cents <= ${input.maxPriceCents}`);
+    }
+    if (input.minRating !== undefined) {
+      priceFilters.push(sql`AND m.rating_average >= ${input.minRating}`);
+    }
+
+    // A date narrows the departure window to that single Moroccan day. Without
+    // one the window is everything still to come, which is what makes the
+    // unfiltered catalogue page show the whole active catalogue.
+    const departureWindow = input.date
+      ? sql`AND s.starts_at >= GREATEST(${input.date}::date AT TIME ZONE 'Africa/Casablanca', now())
+            AND s.starts_at <  (${input.date}::date + 1) AT TIME ZONE 'Africa/Casablanca'`
+      : sql`AND s.starts_at > now()`;
+
+    const rows = await this.db.execute<{
+      slug: string;
+      title: string;
+      summary: string;
+      city: string;
+      duration_minutes: number;
+      difficulty: string | null;
+      wheelchair_access: boolean;
+      hotel_pickup: boolean;
+      image_url: string | null;
+      image_alt: string | null;
+      from_cents: string;
+      price_basis: PriceBasis;
+      rating_average: string | null;
+      rating_count: string;
+      next_departure_at: string | null;
+      total: string;
+    }>(sql`
+      WITH bookable AS (
+        SELECT s.experience_id, min(s.starts_at) AS next_departure_at
+        FROM availability_slots s
+        WHERE s.status = 'OPEN'
+          AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
+                >= ${input.pax}
+          ${departureWindow}
+        GROUP BY s.experience_id
+      ),
+      matched AS (
+        SELECT
+          e.slug, e.city, e.duration_minutes, e.difficulty::text AS difficulty,
+          e.wheelchair_access, e.hotel_pickup,
+          i.title, i.summary,
+          price.from_cents, price.price_basis,
+          rating.average AS rating_average, rating.count AS rating_count,
+          media.url AS image_url, media.alt AS image_alt,
+          b.next_departure_at
+        FROM experiences e
+        JOIN bookable b ON b.experience_id = e.id
+        LEFT JOIN categories c ON c.id = e.category_id
+        -- The requested language, falling back to French. A missing translation
+        -- must not remove a listing from the catalogue; it is a content gap,
+        -- not a reason to stop selling.
+        JOIN LATERAL (
+          SELECT t.title, t.summary
+          FROM experience_i18n t
+          WHERE t.experience_id = e.id AND t.lang IN (${input.lang}::language, 'fr')
+          ORDER BY (t.lang = ${input.lang}::language) DESC
+          LIMIT 1
+        ) i ON true
+        JOIN LATERAL (
+          SELECT
+            CASE pr.pricing_mode
+              WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
+              WHEN 'TIERED' THEN coalesce(
+                (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
+                pr.price_adult_cents)
+              ELSE pr.price_adult_cents
+            END AS from_cents,
+            CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
+              AS price_basis
+          FROM pricing_rules pr
+          WHERE pr.experience_id = e.id
+            AND pr.audience = 'STANDARD'
+            AND (pr.valid_from IS NULL OR pr.valid_from <= (b.next_departure_at AT TIME ZONE 'Africa/Casablanca')::date)
+            AND (pr.valid_to   IS NULL OR pr.valid_to   >= (b.next_departure_at AT TIME ZONE 'Africa/Casablanca')::date)
+          ORDER BY pr.priority DESC
+          LIMIT 1
+        ) price ON true
+        -- The plain average, deliberately, and not the recency-weighted score
+        -- from Phase 15. This number sits beside the reviews on the page and
+        -- feeds AggregateRating in the JSON-LD: it has to be the aggregate of
+        -- what a reader can actually count. The weighted score answers a
+        -- different question — is this operator's *recent* performance
+        -- acceptable — and governs the promotion and sanction floors.
+        LEFT JOIN LATERAL (
+          SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
+          FROM reviews r
+          WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
+        ) rating ON true
+        -- Only an approved photo. The charter is enforceable precisely because
+        -- a refused image never reaches the catalogue (RG-103).
+        LEFT JOIN LATERAL (
+          SELECT em.url,
+                 CASE WHEN ${input.lang} = 'en' THEN coalesce(em.alt_en, em.alt_fr)
+                      ELSE em.alt_fr END AS alt
+          FROM experience_media em
+          WHERE em.experience_id = e.id
+            AND em.review_status = 'APPROVED' AND em.type = 'PHOTO'
+          ORDER BY em.position
+          LIMIT 1
+        ) media ON true
+        WHERE e.status = 'ACTIVE' AND e.deleted_at IS NULL
+        ${sql.join(filters, sql` `)}
+      ),
+      -- Counted after every filter and before the page is cut. Counting in the
+      -- CTE above would give the size of the unfiltered set, and counting after
+      -- the LIMIT would give the size of the page — both are the wrong number
+      -- to build a pager from.
+      filtered AS (
+        SELECT m.*, count(*) OVER () AS total
+        FROM matched m
+        WHERE true ${sql.join(priceFilters, sql` `)}
+      )
+      SELECT * FROM filtered
+      -- Deterministic, because page 2 of a catalogue is a URL that has to
+      -- return the same thing tomorrow. Slug is the tiebreaker precisely
+      -- because it never changes.
+      ORDER BY rating_average DESC NULLS LAST, next_departure_at, slug
+      LIMIT ${input.perPage} OFFSET ${offset}
+    `);
+
+    return {
+      items: rows.map((row) => ({
+        slug: row.slug,
+        title: row.title,
+        summary: row.summary,
+        city: row.city,
+        durationMinutes: Number(row.duration_minutes),
+        difficulty: row.difficulty,
+        wheelchairAccess: row.wheelchair_access,
+        hotelPickup: row.hotel_pickup,
+        imageUrl: row.image_url,
+        imageAlt: row.image_alt,
+        fromPriceCents: Number(row.from_cents),
+        priceBasis: row.price_basis,
+        currency: 'MAD' as const,
+        ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
+        ratingCount: Number(row.rating_count),
+        nextDepartureAt: row.next_departure_at ? new Date(row.next_departure_at) : null,
+      })),
+      page: input.page,
+      perPage: input.perPage,
+      // The window function counts the matched set before the page is cut, so
+      // the total is the real one rather than the size of the page returned.
+      total: rows[0] ? Number(rows[0].total) : 0,
+    };
+  }
+
+  async detail(slug: string, lang: 'fr' | 'en'): Promise<CatalogDetail> {
+    const rows = await this.db.execute<{
+      id: string;
+      slug: string;
+      city: string;
+      duration_minutes: number;
+      difficulty: string | null;
+      wheelchair_access: boolean;
+      hotel_pickup: boolean;
+      min_pax: number;
+      max_pax: number;
+      min_age: number | null;
+      languages: string[] | null;
+      cancellation_hours: number;
+      operator_name: string;
+      title: string;
+      summary: string;
+      description: string;
+      highlights: string[] | null;
+      included: string[] | null;
+      not_included: string[] | null;
+      to_bring: string[] | null;
+      meeting_instructions: string | null;
+      from_cents: string;
+      price_basis: PriceBasis;
+      rating_average: string | null;
+      rating_count: string;
+    }>(sql`
+      SELECT
+        e.id, e.slug, e.city, e.duration_minutes, e.difficulty::text AS difficulty,
+        e.wheelchair_access, e.hotel_pickup, e.min_pax, e.max_pax, e.min_age,
+        e.languages, e.cancellation_hours,
+        o.legal_name AS operator_name,
+        i.title, i.summary, i.description, i.highlights, i.included,
+        i.not_included, i.to_bring, i.meeting_instructions,
+        price.from_cents, price.price_basis,
+        rating.average AS rating_average, rating.count AS rating_count
+      FROM experiences e
+      JOIN operators o ON o.id = e.operator_id
+      JOIN LATERAL (
+        SELECT t.*
+        FROM experience_i18n t
+        WHERE t.experience_id = e.id AND t.lang IN (${lang}::language, 'fr')
+        ORDER BY (t.lang = ${lang}::language) DESC
+        LIMIT 1
+      ) i ON true
+      JOIN LATERAL (
+        SELECT
+          CASE pr.pricing_mode
+            WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
+            WHEN 'TIERED' THEN coalesce(
+              (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
+              pr.price_adult_cents)
+            ELSE pr.price_adult_cents
+          END AS from_cents,
+          CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
+            AS price_basis
+        FROM pricing_rules pr
+        WHERE pr.experience_id = e.id AND pr.audience = 'STANDARD'
+          AND (pr.valid_from IS NULL OR pr.valid_from <= current_date)
+          AND (pr.valid_to   IS NULL OR pr.valid_to   >= current_date)
+        ORDER BY pr.priority DESC
+        LIMIT 1
+      ) price ON true
+      LEFT JOIN LATERAL (
+        SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
+        FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
+      ) rating ON true
+      WHERE e.slug = ${slug} AND e.status = 'ACTIVE' AND e.deleted_at IS NULL
+      LIMIT 1
+    `);
+
+    const row = rows[0];
+    // A delisted experience is a 404 to the public, not a 403. Distinguishing
+    // them tells an anonymous caller that a listing exists and why it is
+    // hidden, which is an operator's compliance state.
+    if (!row) throw ApiException.notFound('Experience');
+
+    const images = await this.db.execute<{ url: string; alt: string | null }>(sql`
+      SELECT em.url,
+             CASE WHEN ${lang} = 'en' THEN coalesce(em.alt_en, em.alt_fr) ELSE em.alt_fr END AS alt
+      FROM experience_media em
+      WHERE em.experience_id = ${row.id} AND em.review_status = 'APPROVED'
+      ORDER BY em.position
+      LIMIT 12
+    `);
+
+    return {
+      experienceId: row.id,
+      slug: row.slug,
+      title: row.title,
+      summary: row.summary,
+      description: row.description,
+      city: row.city,
+      durationMinutes: Number(row.duration_minutes),
+      difficulty: row.difficulty,
+      wheelchairAccess: row.wheelchair_access,
+      hotelPickup: row.hotel_pickup,
+      highlights: row.highlights ?? [],
+      included: row.included ?? [],
+      notIncluded: row.not_included ?? [],
+      toBring: row.to_bring ?? [],
+      meetingInstructions: row.meeting_instructions,
+      minPax: Number(row.min_pax),
+      maxPax: Number(row.max_pax),
+      minAge: row.min_age === null ? null : Number(row.min_age),
+      languages: row.languages ?? [],
+      cancellationHours: Number(row.cancellation_hours),
+      operatorName: row.operator_name,
+      imageUrl: images[0]?.url ?? null,
+      imageAlt: images[0]?.alt ?? null,
+      images: images.map((image) => ({ url: image.url, alt: image.alt })),
+      fromPriceCents: Number(row.from_cents),
+      priceBasis: row.price_basis,
+      currency: 'MAD' as const,
+      ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
+      ratingCount: Number(row.rating_count),
+    };
+  }
+
+  /**
+   * Bookable departures for one experience, priced exactly.
+   *
+   * The price comes from the domain's `quote`, the same function the checkout
+   * and the concierge desk use. That is the point: a calendar that resolved
+   * prices its own way would eventually show a number the funnel refuses to
+   * honour, and the traveller would be right to distrust both.
+   */
+  async departures(slug: string, input: CatalogDepartures): Promise<Departure[]> {
+    const from = input.from ?? new Date().toISOString().slice(0, 10);
+
+    const experience = await this.db.execute<{ id: string; min_pax: number; max_pax: number }>(sql`
+      SELECT id, min_pax, max_pax FROM experiences
+      WHERE slug = ${slug} AND status = 'ACTIVE' AND deleted_at IS NULL
+    `);
+
+    const found = experience[0];
+    if (!found) throw ApiException.notFound('Experience');
+
+    const slots = await this.db.execute<{
+      id: string;
+      starts_at: string;
+      seats_remaining: number;
+    }>(sql`
+      SELECT s.id, s.starts_at,
+             (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
+               AS seats_remaining
+      FROM availability_slots s
+      WHERE s.experience_id = ${found.id}
+        AND s.status = 'OPEN'
+        AND s.starts_at >= GREATEST(${from}::date AT TIME ZONE 'Africa/Casablanca', now())
+        -- The day count is cast explicitly: bound untyped, adding it to a date
+        -- is ambiguous and PostgreSQL refuses the statement rather than guess.
+        AND s.starts_at <  (${from}::date + ${input.days}::int) AT TIME ZONE 'Africa/Casablanca'
+        AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
+              >= ${input.pax}
+      ORDER BY s.starts_at
+      LIMIT 200
+    `);
+
+    if (slots.length === 0) return [];
+
+    const rules = await this.loadPricingRules(found.id);
+    const party = { adults: input.pax, children: 0, infants: 0 };
+
+    return slots.flatMap((slot) => {
+      const startsAt = new Date(slot.starts_at);
+      const priced = quote({ rules, party, departureDate: startsAt, audience: 'STANDARD' });
+
+      // A departure with no applicable rule has no price, so it is not offered.
+      // Returning it at zero would be worse than omitting it.
+      if (!priced.ok) return [];
+
+      return [
+        {
+          slotId: slot.id,
+          startsAt,
+          seatsRemaining: Number(slot.seats_remaining),
+          totalCents: priced.breakdown.totalCents,
+          breakdown: priced.breakdown,
+          currency: 'MAD' as const,
+        },
+      ];
+    });
+  }
+
+  /**
+   * Every pricing rule for an experience, with its tiers.
+   *
+   * Loaded whole and resolved in the domain rather than filtered in SQL: rule
+   * selection has real precedence logic — audience fallback, priority, then the
+   * narrowest validity window — and it exists in exactly one tested place.
+   */
+  async loadPricingRules(experienceId: string): Promise<PricingRule[]> {
+    const rows = await this.db.execute<{
+      id: string;
+      pricing_mode: PricingRule['pricingMode'];
+      audience: PricingRule['audience'];
+      priority: number;
+      price_adult_cents: number;
+      price_child_cents: number | null;
+      price_infant_cents: number | null;
+      price_group_cents: number | null;
+      valid_from: string | null;
+      valid_to: string | null;
+      tiers: { min_pax: number; max_pax: number; price_cents: number }[] | null;
+    }>(sql`
+      SELECT pr.id, pr.pricing_mode, pr.audience, pr.priority,
+             pr.price_adult_cents, pr.price_child_cents, pr.price_infant_cents,
+             pr.price_group_cents, pr.valid_from, pr.valid_to,
+             (
+               SELECT json_agg(json_build_object(
+                 'min_pax', pt.min_pax, 'max_pax', pt.max_pax, 'price_cents', pt.price_cents)
+                 ORDER BY pt.min_pax)
+               FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id
+             ) AS tiers
+      FROM pricing_rules pr
+      WHERE pr.experience_id = ${experienceId}
+    `);
+
+    return rows.map((row) => ({
+      id: row.id,
+      pricingMode: row.pricing_mode,
+      audience: row.audience,
+      priority: Number(row.priority),
+      priceAdultCents: Number(row.price_adult_cents),
+      priceChildCents: row.price_child_cents === null ? null : Number(row.price_child_cents),
+      priceInfantCents: row.price_infant_cents === null ? null : Number(row.price_infant_cents),
+      priceGroupCents: row.price_group_cents === null ? null : Number(row.price_group_cents),
+      // Raw `execute` returns dates as strings; the domain compares Date
+      // objects, and a string here silently compares as NaN.
+      validFrom: row.valid_from ? new Date(row.valid_from) : null,
+      validTo: row.valid_to ? new Date(row.valid_to) : null,
+      tiers: (row.tiers ?? []).map((tier) => ({
+        minPax: Number(tier.min_pax),
+        maxPax: Number(tier.max_pax),
+        priceCents: Number(tier.price_cents),
+      })),
+    }));
+  }
+}

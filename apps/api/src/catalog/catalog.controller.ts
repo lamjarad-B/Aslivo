@@ -1,0 +1,114 @@
+import { Controller, Get, Header, Param, Query } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  catalogDeparturesSchema,
+  catalogDetailQuerySchema,
+  catalogSearchSchema,
+  slugSchema,
+  type CatalogDepartures,
+  type CatalogDetailQuery,
+  type CatalogSearch,
+} from '@aslivo/contracts';
+import { ApiException, ClientIp } from '../common';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { Public } from '../auth/decorators/public.decorator';
+import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
+import {
+  CatalogService,
+  type CatalogDetail,
+  type CatalogPage,
+  type Departure,
+} from './catalog.service';
+
+/**
+ * The public catalogue (EF-140 to EF-147).
+ *
+ * Anonymous, and therefore rate-limited per address: this is the widest surface
+ * in the product and the only one an unauthenticated caller can iterate over.
+ * The limit is generous enough that no reader will meet it and tight enough
+ * that scraping the whole catalogue costs time.
+ *
+ * Cache headers matter as much as the queries. A catalogue page that revalidates
+ * on every request cannot meet the Core Web Vitals budget in acceptance
+ * criterion 4, and search engines re-crawl these URLs constantly.
+ */
+@ApiTags('catalog')
+@Public()
+@Controller('catalog')
+export class CatalogController {
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly rateLimit: RateLimitService,
+  ) {}
+
+  @Get('experiences')
+  @ApiOperation({ summary: 'Search the published catalogue (EF-140, EF-141)' })
+  // Short shared cache, longer stale window. A listing changing price or going
+  // out of stock within the minute is acceptable on a search page; a blank page
+  // while the cache refills is not.
+  @Header('Cache-Control', 'public, max-age=60, s-maxage=120, stale-while-revalidate=600')
+  async search(
+    @Query(new ZodValidationPipe(catalogSearchSchema)) query: CatalogSearch,
+    @ClientIp() clientIp: string,
+  ): Promise<CatalogPage> {
+    await this.rateLimit.consume('catalog-search', clientIp, RATE_LIMITS.catalogPublic);
+
+    // Caught here rather than in the schema: Zod validates each bound on its
+    // own, and an inverted pair is only wrong as a pair. Left to the query it
+    // returns an empty page, which reads as "nothing matches" rather than
+    // "you asked for nothing".
+    if (
+      query.minPriceCents !== undefined &&
+      query.maxPriceCents !== undefined &&
+      query.minPriceCents > query.maxPriceCents
+    ) {
+      throw ApiException.validation([
+        { path: 'maxPriceCents', message: 'maxPriceCents must be at least minPriceCents' },
+      ]);
+    }
+
+    return this.catalog.search(query);
+  }
+
+  @Get('experiences/:slug')
+  @ApiOperation({ summary: 'One experience, in the traveller’s language (EF-142)' })
+  @Header('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600')
+  async detail(
+    @Param('slug') slug: string,
+    @Query(new ZodValidationPipe(catalogDetailQuerySchema)) query: CatalogDetailQuery,
+    @ClientIp() clientIp: string,
+  ): Promise<CatalogDetail> {
+    await this.rateLimit.consume('catalog-detail', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.detail(parseSlug(slug), query.lang);
+  }
+
+  @Get('experiences/:slug/departures')
+  @ApiOperation({ summary: 'Bookable departures, priced for the party (EF-143)' })
+  // Never cached publicly. Seat counts move under concurrency, and a CDN
+  // handing a stale count to fifty readers at once is how fifty people are
+  // shown a departure that has been full for a minute.
+  @Header('Cache-Control', 'no-store')
+  async departures(
+    @Param('slug') slug: string,
+    @Query(new ZodValidationPipe(catalogDeparturesSchema)) query: CatalogDepartures,
+    @ClientIp() clientIp: string,
+  ): Promise<Departure[]> {
+    await this.rateLimit.consume('catalog-departures', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.departures(parseSlug(slug), query);
+  }
+}
+
+/**
+ * Validated rather than trusted.
+ *
+ * A path parameter reaches the query as a bound value, so this is not about
+ * injection — it is about refusing a 200-character path before it becomes a
+ * database round trip, on the one route anybody can call in a loop.
+ */
+function parseSlug(raw: string): string {
+  const parsed = slugSchema.safeParse(raw);
+  if (!parsed.success) throw ApiException.notFound('Experience');
+  return parsed.data;
+}

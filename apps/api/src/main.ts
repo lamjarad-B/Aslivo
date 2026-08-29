@@ -47,6 +47,13 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
+    // Keeps the untouched request bytes available on `request.rawBody`.
+    //
+    // Payment webhooks are signed over exactly what the provider sent. JSON
+    // round-tripping changes key order and whitespace, so a signature verified
+    // against a re-serialised object never matches — and the endpoint would
+    // reject every legitimate callback while accepting nothing in their place.
+    rawBody: true,
   });
 
   // Refresh tokens travel as httpOnly cookies rather than in the response body,

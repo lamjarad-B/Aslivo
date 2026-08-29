@@ -93,6 +93,26 @@ export const orders = pgTable(
       .notNull()
       .default(sql`0`),
 
+    /**
+     * Client-generated, on the public funnel only.
+     *
+     * A traveller whose connection drops as they submit will press the button
+     * again, and unlike a receptionist there is nobody to notice that two
+     * orders were created. Null for the concierge desk and the back office,
+     * where the caller is authenticated and a human is watching — which is why
+     * the uniqueness is a partial index rather than a constraint.
+     */
+    idempotencyKey: text('idempotency_key'),
+
+    /**
+     * The campaign applied at creation.
+     *
+     * `promotion_redemptions` records consumption at confirmation, because that
+     * is when a budget is actually spent. This records the decision, minutes
+     * earlier, and survives an order that is never confirmed.
+     */
+    promotionId: uuid('promotion_id'),
+
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     ...timestamps(),

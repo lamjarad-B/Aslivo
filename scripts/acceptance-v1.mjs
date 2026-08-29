@@ -387,25 +387,35 @@ async function main() {
  * Reconciles from the database directly.
  *
  * The HTTP endpoint requires an internal account with TOTP, which this script
- * has no way to create honestly. The three totals are read exactly as
- * `ReconciliationService` reads them — three separate queries, one side of each
- * double entry — and compared with the same rules.
+ * has no way to create honestly, so the three totals are read here with the
+ * same three queries `ReconciliationService` uses — separate on purpose, one
+ * side of each double entry.
+ *
+ * The **rules** are imported rather than restated. They used to be copied here
+ * beside a comment claiming they matched the service, and the day the service's
+ * equations were corrected the copy silently kept the old ones: the script then
+ * failed a run that was entirely correct, and blamed the code it was meant to
+ * be checking. A duplicated invariant is not a second opinion, it is a second
+ * thing to forget.
  */
 async function reconcileViaSql(day) {
+  const { reconcileDay } = await import('../packages/domain/dist/index.js');
+
   const bounds = sql`${day}::date::timestamp AT TIME ZONE 'Africa/Casablanca'`;
   const next = sql`(${day}::date + 1)::timestamp AT TIME ZONE 'Africa/Casablanca'`;
 
+  // No status filter: a booking that was confirmed wrote its SALE entry, and
+  // the ledger is append-only. Dropping it here while the entry stands is what
+  // made a perfectly recorded day fail to balance.
   const [sold] = await sql`
     SELECT coalesce(sum(gross_amount_cents), 0)::bigint     AS gross,
            coalesce(sum(commission_cents), 0)::bigint       AS commission,
-           coalesce(sum(operator_amount_cents), 0)::bigint  AS operator
+           coalesce(sum(hotel_commission_cents), 0)::bigint AS hotel,
+           coalesce(sum(operator_amount_cents), 0)::bigint  AS operator,
+           coalesce(sum(coalesce((price_breakdown ->> 'discountCents')::int, 0)), 0)::bigint
+                                                            AS discount
     FROM bookings
     WHERE confirmed_at >= ${bounds} AND confirmed_at < ${next}
-      -- booking_status records who cancelled rather than carrying a plain
-      -- 'CANCELLED'; comparing against one would be rejected by the enum.
-      AND status NOT IN (
-        'CANCELLED_CUSTOMER', 'CANCELLED_OPERATOR', 'CANCELLED_MINPAX', 'CANCELLED_TIMEOUT'
-      )
   `;
 
   const [ledger] = await sql`
@@ -415,6 +425,8 @@ async function reconcileViaSql(day) {
       coalesce(sum(amount_cents) FILTER (
         WHERE type = 'COMMISSION' AND entity_type = 'PLATFORM' AND direction = 'CREDIT'), 0)::bigint AS commission,
       coalesce(sum(amount_cents) FILTER (
+        WHERE type = 'REBATE' AND entity_type = 'HOTEL' AND direction = 'CREDIT'), 0)::bigint AS rebate,
+      coalesce(sum(amount_cents) FILTER (
         WHERE type = 'REFUND' AND entity_type = 'OPERATOR' AND direction = 'DEBIT'), 0)::bigint AS refund,
       coalesce(sum(amount_cents) FILTER (
         WHERE type = 'CASH_OFFSET' AND entity_type = 'OPERATOR' AND direction = 'DEBIT'), 0)::bigint AS cash_offset
@@ -422,34 +434,44 @@ async function reconcileViaSql(day) {
     WHERE created_at >= ${bounds} AND created_at < ${next}
   `;
 
+  // Measured over the bookings, so both sides count the same population. Taken
+  // from the order gross it over-reported a partially cancelled cart by the
+  // cancelled line.
   const [collected] = await sql`
     SELECT
-      coalesce(sum(gross_amount_cents) FILTER (
-        WHERE payment_method IN ('CARD_INTL','CARD_MA','WALLET_MA')), 0)::bigint AS online,
-      coalesce(sum(gross_amount_cents) FILTER (WHERE payment_method = 'CASH_ONSITE'), 0)::bigint AS cash,
-      coalesce(sum(gross_amount_cents) FILTER (WHERE payment_method = 'HOTEL_FOLIO'), 0)::bigint AS folio
-    FROM orders
-    WHERE confirmed_at >= ${bounds} AND confirmed_at < ${next} AND status <> 'CANCELLED'
+      coalesce(sum(paid) FILTER (
+        WHERE method IN ('CARD_INTL','CARD_MA','WALLET_MA')), 0)::bigint AS online,
+      coalesce(sum(paid) FILTER (WHERE method = 'CASH_ONSITE'), 0)::bigint AS cash,
+      coalesce(sum(paid) FILTER (WHERE method = 'HOTEL_FOLIO'), 0)::bigint AS folio
+    FROM (
+      SELECT o.payment_method AS method,
+             b.gross_amount_cents
+               - coalesce((b.price_breakdown ->> 'discountCents')::int, 0) AS paid
+      FROM bookings b
+      JOIN orders o ON o.id = b.order_id
+      WHERE b.confirmed_at >= ${bounds} AND b.confirmed_at < ${next}
+    ) lines
   `;
 
   const n = (value) => Number(value);
-  const discrepancies = [];
-  const add = (kind, deltaCents) => {
-    if (deltaCents !== 0) discrepancies.push({ kind, deltaCents });
-  };
 
-  add('SALES_VS_LEDGER', n(sold.gross) - n(ledger.sale));
-  add('COMMISSION_MISMATCH', n(sold.commission) - n(ledger.commission));
-  add('SPLIT_DOES_NOT_BALANCE', n(sold.gross) - (n(sold.operator) + n(sold.commission)));
-  add(
-    'COLLECTED_VS_SALES',
-    n(sold.gross) -
-      n(ledger.refund) -
-      (n(collected.online) + n(collected.cash) + n(collected.folio)),
-  );
-  add('CASH_NOT_OFFSET', n(collected.cash) - n(ledger.cash_offset));
+  return reconcileDay({
+    bookingsGrossCents: n(sold.gross),
+    bookingsCommissionCents: n(sold.commission),
+    bookingsHotelCommissionCents: n(sold.hotel),
+    bookingsOperatorCents: n(sold.operator),
+    bookingsDiscountCents: n(sold.discount),
 
-  return { balanced: discrepancies.length === 0, discrepancies };
+    ledgerSaleCents: n(ledger.sale),
+    ledgerCommissionCents: n(ledger.commission),
+    ledgerRebateCents: n(ledger.rebate),
+    ledgerRefundCents: n(ledger.refund),
+    ledgerCashOffsetCents: n(ledger.cash_offset),
+
+    collectedOnlineCents: n(collected.online),
+    collectedCashCents: n(collected.cash),
+    collectedFolioCents: n(collected.folio),
+  });
 }
 
 function report(summary) {

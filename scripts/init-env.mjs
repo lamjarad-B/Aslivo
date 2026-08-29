@@ -37,6 +37,8 @@ const generated = new Map([
   ['JWT_SECRET', secret(48)],
   // Minimum 32 characters, same reasoning: it is verified offline by guides.
   ['VOUCHER_SIGNING_SECRET', secret(48)],
+  // Guards a public endpoint that moves money — nothing else authenticates it.
+  ['PAYMENT_WEBHOOK_SECRET', secret(48)],
 ]);
 
 const output = readFileSync(examplePath, 'utf8')

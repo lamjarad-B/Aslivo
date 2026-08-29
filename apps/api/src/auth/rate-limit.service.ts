@@ -125,6 +125,39 @@ export const RATE_LIMITS = {
    * either way, so a refused attempt reveals nothing on its own.
    */
   prearrivalOptOut: { limit: 20, windowSeconds: 3600 },
+
+  /**
+   * The catalogue is the widest anonymous surface in the product.
+   *
+   * A short window rather than a large budget: a reader browsing hard makes
+   * perhaps forty calls in five minutes, and anything walking the catalogue
+   * systematically exceeds that immediately. Search and detail carry public
+   * cache headers, so a CDN absorbs most repeat traffic and only misses reach
+   * this counter at all.
+   */
+  catalogPublic: { limit: 100, windowSeconds: 300 },
+
+  /**
+   * Pricing a basket reserves nothing, so this budgets against someone using
+   * the quote route to enumerate promotional codes — the one thing it will
+   * answer about for free.
+   */
+  checkoutQuote: { limit: 60, windowSeconds: 900 },
+
+  /**
+   * Creating an order **takes seats**, and that is what makes this the
+   * tightest public budget in the API. Ten orders an hour from one address is
+   * already an unusual traveller; a hundred is a way to empty every departure
+   * in a city without paying for any of them.
+   */
+  checkoutOrder: { limit: 10, windowSeconds: 3600 },
+
+  /**
+   * Looking an order up by reference. Budgeted against walking the reference
+   * space, which is sequential by design — the customer-facing code has to be
+   * quotable over the phone, so it cannot also be unguessable.
+   */
+  orderLookup: { limit: 40, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

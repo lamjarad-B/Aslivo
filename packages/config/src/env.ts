@@ -90,6 +90,16 @@ const apiSchema = baseSchema.extend({
 
   /** Public origin used to build voucher links inside messages. */
   PUBLIC_WEB_URL: z.string().min(1).default('http://localhost:3000'),
+
+  /**
+   * Verifies the signature on payment webhooks.
+   *
+   * A webhook is an unauthenticated public endpoint that moves money: the
+   * signature is the only thing separating a provider's callback from anyone
+   * who guesses the URL. Same length floor as the voucher secret, for the same
+   * reason.
+   */
+  PAYMENT_WEBHOOK_SECRET: z.string().min(32),
 });
 
 export type BaseEnv = z.infer<typeof baseSchema>;

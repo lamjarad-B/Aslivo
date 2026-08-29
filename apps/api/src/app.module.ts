@@ -14,6 +14,10 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { ResourcesModule } from './resources/resources.module';
 import { HotelNetworkModule } from './hotel-network/hotel-network.module';
+import { CatalogModule } from './catalog/catalog.module';
+import { CheckoutModule } from './checkout/checkout.module';
+import { PaymentsModule } from './payments/payments.module';
+import { QueueModule } from './queue/queue.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -28,7 +32,11 @@ import { CorrelationMiddleware } from './common';
   imports: [
     DatabaseModule,
     RedisModule,
+    QueueModule,
     AuthModule,
+    CatalogModule,
+    PaymentsModule,
+    CheckoutModule,
     ComplianceModule,
     InventoryModule,
     NotificationsModule,

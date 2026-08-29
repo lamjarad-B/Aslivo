@@ -35,6 +35,7 @@
     "db:setup": "pnpm --filter @aslivo/database build && node scripts/db-setup.mjs",
     "test:load": "node scripts/load-test.mjs",
     "test:acceptance": "node scripts/acceptance-v1.mjs",
+    "test:funnel": "node scripts/acceptance-funnel.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs"
   },

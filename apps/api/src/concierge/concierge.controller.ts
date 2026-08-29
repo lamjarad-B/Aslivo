@@ -29,6 +29,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
+import { JobDispatcher } from '../queue/job-dispatcher.service';
 import { ConciergeService } from './concierge.service';
 
 /**
@@ -53,6 +54,7 @@ export class ConciergeController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly concierge: ConciergeService,
+    private readonly jobs: JobDispatcher,
   ) {
     this.availability = new AvailabilityRepository(db);
     this.ledger = new LedgerRepository(db);
@@ -110,7 +112,7 @@ export class ConciergeController {
     if (!hold.granted) throw ApiException.capacityUnavailable();
 
     try {
-      return await this.db.transaction(async (tx) => {
+      const booked = await this.db.transaction(async (tx) => {
         const [slot] = await tx
           .select({
             experienceId: availabilitySlots.experienceId,
@@ -273,6 +275,17 @@ export class ConciergeController {
           paymentMethod: body.paymentMethod,
         };
       });
+
+      // Queued after the commit, never inside it.
+      //
+      // Enqueuing within the transaction would publish a job for a booking that
+      // may still roll back, and the worker would then look up a row that never
+      // existed. This is also the step that was missing entirely: the delivery
+      // handler has been registered since Phase 10 and nothing produced its
+      // job, so no confirmed booking ever sent a voucher.
+      await this.jobs.deliverVoucher(booked.bookingId);
+
+      return booked;
     } catch (error) {
       // Seats held for a booking that failed must come back immediately rather
       // than waiting for the reaper: the guest is still standing there, and the
