@@ -6,3 +6,4 @@ export * from './concierge';
 export * from './reviews';
 export * from './disputes';
 export * from './resources';
+export * from './hotel-network';

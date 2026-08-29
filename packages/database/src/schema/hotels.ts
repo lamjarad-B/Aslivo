@@ -1,5 +1,15 @@
 import { relations, sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { hotelBillingModel, hotelStatus, hotelType, hotelUserRole } from './enums';
 import { geographyPoint, primaryId, timestampsWithSoftDelete } from './columns';
 
@@ -41,6 +51,19 @@ export const hotels = pgTable(
     status: hotelStatus('status').notNull().default('PENDING'),
     /** Dedicated page: /c/<slug>. */
     accessSlug: text('access_slug').notNull().unique(),
+
+    /**
+     * The white-label widget (EF-239).
+     *
+     * Origins are exact and have no wildcard: the widget runs on a domain the
+     * platform does not control, calling an API that creates bookings, and the
+     * origin the browser reports is the only credential in the exchange. An
+     * establishment that cannot name its own domains has not decided where its
+     * widget runs.
+     */
+    widgetEnabled: boolean('widget_enabled').notNull().default(false),
+    widgetOrigins: text('widget_origins').array().notNull().default([]),
+    widgetTheme: jsonb('widget_theme').notNull().default({}),
 
     bankIban: text('bank_iban'),
     bankHolderName: text('bank_holder_name'),

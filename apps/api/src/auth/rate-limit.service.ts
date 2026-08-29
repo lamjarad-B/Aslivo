@@ -107,6 +107,17 @@ export const RATE_LIMITS = {
    * Unbudgeted, it is a way to churn an operator's week.
    */
   reschedule: { limit: 10, windowSeconds: 3600 },
+
+  /**
+   * The widget is public and embedded on somebody else's page, so its traffic
+   * is whatever their visitors generate.
+   *
+   * Budgeted per visitor address, not per establishment, so a busy hotel is
+   * never the constraint. One visitor loads the config once and re-queries the
+   * offer as they change dates — a few dozen calls at the very most. Sixty an
+   * hour leaves that room and still catches a script in a loop.
+   */
+  widgetPublic: { limit: 60, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

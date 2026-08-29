@@ -332,3 +332,21 @@ export const resourceKind = pgEnum('resource_kind', ['GUIDE', 'VEHICLE', 'VENUE'
  * exist only for campaigns an operator asked for.
  */
 export const promotionFunding = pgEnum('promotion_funding', ['PLATFORM', 'OPERATOR', 'SHARED']);
+
+// -----------------------------------------------------------------------------
+// Pre-arrival message (EF-240)
+// -----------------------------------------------------------------------------
+
+/**
+ * Why a guest who has no relationship with the platform may be contacted.
+ *
+ * Recorded per upload rather than assumed. The legal groundwork behind each
+ * value is open question B9 and is not settled by this enum — what the enum
+ * does is make it impossible to import an arrival list without stating an
+ * answer somebody can be held to.
+ */
+export const prearrivalConsentBasis = pgEnum('prearrival_consent_basis', [
+  'HOTEL_BOOKING_CONSENT',
+  'LEGITIMATE_INTEREST',
+  'GUEST_REQUEST',
+]);

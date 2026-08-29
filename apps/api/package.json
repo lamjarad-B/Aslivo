@@ -21,6 +21,7 @@
     "@aslivo/integrations": "workspace:^",
     "@aslivo/observability": "workspace:*",
     "@fastify/cookie": "^11.0.2",
+    "@fastify/cors": "^11.3.0",
     "@fastify/helmet": "^13.0.1",
     "@nestjs/common": "^11.0.5",
     "@nestjs/core": "^11.0.5",

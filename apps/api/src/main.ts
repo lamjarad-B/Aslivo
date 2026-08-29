@@ -1,14 +1,25 @@
 import 'reflect-metadata';
 import cookie from '@fastify/cookie';
+import cors, { type FastifyCorsOptions } from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { IncomingMessage } from 'node:http';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { loadApiEnv, parseCorsOrigins } from '@aslivo/config';
 import { CORRELATION_HEADER, createLogger, resolveCorrelationId } from '@aslivo/observability';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common';
 import { buildOpenApiDocument, serveOpenApiDocument } from './openapi';
+import { WidgetService } from './hotel-network/widget.service';
+
+/**
+ * Widget requests, and the establishment they name.
+ *
+ * Matched on the path because the CORS decision has to be made before any route
+ * exists to tell us which controller will handle it.
+ */
+const WIDGET_PATH = /^\/api\/v1\/widget\/([^/?]+)/;
 
 async function bootstrap(): Promise<void> {
   // Validate the environment before anything else: a malformed configuration
@@ -49,10 +60,58 @@ async function bootstrap(): Promise<void> {
     contentSecurityPolicy: false,
   });
 
-  app.enableCors({
-    origin: parseCorsOrigins(env.API_CORS_ORIGINS, env.NODE_ENV),
-    credentials: true,
-  });
+  // CORS is decided per request, not once.
+  //
+  // The platform's own front-ends are a fixed list. The white-label widget is
+  // not: it is embedded on domains the platform does not control, each declared
+  // by the establishment that owns it, so the answer depends on which
+  // establishment the URL names.
+  //
+  // A static list here would answer every preflight — including the widget's —
+  // before any route runs, and would answer it *without* an allow header. The
+  // browser then reports a generic network failure and the widget never works,
+  // while every server-side test passes because none of them speaks CORS.
+  const configuredOrigins = parseCorsOrigins(env.API_CORS_ORIGINS, env.NODE_ENV);
+  const widgets = app.get(WidgetService, { strict: false });
+
+  // Registered directly rather than through `enableCors`, because the delegate
+  // form — one decision per request — is @fastify/cors's own API and Nest's
+  // wrapper only accepts a fixed options object.
+  const corsDelegate =
+    (instance: FastifyInstance) =>
+    (
+      request: FastifyRequest,
+      callback: (error: Error | null, options: FastifyCorsOptions) => void,
+    ): void => {
+      const slug = WIDGET_PATH.exec(request.url ?? '')?.[1];
+
+      if (!slug) {
+        callback(null, { origin: configuredOrigins, credentials: true });
+        return;
+      }
+
+      const origin = request.headers.origin;
+
+      void widgets
+        .isEmbedAllowed(decodeURIComponent(slug), origin)
+        .then((allowed) => {
+          callback(null, {
+            // The exact origin, never a wildcard: the widget sends credentials,
+            // and browsers refuse a wildcard for those outright.
+            origin: allowed && origin ? origin : false,
+            credentials: true,
+            methods: ['GET', 'POST', 'OPTIONS'],
+          });
+        })
+        // A rejected delegate answers with no allow header at all, which a browser
+        // reports as an outage rather than a refusal. Refuse explicitly instead.
+        .catch(() => {
+          instance.log.warn({ slug }, 'Widget CORS check failed');
+          callback(null, { origin: false, credentials: true });
+        });
+    };
+
+  await app.register(cors, corsDelegate);
 
   app.setGlobalPrefix('api/v1', {
     // Health endpoints sit outside the versioned prefix so orchestrators keep

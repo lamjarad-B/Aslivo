@@ -13,6 +13,7 @@ import { AdminModule } from './admin/admin.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { ResourcesModule } from './resources/resources.module';
+import { HotelNetworkModule } from './hotel-network/hotel-network.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -38,6 +39,7 @@ import { CorrelationMiddleware } from './common';
     ReviewsModule,
     DisputesModule,
     ResourcesModule,
+    HotelNetworkModule,
     HealthModule,
   ],
 })

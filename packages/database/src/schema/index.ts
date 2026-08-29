@@ -11,3 +11,4 @@ export * from './reviews';
 export * from './disputes';
 export * from './resources';
 export * from './promotions';
+export * from './hotel-network';
