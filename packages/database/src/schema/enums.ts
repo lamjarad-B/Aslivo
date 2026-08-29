@@ -275,3 +275,41 @@ export const currency = pgEnum('currency', ['MAD', 'EUR', 'USD', 'GBP']);
  * the row, so the decision stays answerable afterwards.
  */
 export const reviewStatus = pgEnum('review_status', ['PUBLISHED', 'PENDING', 'REJECTED']);
+
+// -----------------------------------------------------------------------------
+// Disputes and incidents
+// -----------------------------------------------------------------------------
+
+export const disputeReason = pgEnum('dispute_reason', [
+  'SERVICE_NOT_DELIVERED',
+  'NOT_AS_DESCRIBED',
+  'SAFETY',
+  'OPERATOR_NO_SHOW',
+  'CUSTOMER_NO_SHOW',
+  'BILLING',
+  'OTHER',
+]);
+
+/**
+ * `RESOLVED` and `CLOSED` are terminal. A refund already paid cannot be
+ * un-sent — the ledger is append-only — so reopening would be a second refund
+ * waiting to happen. A new claim is a new dispute, linked to the old one.
+ */
+export const disputeStatus = pgEnum('dispute_status', [
+  'OPEN',
+  'IN_REVIEW',
+  'AWAITING_EVIDENCE',
+  'RESOLVED',
+  'CLOSED',
+]);
+
+export const disputeOutcome = pgEnum('dispute_outcome', [
+  'REFUND_FULL',
+  'REFUND_PARTIAL',
+  'NO_REFUND',
+  /** Borne by the platform, never charged to an operator who did nothing wrong. */
+  'GOODWILL',
+  'WITHDRAWN',
+]);
+
+export const incidentSeverity = pgEnum('incident_severity', ['MINOR', 'MAJOR', 'CRITICAL']);

@@ -95,10 +95,13 @@ export class AdminController {
         b.operator_amount_cents AS operator_amount_cents,
         b.executed_at           AS executed_at,
         b.status::text          AS status,
-        -- No disputes table before Phase 16. Reported as a column rather than
-        -- assumed away, so the payout rule already reads it and the table can
-        -- be joined in without touching the decision.
-        false                   AS has_open_dispute
+        -- An open dispute freezes the amount. The payout rule has read this
+        -- column since Phase 13, against a hardcoded false, so wiring the real
+        -- table in changes what is withheld without touching the decision.
+        EXISTS (
+          SELECT 1 FROM disputes d
+          WHERE d.booking_id = b.id AND d.status NOT IN ('RESOLVED', 'CLOSED')
+        )                       AS has_open_dispute
       FROM bookings b
       WHERE b.operator_id = ${operatorId}
         -- Not already settled. A payout aggregates a period rather than listing
