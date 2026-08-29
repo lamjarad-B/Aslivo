@@ -454,6 +454,114 @@ export class AvailabilityRepository {
     }
   }
 
+  /**
+   * Moves a confirmed booking to another departure (EF-167).
+   *
+   * The new seat is taken **before** the old one is released, and both happen
+   * in one transaction. The other order is the obvious one and it is wrong: a
+   * traveller who releases their Wednesday seat and then finds Thursday full
+   * has lost both, and the seat they gave up may already be gone.
+   *
+   * Both slots are locked together, in the sorted order the whole codebase
+   * uses, so two travellers swapping in opposite directions cannot deadlock —
+   * which is exactly the case a naive implementation hits first.
+   */
+  async moveBooking(request: {
+    bookingId: string;
+    fromSlotId: string;
+    toSlotId: string;
+    pax: number;
+  }): Promise<{ moved: true } | { moved: false; reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' }> {
+    // Resolved before the transaction, like `holdSeats`: the lock order has to
+    // be known from the complete target set before the first lock is taken.
+    const required = await this.requiredResources(request.toSlotId);
+
+    const targets: LockTarget[] = [
+      { kind: 'SLOT', id: request.fromSlotId },
+      { kind: 'SLOT', id: request.toSlotId },
+      ...required.map((resource) => ({ kind: 'RESOURCE' as const, id: resource.resourceId })),
+    ];
+
+    return this.db.transaction(async (tx) => {
+      await this.acquireLocks(tx, targets);
+
+      const locked = await tx.execute<{
+        capacity_total: number;
+        capacity_held: number;
+        capacity_booked: number;
+        capacity_external: number;
+        status: string;
+      }>(sql`
+        SELECT capacity_total, capacity_held, capacity_booked, capacity_external, status
+        FROM availability_slots WHERE id = ${request.toSlotId} FOR UPDATE
+      `);
+
+      const target = locked[0];
+      if (!target || target.status !== 'OPEN') {
+        return { moved: false as const, reason: 'SLOT_NOT_OPEN' as const };
+      }
+
+      const available =
+        Number(target.capacity_total) -
+        Number(target.capacity_held) -
+        Number(target.capacity_booked) -
+        Number(target.capacity_external);
+
+      if (available < request.pax) {
+        return { moved: false as const, reason: 'NOT_ENOUGH_SEATS' as const };
+      }
+
+      for (const resource of required) {
+        const claimed = await this.claimResource(tx, resource, request.toSlotId);
+
+        // Rolls the whole move back: the traveller keeps the departure they
+        // had, which is the only safe failure here.
+        if (!claimed) {
+          return { moved: false as const, reason: 'NOT_ENOUGH_SEATS' as const };
+        }
+      }
+
+      await tx.execute(sql`
+        UPDATE availability_slots
+        SET capacity_booked = capacity_booked + ${request.pax}, updated_at = now()
+        WHERE id = ${request.toSlotId}
+      `);
+
+      // Only now. The old seat is given back once the new one is certain.
+      await tx.execute(sql`
+        UPDATE availability_slots
+        SET capacity_booked = greatest(capacity_booked - ${request.pax}, 0), updated_at = now()
+        WHERE id = ${request.fromSlotId}
+      `);
+
+      await tx.execute(sql`
+        UPDATE bookings
+        SET slot_id = ${request.toSlotId},
+            moves_used = moves_used + 1,
+            last_moved_at = now(),
+            updated_at = now()
+        WHERE id = ${request.bookingId}
+      `);
+
+      // The departure the traveller left may now be empty, and an allocation
+      // held for nobody blocks a resource that could run something else.
+      await tx.execute(sql`
+        DELETE FROM resource_allocations
+        WHERE slot_id = ${request.fromSlotId}
+          AND NOT EXISTS (
+            SELECT 1 FROM bookings b
+            WHERE b.slot_id = ${request.fromSlotId}
+              AND b.status NOT IN (
+                'CANCELLED_CUSTOMER', 'CANCELLED_OPERATOR',
+                'CANCELLED_MINPAX', 'CANCELLED_TIMEOUT'
+              )
+          )
+      `);
+
+      return { moved: true as const };
+    });
+  }
+
   /** Releases one hold. Idempotent: a second call is a no-op. */
   async releaseHold(holdId: string): Promise<boolean> {
     return this.db.transaction(async (tx) => {

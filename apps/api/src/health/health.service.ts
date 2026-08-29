@@ -1,5 +1,7 @@
-import { Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 import Redis from 'ioredis';
+import { DATABASE, type Db } from '../database/database.module';
 
 export type DependencyStatus = 'up' | 'down';
 
@@ -12,12 +14,19 @@ export interface ReadinessReport {
  * Liveness answers "is the process alive"; readiness answers "can it serve
  * traffic". Conflating them causes orchestrators to restart a healthy process
  * whose dependency is merely briefly unavailable.
+ *
+ * Readiness checks **both** Redis and PostgreSQL. Checking only Redis was a
+ * real defect: an API pointed at an unreachable database answered `ready: true`
+ * and failed every request that touched a row. An orchestrator keeps routing to
+ * a replica that says it is ready, and a deployment with a wrong connection
+ * string looks perfectly healthy — which is exactly when a probe is supposed to
+ * be the thing that tells you otherwise.
  */
 @Injectable()
 export class HealthService implements OnModuleDestroy {
   private readonly redis: Redis;
 
-  constructor() {
+  constructor(@Inject(DATABASE) private readonly db: Db) {
     const url = process.env['REDIS_URL'] ?? 'redis://localhost:6379';
 
     this.redis = new Redis(url, {
@@ -34,11 +43,17 @@ export class HealthService implements OnModuleDestroy {
   }
 
   async checkReadiness(): Promise<ReadinessReport> {
-    const redisStatus = await this.pingRedis();
+    // Both are asked at once. Checking them in sequence would make a slow
+    // dependency add its latency to the other's, and a probe that takes four
+    // seconds is a probe an orchestrator times out on.
+    const [redisStatus, databaseStatus] = await Promise.all([
+      this.pingRedis(),
+      this.pingDatabase(),
+    ]);
 
     return {
-      ready: redisStatus === 'up',
-      dependencies: { redis: redisStatus },
+      ready: redisStatus === 'up' && databaseStatus === 'up',
+      dependencies: { redis: redisStatus, database: databaseStatus },
     };
   }
 
@@ -49,6 +64,22 @@ export class HealthService implements OnModuleDestroy {
       }
       const reply = await this.redis.ping();
       return reply === 'PONG' ? 'up' : 'down';
+    } catch {
+      return 'down';
+    }
+  }
+
+  /**
+   * A real round trip, not a pool inspection.
+   *
+   * `SELECT 1` proves the credentials work, the database accepts a connection
+   * and the pool can hand one out. A pool that reports itself connected while
+   * every checkout fails is precisely the state this has to catch.
+   */
+  private async pingDatabase(): Promise<DependencyStatus> {
+    try {
+      const rows = await this.db.execute<{ ok: number }>(sql`SELECT 1 AS ok`);
+      return rows[0]?.ok === 1 ? 'up' : 'down';
     } catch {
       return 'down';
     }

@@ -169,6 +169,17 @@ export const bookings = pgTable(
 
     customerNote: text('customer_note'),
 
+    /**
+     * Self-service date changes made by the traveller (EF-167).
+     *
+     * Counted rather than derived from the event history: the rule is "once",
+     * and inferring it would make the limit depend on which events happened to
+     * be written. A booking that moves repeatedly holds a seat on every
+     * departure it touches and lands on none of them.
+     */
+    movesUsed: integer('moves_used').notNull().default(0),
+    lastMovedAt: timestamp('last_moved_at', { withTimezone: true }),
+
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     /** Set by the scan: proof of execution, and what makes payout eligible. */
     executedAt: timestamp('executed_at', { withTimezone: true }),
@@ -176,6 +187,7 @@ export const bookings = pgTable(
     ...timestamps(),
   },
   (table) => [
+    check('bookings_moves_non_negative', sql`${table.movesUsed} >= 0`),
     check('bookings_pax_positive', sql`${table.paxAdult} + ${table.paxChild} > 0`),
     check(
       'bookings_pax_non_negative',

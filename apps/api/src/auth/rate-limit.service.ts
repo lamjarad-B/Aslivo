@@ -95,6 +95,18 @@ export const RATE_LIMITS = {
 
   /** Incidents go straight to a human when they are serious. */
   incidentReport: { limit: 10, windowSeconds: 3600 },
+
+  /**
+   * Quoting a code reserves nothing, so this budgets against someone working
+   * through the code space rather than against consuming a campaign.
+   */
+  promotionQuote: { limit: 30, windowSeconds: 3600 },
+
+  /**
+   * A date change takes a seat on one departure and returns one on another.
+   * Unbudgeted, it is a way to churn an operator's week.
+   */
+  reschedule: { limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()
