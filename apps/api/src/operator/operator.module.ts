@@ -4,6 +4,9 @@ import { VoucherModule } from '../voucher/voucher.module';
 import { OperatorAuthController } from './operator-auth.controller';
 import { OperatorController } from './operator.controller';
 import { RoadsheetController } from './roadsheet.controller';
+import { ExperienceController } from './experience.controller';
+import { ExperienceService } from './experience.service';
+import { MediaStorageService } from './media-storage.service';
 
 /**
  * The operator space.
@@ -16,6 +19,13 @@ import { RoadsheetController } from './roadsheet.controller';
  */
 @Module({
   imports: [AuthModule, VoucherModule],
-  controllers: [OperatorAuthController, OperatorController, RoadsheetController],
+  controllers: [
+    OperatorAuthController,
+    OperatorController,
+    RoadsheetController,
+    ExperienceController,
+  ],
+  providers: [ExperienceService, MediaStorageService],
+  exports: [ExperienceService],
 })
 export class OperatorModule {}

@@ -36,6 +36,7 @@
     "test:load": "node scripts/load-test.mjs",
     "test:acceptance": "node scripts/acceptance-v1.mjs",
     "test:funnel": "node scripts/acceptance-funnel.mjs",
+    "test:publish": "node scripts/acceptance-publish.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs"
   },

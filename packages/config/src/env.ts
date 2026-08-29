@@ -100,6 +100,29 @@ const apiSchema = baseSchema.extend({
    * reason.
    */
   PAYMENT_WEBHOOK_SECRET: z.string().min(32),
+
+  // Object storage. MinIO locally, an S3-compatible store in production — one
+  // adapter for both, because the difference is addressing style and nothing
+  // else.
+  S3_ENDPOINT: z.string().min(1).default('http://minio:9000'),
+  S3_REGION: z.string().min(1).default('eu-west-1'),
+  S3_BUCKET: z.string().min(1).default('aslivo-media'),
+  S3_ACCESS_KEY: z.string().min(1),
+  S3_SECRET_KEY: z.string().min(1),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['0', '1', 'true', 'false'])
+    .default('true')
+    .transform((value) => value === '1' || value === 'true'),
+
+  /**
+   * Where browsers and crawlers fetch public objects.
+   *
+   * Deliberately distinct from `S3_ENDPOINT`. Inside Docker the API reaches
+   * MinIO at `http://minio:9000`, a hostname that resolves nowhere outside the
+   * network — building public URLs from it would put an unreachable address
+   * into every catalogue page and every sitemap entry.
+   */
+  S3_PUBLIC_URL: z.string().min(1).default('http://localhost:9002'),
 });
 
 export type BaseEnv = z.infer<typeof baseSchema>;

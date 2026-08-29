@@ -3,6 +3,8 @@ import { AuthModule } from '../auth/auth.module';
 import { DisputesModule } from '../disputes/disputes.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminController } from './admin.controller';
+import { CatalogReviewController } from './catalog-review.controller';
+import { OperatorModule } from '../operator/operator.module';
 import { ReconciliationService } from './reconciliation.service';
 import { CashModule } from './cash.module';
 
@@ -18,8 +20,8 @@ import { CashModule } from './cash.module';
   // modules' services rather than with its own queries: both recompute
   // something afterwards — an operator's standing, a ledger entry — and a
   // second path would eventually skip it.
-  imports: [AuthModule, ReviewsModule, DisputesModule, CashModule],
-  controllers: [AdminController],
+  imports: [AuthModule, ReviewsModule, DisputesModule, CashModule, OperatorModule],
+  controllers: [AdminController, CatalogReviewController],
   providers: [ReconciliationService],
   exports: [ReconciliationService],
 })

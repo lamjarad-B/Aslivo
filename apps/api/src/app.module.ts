@@ -18,6 +18,7 @@ import { CatalogModule } from './catalog/catalog.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { PaymentsModule } from './payments/payments.module';
 import { QueueModule } from './queue/queue.module';
+import { StorageModule } from './storage/storage.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -33,6 +34,7 @@ import { CorrelationMiddleware } from './common';
     DatabaseModule,
     RedisModule,
     QueueModule,
+    StorageModule,
     AuthModule,
     CatalogModule,
     PaymentsModule,

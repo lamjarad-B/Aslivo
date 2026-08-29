@@ -6,6 +6,10 @@ const minimalApiEnv = {
   REDIS_URL: 'redis://redis:6379',
   VOUCHER_SIGNING_SECRET: 'x'.repeat(48),
   PAYMENT_WEBHOOK_SECRET: 'y'.repeat(48),
+  // Object storage has no safe default: an API that silently pointed at the
+  // wrong bucket would serve one deployment's photographs from another's.
+  S3_ACCESS_KEY: 'local-access-key',
+  S3_SECRET_KEY: 'local-secret-key',
 } as unknown as NodeJS.ProcessEnv;
 
 describe('loadApiEnv', () => {

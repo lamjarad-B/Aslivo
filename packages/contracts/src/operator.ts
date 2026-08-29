@@ -110,6 +110,144 @@ export const experienceDraftRefined = experienceDraftSchema.refine(
   { message: 'Le minimum de participants ne peut pas dépasser le maximum', path: ['minPax'] },
 );
 
+/**
+ * Everything on a draft is optional to change.
+ *
+ * The wizard saves on every step rather than at the end, because acceptance
+ * criterion 1 gives an operator ten minutes and the one thing that guarantees
+ * losing them is a form that discards work when the phone rings.
+ */
+export const experienceUpdateSchema = experienceBasicsSchema
+  .partial()
+  .extend({ content: experienceContentSchema.partial().optional() });
+
+export type ExperienceUpdate = z.infer<typeof experienceUpdateSchema>;
+
+/**
+ * Pricing, as one rule and its tiers.
+ *
+ * A single rule per submission rather than a grid: an operator publishing their
+ * first experience has one price. Seasons and resident rates are additional
+ * rules, added later from the same route, and the exclusion constraint in the
+ * database refuses two that overlap rather than resolving them ambiguously.
+ */
+export const priceTierSchema = z.object({
+  minPax: z.number().int().min(1).max(100),
+  maxPax: z.number().int().min(1).max(100),
+  priceCents: z.number().int().nonnegative(),
+});
+
+export const pricingRuleSchema = z
+  .object({
+    pricingMode: z.enum(['PER_PERSON', 'PER_GROUP', 'TIERED']).default('PER_PERSON'),
+    audience: z.enum(['STANDARD', 'RESIDENT_MA']).default('STANDARD'),
+    priority: z.number().int().min(0).max(1000).default(0),
+
+    priceAdultCents: z.number().int().nonnegative(),
+    priceChildCents: z.number().int().nonnegative().nullable().optional(),
+    /** Null is not zero: null means children pay the adult rate. */
+    priceInfantCents: z.number().int().nonnegative().nullable().optional(),
+    priceGroupCents: z.number().int().nonnegative().nullable().optional(),
+
+    validFrom: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
+    validTo: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
+
+    tiers: z.array(priceTierSchema).max(10).default([]),
+  })
+  .refine(
+    (rule) =>
+      rule.pricingMode !== 'PER_GROUP' ||
+      (rule.priceGroupCents !== null && rule.priceGroupCents !== undefined),
+    {
+      message: 'Un tarif au groupe exige un prix de groupe',
+      path: ['priceGroupCents'],
+    },
+  )
+  .refine((rule) => rule.pricingMode !== 'TIERED' || rule.tiers.length > 0, {
+    message: 'Un tarif par palier exige au moins un palier',
+    path: ['tiers'],
+  });
+
+export type PricingRuleInput = z.infer<typeof pricingRuleSchema>;
+
+/**
+ * A photograph the operator has uploaded, declared for review.
+ *
+ * The dimensions are sent by the client and **re-derived server-side** before
+ * anything is trusted: the charter is only enforceable if the numbers it judges
+ * are not the ones the uploader chose. What the client sends here is a claim,
+ * and the API says whether it holds.
+ */
+export const mediaRegistrationSchema = z.object({
+  /** The storage key returned by the upload, not an arbitrary URL. */
+  storageKey: z.string().trim().min(1).max(400),
+  width: z.number().int().min(1).max(20_000),
+  height: z.number().int().min(1).max(20_000),
+  fileSize: z.number().int().min(1),
+  mimeType: z.string().trim().min(3).max(100),
+  altFr: z.string().trim().min(3).max(200),
+  altEn: z.string().trim().min(3).max(200).optional(),
+  altEs: z.string().trim().min(3).max(200).optional(),
+  position: z.number().int().min(0).max(50).default(0),
+});
+
+export type MediaRegistration = z.infer<typeof mediaRegistrationSchema>;
+
+/**
+ * Departures, generated from a weekly pattern.
+ *
+ * A pattern rather than a list of dates: an operator running a tour every
+ * Tuesday and Thursday for a season would otherwise enter sixty dates by hand,
+ * which is most of the ten minutes criterion 1 allows for the whole listing.
+ */
+export const availabilityRuleSchema = z
+  .object({
+    /** ISO weekdays, 1 = Monday. */
+    daysOfWeek: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+    /** Local departure time in Africa/Casablanca, HH:MM. */
+    startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Attendu HH:MM'),
+    capacity: z.number().int().min(1).max(1000),
+    validFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    validTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** Minimum lead time before departure, in minutes. */
+    cutoffMinutes: z.number().int().min(0).max(20_160).default(240),
+  })
+  .refine((rule) => rule.validFrom <= rule.validTo, {
+    message: 'La fin de période ne peut pas précéder son début',
+    path: ['validTo'],
+  });
+
+export type AvailabilityRuleInput = z.infer<typeof availabilityRuleSchema>;
+
+/** A single extra departure, outside the pattern. */
+export const singleSlotSchema = z.object({
+  /** Local departure instant in Africa/Casablanca. */
+  startsAt: z.string().datetime({ offset: true }),
+  capacity: z.number().int().min(1).max(1000),
+});
+
+/** Admin decision on a submitted experience. RG-104: never automatic. */
+export const reviewDecisionSchema = z
+  .object({
+    decision: z.enum(['APPROVE', 'REJECT']),
+    /** Required on a rejection: an operator cannot fix "no". */
+    reason: z.string().trim().min(10).max(1000).optional(),
+  })
+  .refine((body) => body.decision === 'APPROVE' || Boolean(body.reason), {
+    message: 'Un refus doit être motivé',
+    path: ['reason'],
+  });
+
+export type ReviewDecision = z.infer<typeof reviewDecisionSchema>;
+
 // -----------------------------------------------------------------------------
 // Roadsheet and check-in
 // -----------------------------------------------------------------------------
