@@ -177,3 +177,48 @@ marketing (« 22 % / 10 points »). À confirmer contractuellement.
 Les routes back-office exigent un principal `ADMIN` avec TOTP, et aucune route ne crée un tel
 compte. La réconciliation ne peut donc pas être appelée par HTTP aujourd'hui — elle a été vérifiée
 en exécutant la même requête directement en base. À traiter avant l'ouverture commerciale.
+
+---
+
+## Dépendances — audit du 29 août 2026
+
+### `image-size` : deux failles hautes, sans correctif — supprimée
+
+`GHSA-w3rx-r6r6-pgpr` et `GHSA-5p2g-fcmc-qvqq`. Les analyseurs ICNS, JXL et HEIF bouclent
+indéfiniment sur une entrée malformée, et **aucune version corrigée n'est publiée**.
+
+Atteignable, et c'est ce qui compte : la bibliothèque était appelée sur les octets d'un
+téléversement, donc c'est l'expéditeur qui choisissait quel analyseur s'exécutait. Déclarer
+`image/png` sur l'URL présignée et placer une signature ICNS dans le corps suffisait à atteindre un
+format que la charte n'accepte pas. Une boucle infinie sur le chemin de requête n'arrête pas une
+requête, elle arrête la boucle d'événements.
+
+Remplacée par un lecteur d'en-têtes limité aux **quatre formats que la charte accepte** — JPEG, PNG,
+WebP, AVIF — et qui refuse tout le reste sans même l'examiner. Chaque boucle est bornée par la
+longueur du tampon. 14 tests, dont l'entrée hostile qui faisait boucler l'original.
+
+Le gain n'est pas seulement la suppression d'une faille : un analyseur qui ne comprend que ce que
+l'on accepte ne peut pas être détourné vers ce que l'on refuse.
+
+### `esbuild` via `drizzle-kit` : modéré, non atteignable
+
+`GHSA-67mh-4wv8-2f99`. `esbuild@0.18.20` arrive par `@esbuild-kit/esm-loader`, dépendance dépréciée
+de `drizzle-kit`. La faille concerne le **serveur de développement** d'esbuild, que rien ici ne
+lance.
+
+`drizzle-kit` est une dépendance de développement, utilisée uniquement par `pnpm run db:generate` sur
+la machine d'un développeur. Vérifié dans l'image de production :
+
+```
+/app/node_modules/drizzle-kit          : No such file or directory
+/app/node_modules/.bin/ (esbuild)      : aucun binaire
+/app/node_modules/.pnpm/esbuild@0.18.20 : présent
+```
+
+Les fichiers subsistent dans le magasin virtuel après `pnpm prune --prod`, sans lien symbolique ni
+binaire : rien ne peut les résoudre ni les exécuter. **C'est de l'hygiène d'image, pas une
+exposition** — du poids et une trouvaille de scanner, non un chemin d'attaque.
+
+Ce qui reste à faire, et qui n'est pas fait : les orphelins devraient disparaître de l'image. La
+correction propre est `pnpm deploy` plutôt que `pnpm prune --prod`, et c'est une modification du
+Dockerfile qui mérite d'être vérifiée sur sa propre itération plutôt que glissée en fin de lot.

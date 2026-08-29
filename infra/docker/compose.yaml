@@ -272,6 +272,25 @@ services:
       - '${PRO_HOST_PORT:-3102}:8080'
     networks: [aslivo]
 
+  # ---------------------------------------------------------------------------
+  # Concierge desk — a third bundle, on its own origin
+  #
+  # Separate from the operator space for the same reason that is separate from
+  # the traveller site: a receptionist's session must never be reachable from a
+  # page a guest can open. nginx relays /api on the SAME origin, because the
+  # refresh cookie is SameSite=Strict and would never be sent from another.
+  # ---------------------------------------------------------------------------
+  conc:
+    build:
+      context: ../..
+      dockerfile: apps/conc/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '${CONC_HOST_PORT:-3103}:8080'
+    networks: [aslivo]
+
 volumes:
   postgres-data:
   redis-data:
