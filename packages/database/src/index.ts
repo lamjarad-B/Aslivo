@@ -7,5 +7,10 @@ export {
   type HoldOutcome,
   type ConfirmOutcome,
   type LockTarget,
+  type TransactionScope,
 } from './repositories/availability.repository';
-export { LedgerRepository, type LedgerContext } from './repositories/ledger.repository';
+export {
+  LedgerRepository,
+  type LedgerContext,
+  type LedgerExecutor,
+} from './repositories/ledger.repository';

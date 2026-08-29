@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -22,9 +23,13 @@ async function bootstrap(): Promise<void> {
   });
 
   const adapter = new FastifyAdapter({
-    // Trust the reverse proxy for client IP and protocol, which rate limiting
-    // and canonical URL generation both depend on.
-    trustProxy: true,
+    // A hop count, never `true`. `trustProxy: true` believes the whole
+    // X-Forwarded-For chain, including the part the client wrote, so `req.ip`
+    // becomes whatever the caller says it is — and every per-IP rate limit
+    // below turns into a formality. The count says how many proxies we actually
+    // put there, and the addresses beyond them are ignored.
+    trustProxy: env.API_TRUSTED_PROXY_HOPS === 0 ? false : env.API_TRUSTED_PROXY_HOPS,
+    bodyLimit: env.API_BODY_LIMIT_BYTES,
     // Fastify hands the raw Node request to genReqId, before its own wrapper exists.
     genReqId: (req: IncomingMessage) => resolveCorrelationId(req.headers[CORRELATION_HEADER]),
   });
@@ -32,6 +37,11 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
   });
+
+  // Refresh tokens travel as httpOnly cookies rather than in the response body,
+  // so that no script on any of the three front-ends can read a thirty-day
+  // credential. Nothing else in the API reads a cookie.
+  await app.register(cookie);
 
   await app.register(helmet, {
     // The API serves JSON only; a restrictive CSP is defined on the web app,

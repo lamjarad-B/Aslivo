@@ -26,7 +26,16 @@ export const hotels = pgTable(
      * incentive to game it.
      */
     billingModel: hotelBillingModel('billing_model').notNull().default('COMMISSION_REBATE'),
-    /** Rebate share of the concierge commission, in basis points. */
+    /**
+     * Rebate to the establishment, in basis points **of the gross** — not of
+     * the commission.
+     *
+     * The default of 800 is eight points out of the twenty-two the concierge
+     * channel charges, leaving the platform fourteen. Read as a share of the
+     * commission it would be 1.76 % of the sale, which is not an incentive
+     * anyone would staff a desk for; the distinction is worth stating because
+     * the two readings differ by more than a factor of ten.
+     */
     rebateRateBps: integer('rebate_rate_bps').notNull().default(800),
 
     status: hotelStatus('status').notNull().default('PENDING'),

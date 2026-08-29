@@ -46,20 +46,50 @@ export class ReconciliationService {
       WHERE confirmed_at >= ${bounds} AND confirmed_at < ${nextBounds}
         -- A cancelled booking was reversed by its own ledger entries; counting
         -- it here would demand a sale the ledger no longer claims.
-        AND status <> 'CANCELLED'
+        --
+        -- Listed one by one because booking_status has no plain 'CANCELLED'
+        -- value: it records who cancelled, which the refund policy depends on.
+        -- Comparing against 'CANCELLED' does not merely miss rows — it is not a
+        -- member of the enum, so PostgreSQL rejects the whole statement and the
+        -- day cannot be reconciled at all.
+        AND status NOT IN (
+          'CANCELLED_CUSTOMER', 'CANCELLED_OPERATOR',
+          'CANCELLED_MINPAX', 'CANCELLED_TIMEOUT'
+        )
     `);
 
+    // One side of each double entry, never both.
+    //
+    // A commission writes two rows of the same amount — the operator is debited
+    // and the platform credited — so a sum filtered on the type alone returns
+    // twice the commission and the day can never balance. Each figure below
+    // therefore names the entity and direction it is counting: the side that
+    // receives.
     const [ledger] = await this.db.execute<{
       sale: string;
       commission: string;
       rebate: string;
       refund: string;
+      cash_offset: string;
     }>(sql`
       SELECT
-        coalesce(sum(amount_cents) FILTER (WHERE entry_type = 'SALE'), 0)::text       AS sale,
-        coalesce(sum(amount_cents) FILTER (WHERE entry_type = 'COMMISSION'), 0)::text AS commission,
-        coalesce(sum(amount_cents) FILTER (WHERE entry_type = 'REBATE'), 0)::text     AS rebate,
-        coalesce(sum(amount_cents) FILTER (WHERE entry_type = 'REFUND'), 0)::text     AS refund
+        coalesce(sum(amount_cents) FILTER (
+          WHERE type = 'SALE' AND entity_type = 'OPERATOR' AND direction = 'CREDIT'), 0)::text
+                                                                                   AS sale,
+        coalesce(sum(amount_cents) FILTER (
+          WHERE type = 'COMMISSION' AND entity_type = 'PLATFORM' AND direction = 'CREDIT'), 0)::text
+                                                                                   AS commission,
+        coalesce(sum(amount_cents) FILTER (
+          WHERE type = 'REBATE' AND entity_type = 'HOTEL' AND direction = 'CREDIT'), 0)::text
+                                                                                   AS rebate,
+        -- The customer's side of a refund: what actually left, debited from the
+        -- operator. The commission returned alongside is a separate movement.
+        coalesce(sum(amount_cents) FILTER (
+          WHERE type = 'REFUND' AND entity_type = 'OPERATOR' AND direction = 'DEBIT'), 0)::text
+                                                                                   AS refund,
+        coalesce(sum(amount_cents) FILTER (
+          WHERE type = 'CASH_OFFSET' AND entity_type = 'OPERATOR' AND direction = 'DEBIT'), 0)::text
+                                                                                   AS cash_offset
       FROM ledger_entries
       WHERE created_at >= ${bounds} AND created_at < ${nextBounds}
     `);
@@ -91,6 +121,7 @@ export class ReconciliationService {
       ledgerCommissionCents: Number(ledger?.commission ?? 0),
       ledgerRebateCents: Number(ledger?.rebate ?? 0),
       ledgerRefundCents: Number(ledger?.refund ?? 0),
+      ledgerCashOffsetCents: Number(ledger?.cash_offset ?? 0),
 
       collectedOnlineCents: Number(collected?.online ?? 0),
       collectedCashCents: Number(collected?.cash ?? 0),

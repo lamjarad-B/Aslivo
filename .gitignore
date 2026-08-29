@@ -48,3 +48,6 @@ backups/
 # Generated artefacts
 openapi.json
 lighthouse-report.*
+
+# Sauvegardes locales — jamais commitées : elles contiennent des données réelles.
+backups/

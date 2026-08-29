@@ -12,6 +12,18 @@
  */
 
 export type LedgerEntityType = 'OPERATOR' | 'HOTEL' | 'PLATFORM';
+
+/**
+ * The platform's own account in the ledger.
+ *
+ * `entity_id` is a uuid and polymorphic — it points at an operator, a hotel, or
+ * the platform, depending on `entity_type` — so the platform needs an id of its
+ * own. A fixed constant rather than a row in a table: there is exactly one
+ * platform, and a lookup that can return nothing would put a nullable in the
+ * middle of every sale. It is deliberately recognisable on sight in a query
+ * result.
+ */
+export const PLATFORM_ENTITY_ID = '00000000-0000-0000-0000-00000000a51f';
 export type LedgerDirection = 'CREDIT' | 'DEBIT';
 
 export type LedgerEntryType =

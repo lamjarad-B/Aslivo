@@ -43,6 +43,21 @@ export type ConfirmOutcome =
 /** Fifteen minutes: long enough to complete a payment, short enough not to starve a departure. */
 export const DEFAULT_HOLD_TTL_SECONDS = 15 * 60;
 
+/**
+ * A transaction the caller already owns.
+ *
+ * Drizzle types a transaction differently from the database handle, so a method
+ * that must work inside either takes this. It exists for a specific failure:
+ * confirming a hold from inside a caller's transaction, on a *second* pooled
+ * connection, deadlocks against the caller. Inserting the booking takes a
+ * `FOR KEY SHARE` lock on the slot row it references, the second connection
+ * then asks that row for `FOR UPDATE`, and the two wait on each other. The
+ * database cannot see the cycle — one side is waiting on a client that is
+ * itself waiting — so nothing is detected and nothing is rolled back. It simply
+ * hangs until the statement timeout fires.
+ */
+export type TransactionScope = Parameters<Parameters<Database['transaction']>[0]>[0];
+
 export class AvailabilityRepository {
   constructor(private readonly db: Database) {}
 
@@ -59,10 +74,7 @@ export class AvailabilityRepository {
    * `pg_advisory_xact_lock` releases automatically at commit or rollback, so
    * there is no path that leaks a lock.
    */
-  private async acquireLocks(
-    tx: Parameters<Parameters<Database['transaction']>[0]>[0],
-    targets: LockTarget[],
-  ): Promise<void> {
+  private async acquireLocks(tx: TransactionScope, targets: LockTarget[]): Promise<void> {
     const keys = targets
       .map((target) => `${target.kind}:${target.id}`)
       .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -153,16 +165,37 @@ export class AvailabilityRepository {
   }
 
   /**
-   * Converts a hold into a confirmed booking.
+   * Converts a hold into a confirmed booking, in a transaction of its own.
+   *
+   * Only for a caller that has none. A caller that has just inserted the
+   * booking **must** use `confirmHoldWithin` and pass its own transaction: the
+   * booking row references the slot, which holds a key-share lock on it, and
+   * this method's `FOR UPDATE` on a second connection would wait for a
+   * transaction that is itself waiting for this call to return.
+   */
+  async confirmHold(holdId: string, bookingId: string): Promise<ConfirmOutcome> {
+    return this.db.transaction((tx) => this.confirmHoldWithin(tx, holdId, bookingId));
+  }
+
+  /**
+   * Converts a hold into a confirmed booking, inside the caller's transaction.
    *
    * Availability is **revalidated** here, and that is not redundant. The reaper
    * can release an expired hold moments before a late payment webhook arrives;
    * confirming blindly at that point would oversell the departure. When the
    * seat is genuinely gone the caller must refund rather than confirm — the
    * specification does not cover this race, and it is a real one.
+   *
+   * Sharing the caller's transaction is also what makes the booking and its
+   * seat atomic: a booking that committed while the seat did not is a departure
+   * with a passenger nobody counted.
    */
-  async confirmHold(holdId: string, bookingId: string): Promise<ConfirmOutcome> {
-    return this.db.transaction(async (tx) => {
+  async confirmHoldWithin(
+    tx: TransactionScope,
+    holdId: string,
+    bookingId: string,
+  ): Promise<ConfirmOutcome> {
+    {
       const found = await tx.execute<{
         slot_id: string;
         pax: number;
@@ -234,7 +267,7 @@ export class AvailabilityRepository {
       `);
 
       return { confirmed: true };
-    });
+    }
   }
 
   /** Releases one hold. Idempotent: a second call is a no-op. */

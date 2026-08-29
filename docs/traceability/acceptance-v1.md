@@ -1,0 +1,183 @@
+# Les douze critères d'acceptation V1 — état vérifié
+
+> Phase 14. Ce document dit ce qui a été mesuré, comment, et ce qui ne l'a pas été. Un critère n'est
+> marqué respecté que si une exécution réelle le prouve.
+>
+> Vérifié le 29 août 2026 sur la pile Docker complète (`compose.yaml`), base réinitialisée.
+
+## Synthèse
+
+| #   | Critère                                        | État                      |
+| --- | ---------------------------------------------- | ------------------------- |
+| 1   | Opérateur crée une expérience en < 10 min      | ❌ non réalisable         |
+| 2   | Voyageur réserve et paie en < 90 s             | ❌ non réalisable         |
+| 3   | Réceptionniste réserve en < 45 s               | ⚠️ côté serveur seulement |
+| 4   | Core Web Vitals vert sur mobile                | ⚠️ non mesuré             |
+| 5   | Surréservation impossible                      | ✅ prouvé                 |
+| 6   | Bon d'échange hors connexion                   | ⚠️ partiel                |
+| 7   | Agrément expiré → dépublication + notification | ✅ prouvé                 |
+| 8   | Assurance expirée → dépublication              | ✅ prouvé                 |
+| 9   | Réconciliation à zéro écart                    | ✅ prouvé                 |
+| 10  | Cycle complet sans intervention manuelle       | ⚠️ partiel                |
+| 11  | Paiement sur place compensé automatiquement    | ✅ prouvé                 |
+| 12  | 50 réservations, taux d'erreur financier nul   | ✅ prouvé                 |
+
+**Cinq critères sur douze sont prouvés. La V1 n'est pas en état d'ouverture commerciale**, pour une
+raison qui n'est pas un défaut mais un périmètre : les interfaces de création d'expérience et de
+réservation voyageur n'existent pas encore.
+
+---
+
+## Critères prouvés
+
+### 5 — La surréservation est impossible
+
+200 demandes concurrentes sur une jauge de 12 produisent exactement 12 confirmations. Test
+d'intégration contre un vrai PostgreSQL, jamais un simulacre : le comportement testé _est_ celui de
+PostgreSQL — verrous de ligne, isolation, verrous consultatifs.
+
+`packages/database/src/__tests__/seat-lock.integration.spec.ts` — 17 tests, dont le cycle complet
+(200 tentatives puis confirmations) et l'absence d'interblocage quand deux créneaux sont pris dans
+des ordres opposés.
+
+### 7 et 8 — Dépublication automatique pour conformité expirée
+
+Vérifié de bout en bout : un opérateur dont l'attestation d'assurance a expiré la veille, une
+expérience `ACTIVE`, la balayage de conformité poussé sur sa file.
+
+```
+avant  : ACTIVE
+après  : DELISTED
+audit  : [{"action":"compliance.unpublish","diff":{"blockers":["EXPIRED_INSURANCE"]}}]
+notifs : [{"type":"COMPLIANCE_UNPUBLISHED","channel":"EMAIL","sent_at":"2026-08-29T05:34:36.588Z"}]
+```
+
+Le courriel a réellement été reçu, sujet « Votre expérience a été retirée de la vente ».
+
+**Défaut corrigé en phase 14.** Le critère 7 dit « dépubliée, **avec notification** ». La
+dépublication existait ; la notification n'existait pas. Une annonce qui disparaît sans un mot se
+découvre par les réservations qui cessent d'arriver, plusieurs jours plus tard. Le message nomme
+désormais le document en cause, et sa clé de déduplication inclut le motif — sans quoi le balayage
+quotidien renverrait le même avertissement chaque matin jusqu'au renouvellement, et l'opérateur
+cesserait de les lire.
+
+### 9 — Réconciliation à zéro écart
+
+Journée réconciliée sur 50 réservations réelles, cinq contrôles d'égalité exacte, sans tolérance :
+ventes contre registre, commission, répartition, encaissé contre vendu, espèces contre compensation.
+
+Trois défauts empêchaient ce critère d'être atteignable, tous corrigés :
+
+1. **Le chemin de réservation n'écrivait rien au registre.** `LedgerRepository` était exporté et
+   testé isolément ; aucun code applicatif ne l'appelait. Aucune journée n'aurait jamais pu se
+   réconcilier. Les écritures sont désormais produites dans la **même transaction** que la
+   réservation — le registre est append-only, une écriture manquée dans l'intervalle entre deux
+   transactions ne pourrait jamais être insérée à sa place.
+2. **La requête de réconciliation interrogeait une colonne inexistante** (`entry_type` au lieu de
+   `type`) et comparait le statut de réservation à `'CANCELLED'`, valeur absente de l'énumération
+   `booking_status`. PostgreSQL rejette l'instruction entière : le point d'entrée levait une erreur
+   à chaque appel.
+3. **Les deux côtés de chaque écriture double étaient additionnés.** Une commission écrit deux
+   lignes du même montant — débit opérateur, crédit plateforme. Sommer par type sans choisir un côté
+   double chaque montant et garantit un écart sur toute journée comportant une vente.
+
+### 11 — Paiement sur place compensé automatiquement
+
+Sur les réservations réglées en espèces, le total des écritures `CASH_OFFSET` égale exactement le
+montant encaissé sur place. L'opérateur est crédité de la vente et débité de ce qu'il a collecté, ce
+qui le laisse devoir précisément la commission — nettée sur le règlement suivant, sans facture.
+
+Défaut corrigé : le contrôle comparait les espèces au total des **rétrocessions hôtelières**, pas
+aux compensations. Il passait donc sur toute journée comportant une réservation conciergerie, y
+compris sans aucune compensation — c'est-à-dire exactement la journée qu'il devait détecter.
+
+### 12 — 50 réservations, taux d'erreur financier nul
+
+```
+50 réservations · 24750.00 MAD · 43 ms par réservation
+Critère 12 (taux d'erreur nul sur les opérations financières) : RESPECTÉ
+```
+
+`pnpm run test:acceptance`, en HTTP contre la pile réelle : connexion au bureau par PIN, puis 50
+réservations réparties sur les trois modes de règlement. Vérifié de trois façons indépendantes —
+la répartition de chaque réservation, le registre recalculé depuis ses écritures, et la
+réconciliation de la journée.
+
+**Défaut majeur corrigé.** `confirmHold` ouvrait sa propre transaction alors qu'il était appelé
+depuis celle du contrôleur, sur une seconde connexion du pool. L'insertion de la réservation prend
+un verrou `FOR KEY SHARE` sur la ligne de créneau qu'elle référence ; la seconde connexion demandait
+ensuite `FOR UPDATE` sur cette même ligne et attendait une transaction qui attendait elle-même le
+retour de l'appel. PostgreSQL ne peut pas détecter ce cycle — un côté attend un client, pas un
+verrou. **Chaque réservation se bloquait dix secondes puis échouait en 500.** Rien n'était
+journalisé comme interblocage.
+
+Test de régression ajouté : `seat-lock.integration.spec.ts`, confirmation depuis une transaction
+ayant déjà inséré la réservation, budget de 8 s pour échouer avant le délai de 10 s qui masquait le
+problème.
+
+---
+
+## Critères partiellement atteints
+
+### 3 — Réservation au comptoir en moins de 45 secondes
+
+Le budget serveur est tenu très largement : la recherche renvoie en une requête les départs
+disponibles, leur distance et leur prix, et la réservation complète prend **43 ms** de bout en bout.
+
+Ce qui manque est l'interface. Il n'existe pas d'application de conciergerie — le périmètre prévoit
+une SPA dédiée, non construite. Le chronométrage avec un réceptionniste et un client réels ne peut
+donc pas avoir lieu.
+
+### 6 — Bon d'échange hors connexion
+
+Le service worker et la page hors ligne existent ; la page de bon rend la référence et le code à six
+chiffres. Mais **elle ne charge pas la réservation** : un commentaire annonce un chargement « en
+phase 11 » qui n'a pas eu lieu. Le PDF envoyé par courriel reste le mécanisme réellement
+consultable hors connexion.
+
+Limite connexe, déjà consignée : `vouchers.pdf_url` n'est pas alimenté — aucun adaptateur de
+stockage n'existe dans `packages/integrations`.
+
+### 10 — Cycle complet sans intervention manuelle
+
+Réservation, répartition, écritures de registre, pointage, prévisualisation de règlement et
+réconciliation s'enchaînent sans intervention. **La facture n'existe pas** : aucun code n'en produit.
+Le cycle n'est donc pas complet au sens du critère.
+
+### 4 — Core Web Vitals
+
+Non mesuré, et non mesurable de façon significative aujourd'hui : le critère porte sur _une fiche
+expérience_, page qui n'existe pas encore. Ce qui est mesuré est le temps de réponse serveur
+(ENF-04) : **p95 à 42 ms** pour un budget de 350 ms, 886 req/s, zéro erreur sur 17 710 requêtes.
+
+---
+
+## Critères non réalisables en l'état
+
+### 1 — Un opérateur crée sa première expérience en moins de 10 minutes
+
+**Aucune route ne crée une expérience.** `apps/pro` contient la connexion et la feuille de route ;
+l'API expose l'inscription opérateur, le profil et la feuille de route. La création d'expérience,
+l'ajout de photos et la tarification n'ont pas de surface HTTP.
+
+### 2 — Un voyageur réserve et paie en moins de 90 secondes
+
+**Aucune route ne permet à un voyageur de réserver.** Le seul chemin de réservation existant est
+celui de la conciergerie, qui exige une session d'établissement. Le site voyageur sert l'accueil, le
+plan du site, le manifeste et la page de bon.
+
+Le moteur de tarification, le verrou de jauge, le registre et les politiques d'annulation existent
+et sont testés ; c'est le tunnel qui n'est pas branché dessus.
+
+---
+
+## Ce que cela implique
+
+Les critères 1, 2, 4, 6 et 10 dépendent d'interfaces et de routes qui restent à construire. Ce ne
+sont pas des régressions : ce sont des lots non livrés. Les cinq critères qui portent sur les
+garanties structurelles — jauge, conformité, réconciliation, compensation des espèces, intégrité
+financière sous charge — sont prouvés, et ce sont ceux dont une correction tardive coûterait le plus
+cher.
+
+Reprendre la vérification après chaque lot : `pnpm run test:acceptance`, `pnpm run test:load`, et
+la campagne d'intégration.

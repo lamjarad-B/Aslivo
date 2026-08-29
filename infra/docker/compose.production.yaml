@@ -64,6 +64,11 @@ services:
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Must match the number of reverse proxies actually in front of the API.
+      # This decides which X-Forwarded-For entry is read as the client address,
+      # and therefore what the per-IP rate limits count. Too high and the limits
+      # count a header the caller writes, which is the same as having none.
+      API_TRUSTED_PROXY_HOPS: ${API_TRUSTED_PROXY_HOPS:?set the real proxy hop count in production}
     deploy:
       replicas: 2
       resources:
@@ -94,4 +99,17 @@ services:
       resources:
         limits:
           memory: 768M
+    logging: *logging
+
+  pro:
+    restart: always
+    ports: !override []
+    deploy:
+      # Static files behind nginx: two replicas cost almost nothing and remove
+      # the operator space from the list of things a single restart takes down
+      # at a meeting point.
+      replicas: 2
+      resources:
+        limits:
+          memory: 128M
     logging: *logging

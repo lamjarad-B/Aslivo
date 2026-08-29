@@ -29,6 +29,7 @@ function balancedDay(overrides: Partial<DayTotals> = {}): DayTotals {
     ledgerCommissionCents: 20_000,
     ledgerRebateCents: 0,
     ledgerRefundCents: 0,
+    ledgerCashOffsetCents: 0,
 
     collectedOnlineCents: 100_000,
     collectedCashCents: 0,
@@ -90,18 +91,46 @@ describe('daily reconciliation (acceptance criterion 9)', () => {
     // An operator holding money the platform is owed, with no entry saying so.
     const cashDay = balancedDay({ collectedOnlineCents: 0, collectedCashCents: 100_000 });
 
-    expect(cashDay.ledgerRebateCents).toBe(0);
+    expect(cashDay.ledgerCashOffsetCents).toBe(0);
     expect(reconcileDay(cashDay).discrepancies.map((d) => d.kind)).toContain('CASH_NOT_OFFSET');
   });
 
   it('accepts cash once it has been offset (acceptance criterion 11)', () => {
+    // The offset is the gross, not the commission: the operator collected the
+    // whole amount, so debiting anything less leaves them holding the rest.
     const cashDay = balancedDay({
       collectedOnlineCents: 0,
       collectedCashCents: 100_000,
-      ledgerRebateCents: 20_000,
+      ledgerCashOffsetCents: 100_000,
     });
 
     expect(reconcileDay(cashDay).balanced).toBe(true);
+  });
+
+  it('is not satisfied by a rebate standing in for the cash offset', () => {
+    // A day with concierge bookings has rebate entries whatever happened to the
+    // cash. Accepting those as proof of an offset means the check passes on
+    // exactly the day it was written to catch.
+    const cashDay = balancedDay({
+      collectedOnlineCents: 0,
+      collectedCashCents: 100_000,
+      ledgerRebateCents: 8_000,
+      ledgerCashOffsetCents: 0,
+    });
+
+    expect(reconcileDay(cashDay).discrepancies.map((d) => d.kind)).toContain('CASH_NOT_OFFSET');
+  });
+
+  it('flags a partial cash offset', () => {
+    const cashDay = balancedDay({
+      collectedOnlineCents: 0,
+      collectedCashCents: 100_000,
+      ledgerCashOffsetCents: 80_000,
+    });
+
+    const cash = reconcileDay(cashDay).discrepancies.find((d) => d.kind === 'CASH_NOT_OFFSET');
+
+    expect(cash?.deltaCents).toBe(20_000);
   });
 
   it('reports every discrepancy, not just the first', () => {

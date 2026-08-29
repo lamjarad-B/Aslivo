@@ -137,6 +137,11 @@ services:
       API_PORT: 3001
       API_HOST: 0.0.0.0
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
+      # Zero here: nothing sits in front of the container locally, so `req.ip`
+      # is the socket address. Production sets the real count — see
+      # compose.production.yaml.
+      API_TRUSTED_PROXY_HOPS: ${API_TRUSTED_PROXY_HOPS:-0}
+      API_BODY_LIMIT_BYTES: ${API_BODY_LIMIT_BYTES:-524288}
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run "pnpm run env:init"}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -204,6 +209,11 @@ services:
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the Content-Security-Policy at build time — see the
+        # Dockerfile. Supplying it only under `environment` would leave the
+        # image carrying the default origin and the policy blocking the real one.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
     restart: unless-stopped
     depends_on:
       - api
@@ -216,6 +226,20 @@ services:
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
     ports:
       - '${WEB_HOST_PORT:-3100}:3000'
+    networks: [aslivo]
+
+  # ---------------------------------------------------------------------------
+  # Operator space — static bundle, proxying the API on its own origin
+  # ---------------------------------------------------------------------------
+  pro:
+    build:
+      context: ../..
+      dockerfile: apps/pro/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '${PRO_HOST_PORT:-3102}:8080'
     networks: [aslivo]
 
 volumes:

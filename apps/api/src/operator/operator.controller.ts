@@ -7,11 +7,12 @@ import {
   type OperatorRegistration,
 } from '@aslivo/contracts';
 import { operatorDocuments, operators } from '@aslivo/database';
-import { ApiException } from '../common';
+import { ApiException, ClientIp } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals } from '../auth/decorators/roles.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
+import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import { DATABASE, type Db } from '../database/database.module';
 
 /**
@@ -25,7 +26,10 @@ import { DATABASE, type Db } from '../database/database.module';
 @ApiTags('operator')
 @Controller('operator')
 export class OperatorController {
-  constructor(@Inject(DATABASE) private readonly db: Db) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly rateLimit: RateLimitService,
+  ) {}
 
   @Public()
   @Post('registration')
@@ -33,7 +37,19 @@ export class OperatorController {
   @ApiOperation({ summary: 'Registers an operator, pending document verification' })
   async register(
     @Body(new ZodValidationPipe(operatorRegistrationSchema)) body: OperatorRegistration,
+    @ClientIp() clientIp: string,
   ): Promise<{ operatorId: string; status: string }> {
+    // Open registration, writing a row, telling the caller whether a number is
+    // already known. Each of those is right on its own; together and
+    // unbudgeted they are a way to fill the operators table and to test a list
+    // of numbers against it. Five a day from one address is far above what a
+    // person registering their own business needs.
+    await this.rateLimit.consume(
+      'operator-registration',
+      clientIp,
+      RATE_LIMITS.operatorRegistration,
+    );
+
     const existing = await this.db
       .select({ id: operators.id })
       .from(operators)

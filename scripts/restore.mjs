@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+/**
+ * Restore verification.
+ *
+ * ENF-11 asks for backups; what it actually needs is the ability to get the
+ * data back. Those are different claims, and only the second one matters at
+ * three in the morning. So this restores into a **scratch database** alongside
+ * the live one and compares row counts table by table.
+ *
+ * Restoring beside rather than over is deliberate. A restore drill that
+ * overwrites the working database is a drill nobody runs, which means the
+ * backup stays unverified — the exact situation it was meant to prevent.
+ *
+ * Usage:
+ *   pnpm run restore -- --file backups/aslivo-....dump [--into aslivo_restore_check]
+ */
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+
+const args = new Map();
+for (let i = 2; i < process.argv.length; i += 2) {
+  args.set(process.argv[i]?.replace(/^--/, ''), process.argv[i + 1]);
+}
+
+const FILE = args.get('file');
+const SCRATCH = args.get('into') ?? 'aslivo_restore_check';
+const COMPOSE = ['compose', '-f', 'infra/docker/compose.yaml', '--env-file', '.env'];
+
+const source = process.env['POSTGRES_DB'] ?? 'aslivo';
+const user = process.env['POSTGRES_USER'] ?? 'aslivo_migration';
+
+if (!FILE) {
+  console.error('--file est requis. Exemple : pnpm run restore -- --file backups/aslivo-....dump');
+  process.exit(1);
+}
+
+if (!existsSync(FILE)) {
+  console.error(`Fichier introuvable : ${FILE}`);
+  process.exit(1);
+}
+
+// The scratch name is interpolated into SQL that cannot be parameterised —
+// CREATE DATABASE takes no bind parameters — so it is constrained rather than
+// escaped.
+if (!/^[a-z][a-z0-9_]{2,62}$/.test(SCRATCH)) {
+  console.error('Le nom de la base de vérification doit être un identifiant simple.');
+  process.exit(1);
+}
+
+if (SCRATCH === source) {
+  console.error('Refus : la vérification ne restaure jamais par-dessus la base source.');
+  process.exit(1);
+}
+
+function psql(database, statement) {
+  return execFileSync(
+    'docker',
+    [...COMPOSE, 'exec', '-T', 'postgres', 'psql', '-U', user, '-d', database, '-tAc', statement],
+    { encoding: 'utf8' },
+  ).trim();
+}
+
+/** Tables whose emptiness after a restore would mean the backup is worthless. */
+const TABLES = [
+  'operators',
+  'experiences',
+  'availability_slots',
+  'orders',
+  'bookings',
+  'ledger_entries',
+  'entity_balances',
+  'hotels',
+  'customers',
+];
+
+function countsIn(database) {
+  const counts = new Map();
+
+  for (const table of TABLES) {
+    const exists = psql(database, `SELECT to_regclass('public.${table}') IS NOT NULL`);
+    counts.set(
+      table,
+      exists === 't' ? Number(psql(database, `SELECT count(*) FROM ${table}`)) : -1,
+    );
+  }
+
+  return counts;
+}
+
+console.warn(`Restauration de ${FILE} vers la base de vérification ${SCRATCH}\n`);
+
+const before = countsIn(source);
+
+try {
+  psql('postgres', `DROP DATABASE IF EXISTS ${SCRATCH}`);
+  psql('postgres', `CREATE DATABASE ${SCRATCH}`);
+
+  // The schema depends on PostGIS and the text-search extensions; a fresh
+  // database has none of them, and pg_restore does not create them.
+  psql(
+    SCRATCH,
+    readFileSync('infra/docker/postgres/init/01-extensions.sql', 'utf8')
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join(' '),
+  );
+
+  execFileSync(
+    'docker',
+    [
+      ...COMPOSE,
+      'exec',
+      '-T',
+      'postgres',
+      'pg_restore',
+      '-U',
+      user,
+      '-d',
+      SCRATCH,
+      '--no-owner',
+      '--no-privileges',
+      // `--exit-on-error` is deliberately absent: without it pg_restore reports
+      // errors and carries on, which is what is wanted here because the
+      // extensions created above come back as conflicts that are not failures.
+      // It takes no value — passing one makes pg_restore reject its arguments
+      // and restore nothing at all, silently, leaving an empty database that
+      // only the row comparison below would notice.
+    ],
+    { input: readFileSync(FILE), maxBuffer: 1024 * 1024 * 512, stdio: ['pipe', 'inherit', 'pipe'] },
+  );
+} catch (error) {
+  // pg_restore exits non-zero on benign conflicts, so this is not on its own a
+  // failure — but it is printed, because an invalid invocation lands here too
+  // and looks identical to a successful restore until the counts come back.
+  const stderr = error?.stderr?.toString().trim();
+  if (stderr) console.warn(`pg_restore : ${stderr.split('\n').slice(-5).join('\n')}\n`);
+}
+
+const after = countsIn(SCRATCH);
+
+let mismatches = 0;
+console.warn(`${'table'.padEnd(22)}${'source'.padStart(10)}${'restauré'.padStart(12)}`);
+console.warn('-'.repeat(44));
+
+for (const table of TABLES) {
+  const expected = before.get(table) ?? -1;
+  const actual = after.get(table) ?? -1;
+  const ok = expected === actual;
+  if (!ok) mismatches += 1;
+
+  console.warn(
+    table.padEnd(22) +
+      String(expected).padStart(10) +
+      String(actual).padStart(12) +
+      (ok ? '' : '   ÉCART'),
+  );
+}
+
+// The ledger is the one that cannot be rebuilt from anything else. A restore
+// that loses it has lost the financial record permanently, so it is checked
+// separately rather than being one row in the table above.
+const ledgerSource = before.get('ledger_entries') ?? 0;
+if (ledgerSource > 0 && (after.get('ledger_entries') ?? 0) !== ledgerSource) {
+  console.warn('\nLe registre financier n’a pas été restauré intégralement.');
+}
+
+console.warn(
+  `\nBase de vérification conservée sous « ${SCRATCH} » pour inspection.` +
+    `\nSuppression : docker compose -f infra/docker/compose.yaml --env-file .env ` +
+    `exec -T postgres psql -U ${user} -d postgres -c 'DROP DATABASE ${SCRATCH}'`,
+);
+
+if (mismatches === 0) {
+  console.warn('\nENF-11 (sauvegarde et restauration) : RESTAURATION VÉRIFIÉE');
+  process.exit(0);
+}
+
+console.warn(`\nENF-11 : ÉCHEC — ${mismatches} table(s) en écart`);
+process.exit(1);

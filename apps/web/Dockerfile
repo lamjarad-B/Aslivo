@@ -37,6 +37,14 @@ COPY --from=pruner /app/tsconfig.base.json ./
 # refuses without Developer Mode, so local builds keep the default output.
 ENV NEXT_OUTPUT_STANDALONE=1
 ENV NEXT_TELEMETRY_DISABLED=1
+
+# A build argument, not a runtime variable, because Next compiles the response
+# headers into its route manifest at build time. The Content-Security-Policy
+# names the API origin the browser is allowed to reach, so a value supplied only
+# at runtime would bake the default into the image and the policy would block
+# every call the deployment actually makes.
+ARG NEXT_PUBLIC_API_URL=http://localhost:3001
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 RUN pnpm turbo run build --filter=@aslivo/web
 
 # -----------------------------------------------------------------------------

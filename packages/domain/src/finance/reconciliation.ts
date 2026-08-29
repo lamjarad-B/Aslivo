@@ -39,11 +39,22 @@ export interface DayTotals {
   bookingsHotelCommissionCents: number;
   bookingsOperatorCents: number;
 
-  /** Ledger entries written that day, by type. */
+  /**
+   * Ledger entries written that day, by type.
+   *
+   * Each is **one side** of the double entry, not the sum of both. A commission
+   * writes two rows of the same amount — a debit against the operator and a
+   * credit to the platform — so summing the type without picking a side doubles
+   * every figure and guarantees a mismatch on every day that has any sales at
+   * all. Which side is chosen matters less than choosing one; these are the
+   * receiving side throughout.
+   */
   ledgerSaleCents: number;
   ledgerCommissionCents: number;
   ledgerRebateCents: number;
   ledgerRefundCents: number;
+  /** Cash the operator collected on site, debited back so the payout nets it. */
+  ledgerCashOffsetCents: number;
 
   /** Payments captured that day, by settlement route. */
   collectedOnlineCents: number;
@@ -116,16 +127,20 @@ export function reconcileDay(totals: DayTotals): ReconciliationResult {
   // 5. Cash taken on site is money the operator already holds.
   //
   // Acceptance criterion 11: it must be offset automatically, by debiting the
-  // operator for the platform's share rather than invoicing them later. Cash
-  // with no matching rebate entry means an operator is quietly holding money
-  // the platform is owed.
-  if (totals.collectedCashCents > 0 && totals.ledgerRebateCents === 0) {
-    discrepancies.push({
-      kind: 'CASH_NOT_OFFSET',
-      deltaCents: totals.collectedCashCents,
-      detail: `cash ${totals.collectedCashCents} collected on site with no offsetting entry`,
-    });
-  }
+  // operator for what they collected rather than invoicing them later. The
+  // operator was credited the gross as a sale and physically holds the gross,
+  // so the offset is the gross too — which leaves them owing exactly the
+  // commission, and the next payout nets it off.
+  //
+  // Compared against the CASH_OFFSET total specifically. Checking any other
+  // entry type here would pass on a day that happens to have a hotel rebate
+  // and no offset at all, which is precisely the day an operator quietly keeps
+  // money the platform is owed.
+  add(
+    'CASH_NOT_OFFSET',
+    totals.collectedCashCents - totals.ledgerCashOffsetCents,
+    `cash ${totals.collectedCashCents} collected on site vs offset ${totals.ledgerCashOffsetCents}`,
+  );
 
   return { balanced: discrepancies.length === 0, discrepancies };
 }

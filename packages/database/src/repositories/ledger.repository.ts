@@ -18,11 +18,35 @@ export interface LedgerContext {
   correlationId?: string;
 }
 
+/**
+ * A transaction the caller already owns.
+ *
+ * The ledger genuinely needs to work inside one. A sale must write its entries
+ * in the *same* transaction that inserts the booking: two transactions leave a
+ * window in which the booking exists and its accounting does not, and the
+ * ledger is append-only, so an entry missed in that window can never be
+ * inserted retroactively where it belongs.
+ */
+export type LedgerExecutor = Parameters<Parameters<Database['transaction']>[0]>[0];
+
 export class LedgerRepository {
   constructor(private readonly db: Database) {}
 
   /**
    * Writes a set of entries atomically, maintaining each entity's balance.
+   *
+   * Opens its own transaction. Use `appendWithin` when the caller already has
+   * one — a booking, for instance, whose entries must commit or roll back with
+   * it.
+   */
+  async append(entries: LedgerEntryDraft[], context: LedgerContext = {}): Promise<number> {
+    if (entries.length === 0) return 0;
+
+    return this.db.transaction((tx) => this.appendWithin(tx, entries, context));
+  }
+
+  /**
+   * Writes entries inside a transaction the caller owns.
    *
    * The balance row is locked `FOR UPDATE` before it is read. Without that,
    * two concurrent entries for the same operator both read the same prior
@@ -33,10 +57,14 @@ export class LedgerRepository {
    * concurrent: a busy Marrakech operator must not serialise payouts for
    * everyone else.
    */
-  async append(entries: LedgerEntryDraft[], context: LedgerContext = {}): Promise<number> {
+  async appendWithin(
+    tx: LedgerExecutor,
+    entries: LedgerEntryDraft[],
+    context: LedgerContext = {},
+  ): Promise<number> {
     if (entries.length === 0) return 0;
 
-    return this.db.transaction(async (tx) => {
+    {
       // Deterministic order across entities, so two transactions touching the
       // same pair of entities can never lock them in opposite orders.
       const ordered = [...entries].sort((a, b) => {
@@ -85,7 +113,7 @@ export class LedgerRepository {
       }
 
       return ordered.length;
-    });
+    }
   }
 
   /** Current balance for an entity, in centimes. */

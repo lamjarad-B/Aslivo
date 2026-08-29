@@ -1,5 +1,6 @@
-import { Body, Controller, HttpCode, Inject, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Inject, Post, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { FastifyReply } from 'fastify';
 import { eq } from 'drizzle-orm';
 import {
   operatorOtpRequestSchema,
@@ -8,12 +9,13 @@ import {
   type OperatorOtpVerify,
 } from '@aslivo/contracts';
 import { operators } from '@aslivo/database';
-import { ApiException } from '../common';
+import { ApiException, ClientIp } from '../common';
 import { Public } from '../auth/decorators/public.decorator';
 import { OtpService } from '../auth/otp.service';
-import { RateLimitService } from '../auth/rate-limit.service';
+import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import { TokenService } from '../auth/token.service';
 import { OTP_SENDER, type OtpSender } from '../auth/messaging/otp-sender';
+import { setRefreshCookie } from '../auth/refresh-cookie';
 import { DATABASE, type Db } from '../database/database.module';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 
@@ -46,12 +48,20 @@ export class OperatorAuthController {
   @ApiOperation({ summary: 'Sends a one-time code to an operator phone' })
   async requestCode(
     @Body(new ZodValidationPipe(operatorOtpRequestSchema)) body: OperatorOtpRequest,
+    @ClientIp() clientIp: string,
   ): Promise<{ expiresInSeconds: number }> {
+    // The address first, and the number the caller supplied second.
+    //
+    // Every send costs money and reaches a real phone, and the number is chosen
+    // by whoever is calling — so a per-number budget alone stops nothing. An
+    // attacker rotating numbers never reaches it, and each request is a message
+    // we pay to send to someone who did not ask for one. The address budget is
+    // what actually caps that, and it is consumed first so a caller cycling
+    // numbers cannot burn through real operators' budgets on the way.
+    await this.rateLimit.consume('operator-otp-ip', clientIp, RATE_LIMITS.otpPerIp);
+
     // Per-number, so one operator being targeted cannot lock out the others.
-    await this.rateLimit.consume('operator-otp', body.phone, {
-      limit: 5,
-      windowSeconds: 900,
-    });
+    await this.rateLimit.consume('operator-otp', body.phone, RATE_LIMITS.otpPerPhone);
 
     const [operator] = await this.db
       .select({ id: operators.id, status: operators.status })
@@ -77,11 +87,19 @@ export class OperatorAuthController {
   @ApiOperation({ summary: 'Exchanges a one-time code for a session' })
   async verify(
     @Body(new ZodValidationPipe(operatorOtpVerifySchema)) body: OperatorOtpVerify,
-  ): Promise<{ accessToken: string; refreshToken: string; operatorId: string; status: string }> {
-    await this.rateLimit.consume('operator-otp-verify', body.phone, {
-      limit: 10,
-      windowSeconds: 900,
-    });
+    @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<{
+    accessToken: string;
+    expiresInSeconds: number;
+    operatorId: string;
+    status: string;
+  }> {
+    // A six-digit code has a million values. Without an address budget, a
+    // caller can spread guesses across numbers and keep every per-number
+    // counter low while still working through the space.
+    await this.rateLimit.consume('operator-otp-verify-ip', clientIp, RATE_LIMITS.otpVerifyPerIp);
+    await this.rateLimit.consume('operator-otp-verify', body.phone, RATE_LIMITS.otpVerifyPerPhone);
 
     const valid = await this.otp.verifyCode(body.phone, body.code);
     if (!valid) throw ApiException.unauthorized('Code invalide ou expiré.');
@@ -111,9 +129,15 @@ export class OperatorAuthController {
       ver: 0,
     });
 
+    // The refresh token leaves as an httpOnly cookie and never as JSON: an
+    // operator's phone is a shared, browser-extension-laden device, and a
+    // thirty-day credential readable by any script on the page is one XSS away
+    // from being someone else's.
+    setRefreshCookie(reply, session.refreshToken, process.env['NODE_ENV']);
+
     return {
       accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
+      expiresInSeconds: session.expiresInSeconds,
       operatorId: operator.id,
       // A PENDING operator signs in and can prepare experiences; publication is
       // what verification gates, not access. Making them wait for a human

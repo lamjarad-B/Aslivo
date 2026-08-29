@@ -17,12 +17,18 @@ importers:
       '@types/node':
         specifier: ^22.10.7
         version: 22.20.1
+      argon2:
+        specifier: ^0.41.1
+        version: 0.41.1
       eslint:
         specifier: ^9.18.0
         version: 9.39.5
       eslint-config-prettier:
         specifier: ^10.0.1
         version: 10.1.8(eslint@9.39.5)
+      postgres:
+        specifier: ^3.4.5
+        version: 3.4.9
       prettier:
         specifier: ^3.4.2
         version: 3.9.6

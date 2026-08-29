@@ -36,12 +36,15 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
 
   const verify = useMutation({
     mutationFn: (code: string) =>
-      api<{ accessToken: string; refreshToken: string }>('/operator/auth/session', {
+      api<{ accessToken: string; expiresInSeconds: number }>('/operator/auth/session', {
         method: 'POST',
         body: { phone, code },
       }),
     onSuccess: (result) => {
-      session.start(result.accessToken, result.refreshToken);
+      // Only the access token arrives here. The refresh token was set as an
+      // httpOnly cookie by the response and is deliberately unreachable from
+      // this code — which is what stops any injected script taking it.
+      session.start(result.accessToken);
       onSignedIn();
     },
     onError: (err) =>

@@ -1,14 +1,16 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { FastifyReply } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { conciergePinLoginSchema, type ConciergePinLogin } from '@aslivo/contracts';
 import { hotelUsers, hotels } from '@aslivo/database';
-import { ApiException } from '../common';
+import { ApiException, ClientIp } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { Public } from '../auth/decorators/public.decorator';
 import { PasswordService } from '../auth/password.service';
-import { RateLimitService } from '../auth/rate-limit.service';
+import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import { TokenService } from '../auth/token.service';
+import { setRefreshCookie } from '../auth/refresh-cookie';
 import { DATABASE, type Db } from '../database/database.module';
 
 /**
@@ -36,7 +38,13 @@ export class ConciergeAuthController {
   @Public()
   @Get('desk/:slug')
   @ApiOperation({ summary: 'The establishment and who may sign in at its desk' })
-  async desk(@Param('slug') slug: string) {
+  async desk(@Param('slug') slug: string, @ClientIp() clientIp: string) {
+    // Public by necessity — the terminal has no session yet — and it returns a
+    // roster. Unbudgeted, the slug space can be walked to collect the staff of
+    // every establishment on the platform, which is the target list for the PIN
+    // endpoint below.
+    await this.rateLimit.consume('concierge-desk', clientIp, RATE_LIMITS.conciergeDesk);
+
     const [hotel] = await this.db
       .select({ id: hotels.id, name: hotels.name, status: hotels.status })
       .from(hotels)
@@ -62,13 +70,23 @@ export class ConciergeAuthController {
   @ApiOperation({ summary: 'Exchanges an individual PIN for a desk session' })
   async signIn(
     @Body(new ZodValidationPipe(conciergePinLoginSchema)) body: ConciergePinLogin,
-  ): Promise<{ accessToken: string; refreshToken: string; hotelName: string; userName: string }> {
+    @ClientIp() clientIp: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<{
+    accessToken: string;
+    expiresInSeconds: number;
+    hotelName: string;
+    userName: string;
+  }> {
+    // Four digits is ten thousand values, so the budget is the whole defence.
+    // Per user it would only take spreading the guesses across the roster —
+    // which the desk lookup publishes — to keep every counter low, so the
+    // address is budgeted too.
+    await this.rateLimit.consume('concierge-pin-ip', clientIp, RATE_LIMITS.conciergePinPerIp);
+
     // Per user, not per establishment: one receptionist mistyping their PIN
     // must not lock the rest of the desk out during a busy check-in.
-    await this.rateLimit.consume('concierge-pin', body.userId, {
-      limit: 10,
-      windowSeconds: 900,
-    });
+    await this.rateLimit.consume('concierge-pin', body.userId, RATE_LIMITS.conciergePin);
 
     const [row] = await this.db
       .select({
@@ -111,9 +129,14 @@ export class ConciergeAuthController {
       ver: 0,
     });
 
+    // httpOnly, never JSON. A desk terminal is a shared machine in a public
+    // lobby; a thirty-day credential that any script on the page can read is
+    // the wrong thing to hand it.
+    setRefreshCookie(reply, session.refreshToken, process.env['NODE_ENV']);
+
     return {
       accessToken: session.accessToken,
-      refreshToken: session.refreshToken,
+      expiresInSeconds: session.expiresInSeconds,
       hotelName: row!.hotelName,
       userName: row!.fullName,
     };

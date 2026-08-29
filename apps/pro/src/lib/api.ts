@@ -1,14 +1,22 @@
 /**
  * The only place this application talks to the API.
  *
- * Centralised so three things are guaranteed rather than remembered: the access
+ * Centralised so four things are guaranteed rather than remembered: the access
  * token is attached, an expired one is refreshed exactly once before the caller
- * sees a failure, and an error arrives as a typed value rather than a rejected
- * promise carrying an HTML error page.
+ * sees a failure, an error arrives as a typed value rather than a rejected
+ * promise carrying an HTML error page, and no long-lived credential is ever
+ * written anywhere a script can read it.
  */
 
-const TOKEN_KEY = 'aslivo.pro.access';
-const REFRESH_KEY = 'aslivo.pro.refresh';
+/**
+ * The versioned prefix the API actually serves on.
+ *
+ * `/api` alone reaches nothing: the server mounts every route under
+ * `/api/v1`, health probes excepted. Same-origin in both development (the Vite
+ * proxy) and production (the reverse proxy in front of the static bundle), so
+ * the refresh cookie is sent without any cross-site configuration.
+ */
+const API_PREFIX = '/api/v1';
 
 export interface ApiError {
   code: string;
@@ -26,65 +34,67 @@ export class ApiRequestError extends Error {
   }
 }
 
+/**
+ * The access token lives in a variable, and nowhere else.
+ *
+ * Not `localStorage`: anything stored there survives the tab, is readable by
+ * every script on the origin, and stays behind on a shared desk phone after the
+ * operator walks away. It is short-lived by design precisely so that losing it
+ * on reload costs nothing — the refresh cookie, which no script can read,
+ * restores the session on boot.
+ */
+let accessToken: string | null = null;
+
 export const session = {
   get accessToken(): string | null {
-    return read(TOKEN_KEY);
+    return accessToken;
   },
-  get refreshToken(): string | null {
-    return read(REFRESH_KEY);
+
+  /** Called after sign-in. The refresh token never reaches this code at all. */
+  start(token: string): void {
+    accessToken = token;
   },
-  start(accessToken: string, refreshToken: string): void {
-    write(TOKEN_KEY, accessToken);
-    write(REFRESH_KEY, refreshToken);
-  },
-  end(): void {
-    write(TOKEN_KEY, null);
-    write(REFRESH_KEY, null);
+
+  /**
+   * Ends the session server-side as well as locally.
+   *
+   * Forgetting the token in this tab would leave the refresh cookie valid for
+   * thirty days — signing out has to actually revoke it.
+   */
+  async end(): Promise<void> {
+    accessToken = null;
+
+    try {
+      await fetch(`${API_PREFIX}/auth/logout`, { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // The local session is gone either way. A failed revoke is worth one
+      // retry at most, not blocking the operator on the sign-out button.
+    }
   },
 };
-
-/**
- * localStorage throws outright in some privacy modes rather than returning
- * null. An operator with third-party storage disabled must still get a login
- * screen, not a white page.
- */
-function read(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function write(key: string, value: string | null): void {
-  try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, value);
-  } catch {
-    // Nothing to do: the session then lasts as long as the tab, which is worse
-    // but still usable.
-  }
-}
 
 /** Guards against a refresh storm when several queries expire at once. */
 let inFlightRefresh: Promise<boolean> | null = null;
 
-async function refreshSession(): Promise<boolean> {
-  const token = session.refreshToken;
-  if (!token) return false;
-
+/**
+ * Exchanges the refresh cookie for a new access token.
+ *
+ * Sends no credential of its own: the browser attaches the httpOnly cookie,
+ * which is the entire point — this code cannot read it, so neither can anything
+ * injected alongside it.
+ */
+export async function refreshSession(): Promise<boolean> {
   inFlightRefresh ??= (async () => {
     try {
-      const response = await fetch('/api/auth/refresh', {
+      const response = await fetch(`${API_PREFIX}/auth/refresh`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ refreshToken: token }),
+        credentials: 'same-origin',
       });
 
       if (!response.ok) return false;
 
-      const body = (await response.json()) as { accessToken: string; refreshToken: string };
-      session.start(body.accessToken, body.refreshToken);
+      const body = (await response.json()) as { accessToken: string };
+      accessToken = body.accessToken;
       return true;
     } catch {
       return false;
@@ -101,13 +111,13 @@ export async function api<T>(
   options: { method?: string; body?: unknown; retryOnExpiry?: boolean } = {},
 ): Promise<T> {
   const { method = 'GET', body, retryOnExpiry = true } = options;
-  const token = session.accessToken;
 
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${API_PREFIX}${path}`, {
     method,
+    credentials: 'same-origin',
     headers: {
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });

@@ -1,4 +1,82 @@
 /** @type {import('next').NextConfig} */
+
+const isProduction = process.env.NODE_ENV === 'production';
+
+/**
+ * Origins the browser is allowed to reach.
+ *
+ * Derived from the same variable the client already uses to call the API, so
+ * the policy cannot drift away from the deployment: changing the API host in
+ * one place would otherwise leave a policy that silently blocks every request.
+ */
+function apiOrigin() {
+  const configured = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+
+  try {
+    return new URL(configured).origin;
+  } catch {
+    // A malformed value must not take the whole policy down with it. Falling
+    // back to same-origin is the safe direction: the site breaks visibly rather
+    // than silently accepting everything.
+    return "'self'";
+  }
+}
+
+/**
+ * Content Security Policy.
+ *
+ * `script-src` carries `'unsafe-inline'`, and that is a deliberate trade rather
+ * than an oversight. The App Router serialises its payload into inline
+ * `<script>` tags, so a strict policy needs a per-request nonce — and a nonce
+ * forces every page to render dynamically, which gives up the static generation
+ * that acceptance criterion 4 (Core Web Vitals) and the whole SEO plan depend
+ * on. Paying for the pages ranking with the pages being slow is a bad trade.
+ *
+ * What remains is still worth having, and none of it is weakened by inline
+ * scripts being allowed: an injected `<script src>` cannot load from anywhere,
+ * `object-src 'none'` removes the plugin surface, `base-uri 'self'` stops a
+ * `<base>` tag rewriting every relative URL on the page, and `frame-ancestors`
+ * is what actually protects the voucher from being framed.
+ */
+function contentSecurityPolicy() {
+  const api = apiOrigin();
+
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    // Next injects critical CSS inline; the same nonce argument applies.
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${api}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    // The voucher carries a customer's name, meeting point and headcount.
+    // Nothing here is ever legitimately framed.
+    "frame-ancestors 'none'",
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    ...(isProduction ? ['upgrade-insecure-requests'] : []),
+  ].join('; ');
+}
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: contentSecurityPolicy() },
+  // Redundant with frame-ancestors for current browsers, kept for the ones
+  // that only understand this.
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // The site asks for none of these. Denying them means an injected script
+  // cannot ask on our behalf.
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()',
+  },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+];
+
 const nextConfig = {
   // `standalone` emits a self-contained server bundle so the runtime Docker
   // image needs no node_modules — smaller image, smaller attack surface.
@@ -19,6 +97,41 @@ const nextConfig = {
 
   // Do not advertise the framework and version to attackers.
   poweredByHeader: false,
+
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          ...securityHeaders,
+          // Only over HTTPS, and only in production: asserting it from a local
+          // http origin would pin a rule against a host developers then cannot
+          // reach over http at all.
+          ...(isProduction
+            ? [
+                {
+                  key: 'Strict-Transport-Security',
+                  value: 'max-age=31536000; includeSubDomains',
+                },
+              ]
+            : []),
+        ],
+      },
+      {
+        // The voucher URL *is* the credential — anyone holding the reference
+        // can read the booking. A referrer header would hand that reference to
+        // every third-party host the page touches, so this one page sends none
+        // at all rather than the site-wide origin-only default.
+        source: '/:locale/bon/:reference*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          // Never cached by a proxy or CDN in front of the site: two travellers
+          // behind one cache must not be served each other's voucher.
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

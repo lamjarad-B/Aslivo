@@ -118,7 +118,7 @@ export class AdminController {
         bookingId: row.booking_id,
         operatorAmountCents: Number(row.operator_amount_cents),
         executedAt: row.executed_at,
-        status: row.status as 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED',
+        status: payoutStatusOf(row.status),
         hasOpenDispute: row.has_open_dispute,
       })),
       new Date(),
@@ -331,5 +331,32 @@ export class AdminController {
       : await base.orderBy(desc(auditLog.createdAt)).limit(200);
 
     return rows;
+  }
+}
+
+/**
+ * Maps a stored booking status onto the one the payout rule reasons about.
+ *
+ * `booking_status` records *who* cancelled — the refund policy depends on it —
+ * so there are four cancellation values where the payout rule needs one. A
+ * plain cast would let `CANCELLED_CUSTOMER` reach `selectPayable` as a value it
+ * has never heard of; the booking would still be withheld, but reported as
+ * "not executed", and an operator asking why they were not paid would be given
+ * a reason that is simply untrue.
+ */
+function payoutStatusOf(
+  stored: string,
+): 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED' {
+  if (stored.startsWith('CANCELLED')) return 'CANCELLED';
+
+  switch (stored) {
+    case 'CONFIRMED':
+    case 'EXECUTED':
+    case 'NO_SHOW':
+      return stored;
+    // REFUNDED and anything added later: not payable, and deliberately not
+    // silently treated as executed.
+    default:
+      return 'PENDING';
   }
 }

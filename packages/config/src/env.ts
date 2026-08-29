@@ -33,6 +33,37 @@ const apiSchema = baseSchema.extend({
   API_HOST: z.string().min(1).default('0.0.0.0'),
   API_CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
+  /**
+   * How many reverse proxies sit in front of the API.
+   *
+   * This decides which entry of `X-Forwarded-For` is believed to be the client,
+   * and therefore what the per-IP rate limits are actually counting. Trusting
+   * one hop too many hands the attacker the value: they append their own header,
+   * the API reads it as the client address, and every IP budget resets on
+   * demand — which is the same as not having one.
+   *
+   * The default is zero — trust nothing, use the socket address. Getting this
+   * too low throttles everyone behind the proxy together, which breaks loudly
+   * and gets fixed within the hour. Too high fails open and stays silent until
+   * the SMS bill arrives, so the default errs towards the failure that is
+   * visible.
+   */
+  API_TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+
+  /**
+   * Largest accepted request body, in bytes.
+   *
+   * Fastify defaults to 1 MiB. Made explicit because it is a security control
+   * rather than a tuning knob: every write endpoint here takes a small JSON
+   * document, and the ceiling should be stated where it can be reviewed.
+   */
+  API_BODY_LIMIT_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(16 * 1024 * 1024)
+    .default(512 * 1024),
+
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
 

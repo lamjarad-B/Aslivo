@@ -18,15 +18,60 @@ export interface RateLimitRule {
 }
 
 /**
- * Budgets. The OTP limit is the tightest deliberately: each request sends a
- * message that costs money and, more importantly, reaches a real phone. An
- * unthrottled endpoint is a way to harass an operator at our expense.
+ * Every budget the API enforces, in one place.
+ *
+ * Single source of truth on purpose. These were previously declared here and
+ * then written again as literals at each call site, and the two had already
+ * drifted apart — the constant said one window, the controller enforced
+ * another. A budget that is tested in one file and applied from a different
+ * number in another is not a control, it is a comment.
+ *
+ * Public endpoints are keyed twice: once on the identifier the request claims
+ * (a phone, a user), and once on the caller's address. The first alone is
+ * useless against anything the caller chooses freely — an attacker sending one
+ * code to each of ten thousand different numbers never reaches a per-number
+ * limit, and every one of those messages is a message we pay for, sent to
+ * someone who did not ask for it.
  */
 export const RATE_LIMITS = {
-  otpPerPhone: { limit: 5, windowSeconds: 3600 },
+  /** Codes to one number: protects the person being targeted. */
+  otpPerPhone: { limit: 5, windowSeconds: 900 },
+  /**
+   * Codes from one address: protects the SMS budget.
+   *
+   * This is the limit that stops message pumping, where the numbers are
+   * rotated precisely because the per-number budget is the obvious one.
+   */
   otpPerIp: { limit: 20, windowSeconds: 3600 },
+
+  otpVerifyPerPhone: { limit: 10, windowSeconds: 900 },
+  otpVerifyPerIp: { limit: 50, windowSeconds: 3600 },
+
   adminLogin: { limit: 10, windowSeconds: 900 },
+
+  /** Per receptionist, so one mistyped PIN does not lock the whole desk out. */
   conciergePin: { limit: 10, windowSeconds: 900 },
+  conciergePinPerIp: { limit: 40, windowSeconds: 900 },
+
+  /**
+   * The public desk lookup returns staff names. Unbudgeted it is a way to walk
+   * the slug space and collect the roster of every establishment.
+   */
+  conciergeDesk: { limit: 60, windowSeconds: 900 },
+
+  /**
+   * Registration is open by design, and answers plainly when a number is
+   * already taken — the person signing up needs to know. That honesty is also
+   * an oracle, so the address it comes from gets a budget.
+   */
+  operatorRegistration: { limit: 5, windowSeconds: 3600 },
+
+  /**
+   * Renewal is unauthenticated by necessity and touches Redis on every call —
+   * the same Redis that holds the seat locks. A legitimate client renews four
+   * times an hour at most.
+   */
+  refreshPerIp: { limit: 60, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

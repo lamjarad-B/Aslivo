@@ -232,10 +232,36 @@ jobs:
           # A non-production deployment must never be indexable.
           curl -fsS http://localhost:3100/robots.txt | grep -q 'Disallow: /'
 
+          # Security headers are configuration, and configuration silently stops
+          # being applied. The voucher page renders a customer's name, meeting
+          # point and headcount: framing it is a real attack, not a theoretical
+          # one, so the header that prevents it is asserted rather than assumed.
+          headers=$(curl -fsSI http://localhost:3100/fr/)
+          echo "$headers" | grep -qi 'content-security-policy'
+          echo "$headers" | grep -qi "frame-ancestors 'none'"
+          echo "$headers" | grep -qi 'x-content-type-options: nosniff'
+
+          # The voucher URL is itself the credential. Sending it as a referrer
+          # would hand it to every third-party host the page touches.
+          voucher_headers=$(curl -fsSI http://localhost:3100/fr/bon/ASL-TEST-0001/)
+          echo "$voucher_headers" | grep -qi 'referrer-policy: no-referrer'
+          echo "$voucher_headers" | grep -qi 'cache-control: private, no-store'
+
+          # The operator space must be served and must reach the API on its own
+          # origin — the refresh cookie is SameSite=Strict and would never be
+          # sent from a different one.
+          curl -fsS http://localhost:3102/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:3102/healthz | grep -q 'ok'
+          curl -fsS http://localhost:3102/api/v1/auth/refresh -X POST -o /dev/null -w '%{http_code}' \
+            | grep -qE '401|429'
+
+          # A private tool must never be indexed.
+          curl -fsS http://localhost:3102/ | grep -q 'noindex'
+
       - name: Containers must not run as root
         run: |
           set -e
-          for service in api worker web; do
+          for service in api worker web pro; do
             uid=$(docker compose -f infra/docker/compose.yaml --env-file .env \
                     exec -T "$service" id -u | tr -d '\r')
             if [ "$uid" = "0" ]; then

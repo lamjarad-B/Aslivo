@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoginPage } from '@/pages/login';
 import { RoadsheetPage } from '@/pages/roadsheet';
 import { LocaleContext, LOCALE_DIR, useTranslate, type ProLocale } from '@/lib/i18n';
-import { session } from '@/lib/api';
+import { refreshSession, session } from '@/lib/api';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -30,7 +30,30 @@ function readLocale(): ProLocale {
 
 function App() {
   const [locale, setLocale] = useState<ProLocale>(readLocale);
-  const [signedIn, setSignedIn] = useState(() => session.accessToken !== null);
+
+  /**
+   * Three states, not two.
+   *
+   * The access token is held in memory only, so a reload always starts without
+   * one — whether or not the operator has a live session. Deciding from the
+   * token alone would drop someone back at the sign-in form on every refresh.
+   * The refresh cookie is what actually says whether a session exists, and only
+   * the server can read it, so the answer takes a round trip. Rendering the
+   * login form during that round trip would make it flash on every reload.
+   */
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void refreshSession().then((restored) => {
+      if (!cancelled) setSignedIn(restored);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // On the document element, so the whole interface mirrors for Arabic rather
   // than each component deciding for itself.
@@ -47,12 +70,25 @@ function App() {
 
   return (
     <LocaleContext.Provider value={locale}>
-      {signedIn ? (
+      {signedIn === null ? (
+        <Booting />
+      ) : signedIn ? (
         <Shell locale={locale} onLocaleChange={setLocale} onSignOut={() => setSignedIn(false)} />
       ) : (
         <LoginPage onSignedIn={() => setSignedIn(true)} />
       )}
     </LocaleContext.Provider>
+  );
+}
+
+/** One round trip long. Announced, so a screen reader is not left on silence. */
+function Booting() {
+  const t = useTranslate();
+
+  return (
+    <main className="login">
+      <p role="status">{t('common.loading')}</p>
+    </main>
   );
 }
 
@@ -88,7 +124,10 @@ function Shell({
             type="button"
             className="secondary"
             onClick={() => {
-              session.end();
+              // Revokes the refresh token server-side. Clearing local state
+              // alone would leave a thirty-day credential live in the cookie
+              // jar of what is often a shared phone.
+              void session.end();
               queryClient.clear();
               onSignOut();
             }}

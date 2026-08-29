@@ -10,6 +10,7 @@ import {
 } from '@aslivo/contracts';
 import {
   AvailabilityRepository,
+  LedgerRepository,
   availabilitySlots,
   bookings,
   customers,
@@ -17,7 +18,12 @@ import {
   hotels,
   orders,
 } from '@aslivo/database';
-import { computeCommission } from '@aslivo/domain';
+import {
+  PLATFORM_ENTITY_ID,
+  assertWellFormed,
+  computeCommission,
+  entriesForSale,
+} from '@aslivo/domain';
 import { ApiException } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals } from '../auth/decorators/roles.decorator';
@@ -42,12 +48,14 @@ import { ConciergeService } from './concierge.service';
 @Controller('concierge')
 export class ConciergeController {
   private readonly availability: AvailabilityRepository;
+  private readonly ledger: LedgerRepository;
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly concierge: ConciergeService,
   ) {
     this.availability = new AvailabilityRepository(db);
+    this.ledger = new LedgerRepository(db);
   }
 
   @Get('search')
@@ -169,7 +177,16 @@ export class ConciergeController {
             source: 'HOTEL',
             channel: 'CONCIERGE',
             hotelId,
-            status: body.paymentMethod === 'HOTEL_FOLIO' ? 'CONFIRMED' : 'PENDING',
+            // Confirmed on all three routes, and dated.
+            //
+            // A desk booking is committed the moment the receptionist takes it:
+            // the card is charged there, the amount is posted to the room, or
+            // the guest undertakes to pay the operator on site. Leaving the
+            // order PENDING and `confirmed_at` null would keep it out of the
+            // day's collected total while its booking counts as sold, and the
+            // day could never reconcile.
+            status: 'CONFIRMED',
+            confirmedAt: new Date(),
             currencyDisplayed: 'MAD',
             paymentMethod: body.paymentMethod,
             // Aggregate column: bigint, since GMV in centimes outgrows int4.
@@ -206,8 +223,45 @@ export class ConciergeController {
 
         if (!booking) throw new Error('Booking insert returned no row');
 
-        const confirmed = await this.availability.confirmHold(hold.holdId, booking.id);
+        // Inside this transaction, on this connection. Calling the pooled
+        // variant would take a second connection and ask the slot row for
+        // `FOR UPDATE` while the booking insert above still holds a key-share
+        // lock on it — two connections waiting on each other, with the database
+        // unable to see the cycle because one side is waiting on a client.
+        const confirmed = await this.availability.confirmHoldWithin(tx, hold.holdId, booking.id);
         if (!confirmed.confirmed) throw ApiException.capacityUnavailable();
+
+        // The accounting, in the same transaction as the booking.
+        //
+        // Not a later job and not a second transaction: the ledger is
+        // append-only, so entries missed in the window between the two could
+        // never be inserted where they belong. Either the booking and its
+        // accounting both exist, or neither does.
+        const entries = entriesForSale({
+          operatorId: slot.operatorId,
+          platformId: PLATFORM_ENTITY_ID,
+          hotelId,
+          grossAmountCents,
+          commissionCents: commission.commissionCents,
+          // Out of the platform's commission, never the operator's side
+          // (RG-231).
+          hotelRebateCents: commission.hotelCommissionCents,
+          discountCents: 0,
+          // Cash the guest will hand the operator at the meeting point. The
+          // offset is what makes acceptance criterion 11 hold without anyone
+          // raising an invoice: the operator is credited the sale and debited
+          // what they collect, leaving them owing exactly the commission.
+          paidInCash: body.paymentMethod === 'CASH_ONSITE',
+        });
+
+        // Direction carries the sign, so a negative amount is a movement
+        // written two ways — and every later sum becomes ambiguous.
+        assertWellFormed(entries);
+
+        await this.ledger.appendWithin(tx, entries, {
+          orderId: order.id,
+          bookingId: booking.id,
+        });
 
         return {
           bookingId: booking.id,

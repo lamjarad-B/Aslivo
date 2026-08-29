@@ -367,4 +367,64 @@ describe.skipIf(!canRun)('seat lock', () => {
       'no deadlock may surface to the caller',
     ).toEqual([]);
   }, 60_000);
+
+  // ---------------------------------------------------------------------------
+  // Confirming from inside a caller's transaction
+  // ---------------------------------------------------------------------------
+
+  it('confirms a hold inside a transaction that has already inserted the booking', async () => {
+    // The shape every real booking has, and the one that hung.
+    //
+    // The booking row references the slot, so inserting it takes a key-share
+    // lock on that row. Confirming the hold on a *second* pooled connection
+    // then asks the same row for FOR UPDATE and waits — for a transaction that
+    // is itself waiting for this call to return. PostgreSQL cannot detect it:
+    // one side of the cycle is waiting on a client, not on a lock. Nothing is
+    // rolled back and nothing is logged; the request simply stops until the
+    // statement timeout fires, and every booking fails.
+    //
+    // Confirming standalone, as the tests above do, never reaches this: there
+    // is no booking row and therefore no key-share lock.
+    const { sql } = await import('drizzle-orm');
+    const hold = await repository.holdSeats({ slotId, pax: 2 });
+    expect(hold.granted).toBe(true);
+
+    const outcome = await db.transaction(async (tx) => {
+      const [customer] = await tx.execute<{ id: string }>(sql`
+        INSERT INTO customers (full_name, phone) VALUES ('Transaction Guest', '+212600000000')
+        RETURNING id
+      `);
+
+      const reference = `TX-${randomUUID()}`;
+
+      const [order] = await tx.execute<{ id: string }>(sql`
+        INSERT INTO orders (reference, customer_id, source, channel, status, gross_amount_cents)
+        VALUES (${reference}, ${customer!.id}, 'HOTEL', 'CONCIERGE', 'CONFIRMED', 50000)
+        RETURNING id
+      `);
+
+      const [booking] = await tx.execute<{ id: string }>(sql`
+        INSERT INTO bookings (
+          order_id, reference, experience_id, operator_id, slot_id, customer_id,
+          status, commission_channel, commission_rate_bps, pax_adult,
+          gross_amount_cents, commission_cents, operator_amount_cents, price_breakdown,
+          confirmed_at
+        )
+        SELECT ${order!.id}, ${`${reference}-1`}, e.id, e.operator_id, ${slotId}, ${customer!.id},
+               'CONFIRMED', 'CONCIERGE', 2200, 2, 50000, 11000, 39000, '{}'::jsonb, now()
+        FROM experiences e WHERE e.id = ${experienceId}
+        RETURNING id
+      `);
+
+      return repository.confirmHoldWithin(tx, hold.granted ? hold.holdId : '', booking!.id);
+    });
+
+    expect(outcome.confirmed).toBe(true);
+
+    const after = await counters();
+    expect(after.held).toBe(0);
+    expect(after.booked).toBe(2);
+    // Times out rather than failing if the deadlock returns, so the budget is
+    // well under the 10 s statement timeout that would otherwise mask it.
+  }, 8_000);
 });

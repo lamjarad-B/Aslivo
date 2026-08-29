@@ -319,8 +319,35 @@ describe('RateLimitService', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('caps OTP requests at five per phone per hour', () => {
-    expect(RATE_LIMITS.otpPerPhone).toEqual({ limit: 5, windowSeconds: 3600 });
+  it('budgets each bucket separately', async () => {
+    // The same identifier under two buckets must not share a counter, or the
+    // per-address budget would eat the per-number one and both would be wrong.
+    for (let i = 0; i < RATE_LIMITS.otpPerPhone.limit; i += 1) {
+      await limiter.consume('operator-otp', '+212600000000', RATE_LIMITS.otpPerPhone);
+    }
+
+    await expect(
+      limiter.consume('operator-otp-verify', '+212600000000', RATE_LIMITS.otpVerifyPerPhone),
+    ).resolves.toBeUndefined();
+  });
+
+  it('caps OTP sends per address more tightly than the number space is large', () => {
+    // The per-number budget cannot bound cost: the number is chosen by the
+    // caller, so rotating it resets that counter for free. Only the per-address
+    // budget puts a ceiling on how many messages one caller can make us pay
+    // for, which is why it has to exist at all.
+    expect(RATE_LIMITS.otpPerIp.limit).toBeLessThanOrEqual(20);
+    expect(RATE_LIMITS.otpPerIp.windowSeconds).toBeGreaterThanOrEqual(3600);
+  });
+
+  it('gives every public budget a finite window and limit', () => {
+    // Guards against a budget being added as a placeholder — a zero window
+    // never expires the key, and an enormous limit is a limit in name only.
+    for (const [name, rule] of Object.entries(RATE_LIMITS)) {
+      expect(rule.limit, name).toBeGreaterThan(0);
+      expect(rule.limit, name).toBeLessThanOrEqual(100);
+      expect(rule.windowSeconds, name).toBeGreaterThan(0);
+    }
   });
 });
 

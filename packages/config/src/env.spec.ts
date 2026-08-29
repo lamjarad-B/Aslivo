@@ -22,6 +22,45 @@ describe('loadApiEnv', () => {
     expect(env.API_PORT).toBe(8080);
   });
 
+  it('trusts no proxy unless told how many there are', () => {
+    // The hop count decides which X-Forwarded-For entry is read as the client
+    // address, and therefore what the per-IP rate limits count. Defaulting to
+    // anything above zero would believe a header the caller writes, and every
+    // address budget would reset on demand.
+    //
+    // Zero is the failure that shows: behind an unconfigured proxy every client
+    // shares one bucket and someone notices within the hour. The opposite
+    // mistake is silent until the message bill arrives.
+    expect(loadApiEnv(minimalApiEnv).API_TRUSTED_PROXY_HOPS).toBe(0);
+  });
+
+  it('accepts an explicit proxy hop count', () => {
+    const env = loadApiEnv({
+      ...minimalApiEnv,
+      API_TRUSTED_PROXY_HOPS: '1',
+    } as NodeJS.ProcessEnv);
+
+    expect(env.API_TRUSTED_PROXY_HOPS).toBe(1);
+  });
+
+  it('refuses a negative proxy hop count', () => {
+    expect(() =>
+      loadApiEnv({ ...minimalApiEnv, API_TRUSTED_PROXY_HOPS: '-1' } as NodeJS.ProcessEnv),
+    ).toThrow(/API_TRUSTED_PROXY_HOPS/);
+  });
+
+  it('bounds the request body by default', () => {
+    // Every write endpoint takes a small JSON document. The ceiling is stated
+    // as configuration so it is reviewable, rather than inherited silently.
+    expect(loadApiEnv(minimalApiEnv).API_BODY_LIMIT_BYTES).toBe(512 * 1024);
+  });
+
+  it('refuses an unbounded request body', () => {
+    expect(() =>
+      loadApiEnv({ ...minimalApiEnv, API_BODY_LIMIT_BYTES: '0' } as NodeJS.ProcessEnv),
+    ).toThrow(/API_BODY_LIMIT_BYTES/);
+  });
+
   it('refuses to start without a voucher signing secret', () => {
     // The signature is what a guide with no signal verifies a voucher against.
     // Booting without one would mean either unsigned vouchers or a crash at the
