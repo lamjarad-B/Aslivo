@@ -5,8 +5,10 @@ Plateforme marocaine de réservation d'expériences et d'activités touristiques
 Quatre produits sur un socle commun : le site voyageur, l'espace opérateur, le module de
 conciergerie hôtelière et le back-office.
 
-> **Statut : Phase 1 — socle technique.** Le périmètre engagé, l'architecture et la feuille de
-> route figurent dans [`docs/`](docs/). Aucune logique métier n'est encore implémentée.
+> **Statut : phase 16 terminée.** Phases 1 à 14 (V1), 15 (avis) et 16 (litiges) livrées. L'état
+> vérifié des douze critères d'acceptation figure dans
+> [`docs/traceability/acceptance-v1.md`](docs/traceability/acceptance-v1.md) — cinq sont prouvés, et
+> le document dit sans détour pourquoi les autres ne le sont pas.
 
 ## Démarrage
 
@@ -14,72 +16,123 @@ Prérequis : **Node ≥ 22**, **pnpm 9** (via corepack) et **Docker**.
 
 ```bash
 corepack enable
-pnpm run setup     # installe les dépendances et génère un .env local
-pnpm run dev       # démarre la pile complète
+pnpm run setup      # installe les dépendances et génère un .env local avec des secrets aléatoires
+pnpm run dev        # construit et démarre la pile Docker
+pnpm run db:setup   # applique les migrations — obligatoire au premier démarrage
+```
+
+**Les quatre étapes sont nécessaires, dans cet ordre.** `pnpm run dev` démarre les conteneurs mais
+ne crée pas le schéma : sans `db:setup`, l'API répond à ses sondes de santé et échoue sur la
+première requête métier, ce qui ressemble à un bug applicatif alors que la base est simplement
+vide. `db:setup` doit venir après `dev` puisqu'il lui faut un PostgreSQL joignable.
+
+Vérifier que la pile est prête :
+
+```bash
+curl http://localhost:3101/health/ready   # {"ready":true}
+curl http://localhost:3100/fr/            # page d'accueil rendue côté serveur
 ```
 
 Une fois la pile démarrée :
 
-| Service        | URL                              | Rôle                                      |
-| -------------- | -------------------------------- | ----------------------------------------- |
-| Site voyageur  | http://localhost:3100            | Next.js 15, rendu serveur                 |
-| API            | http://localhost:3101            | NestJS + Fastify                          |
-| Santé de l'API | `/health/live` · `/health/ready` | Sondes liveness et readiness              |
-| Console MinIO  | http://localhost:9003            | Stockage objet (identifiants dans `.env`) |
-| Mailpit        | http://localhost:8026            | Capture des courriels locaux              |
-| PostgreSQL     | `localhost:5433`                 | Base + PostGIS                            |
-| Redis          | `localhost:6380`                 | Cache, verrous, files                     |
+| Service          | URL                              | Rôle                                               |
+| ---------------- | -------------------------------- | -------------------------------------------------- |
+| Site voyageur    | http://localhost:3100            | Next.js 15, rendu serveur                          |
+| Espace opérateur | http://localhost:3102            | SPA React, relaie `/api` sur sa propre origine     |
+| API              | http://localhost:3101            | NestJS + Fastify, routes sous `/api/v1`            |
+| Santé de l'API   | `/health/live` · `/health/ready` | Hors du préfixe versionné, pour les orchestrateurs |
+| Mailpit          | http://localhost:8026            | Capture des courriels locaux — rien ne sort        |
+| Console MinIO    | http://localhost:9003            | Stockage objet (identifiants dans `.env`)          |
+| PostgreSQL       | `localhost:5433`                 | Base + PostGIS                                     |
+| Redis            | `localhost:6380`                 | Cache, verrous de jauge, files BullMQ              |
 
 Les ports publiés sur l'hôte sont volontairement décalés des ports standards afin de cohabiter avec
 d'autres piles Docker. À l'intérieur du réseau Docker, les ports restent standards. Ils sont
 configurables via les variables `*_HOST_PORT` du fichier `.env`.
+
+L'espace opérateur relaie `/api` vers l'API **sur sa propre origine**, et ce n'est pas un confort :
+le cookie de rafraîchissement est `SameSite=Strict` et ne serait jamais transmis depuis une autre
+origine. Servir le bundle et l'API sur deux domaines ferait expirer chaque session au bout de
+quinze minutes.
+
+### En cas de problème
+
+| Symptôme                                     | Cause probable                                                |
+| -------------------------------------------- | ------------------------------------------------------------- |
+| L'API démarre puis échoue sur chaque requête | `pnpm run db:setup` n'a pas été lancé                         |
+| Un conteneur redémarre en boucle             | Variable manquante dans `.env` — `pnpm run docker:logs`       |
+| Un port est déjà pris                        | Ajuster le `*_HOST_PORT` correspondant dans `.env`            |
+| Repartir de zéro                             | `pnpm run down`, puis `docker volume rm aslivo_postgres-data` |
 
 ## Commandes
 
 L'interface canonique est `pnpm run <tâche>`, identique sur les trois systèmes. Un `Makefile` est
 fourni comme simple alias pour les utilisateurs Unix.
 
-| Commande                                 | Effet                                         |
-| ---------------------------------------- | --------------------------------------------- |
-| `pnpm run setup`                         | Installe les dépendances et crée `.env`       |
-| `pnpm run dev`                           | Démarre la pile Docker                        |
-| `pnpm run down`                          | Arrête la pile                                |
-| `pnpm run build`                         | Compile tous les paquets                      |
-| `pnpm run test`                          | Tests unitaires                               |
-| `pnpm run test:integration`              | Tests d'intégration contre un vrai PostgreSQL |
-| `pnpm run lint` · `typecheck` · `format` | Qualité                                       |
-| `pnpm run docker:logs` · `docker:ps`     | Exploitation de la pile                       |
+| Commande                                 | Effet                                                     |
+| ---------------------------------------- | --------------------------------------------------------- |
+| `pnpm run setup`                         | Installe les dépendances et crée `.env`                   |
+| `pnpm run dev`                           | Démarre la pile Docker                                    |
+| `pnpm run db:setup`                      | Applique les migrations — **requis au premier démarrage** |
+| `pnpm run down`                          | Arrête la pile                                            |
+| `pnpm run build`                         | Compile tous les paquets                                  |
+| `pnpm run test`                          | Tests unitaires                                           |
+| `pnpm run test:integration`              | Tests d'intégration contre un vrai PostgreSQL             |
+| `pnpm run test:load`                     | ENF-04 — sort en code non nul si le p95 dépasse 350 ms    |
+| `pnpm run test:acceptance`               | Critère 12 — 50 réservations de bout en bout              |
+| `pnpm run backup` · `restore`            | Sauvegarde, et vérification de la restauration (ENF-11)   |
+| `pnpm run lint` · `typecheck` · `format` | Qualité                                                   |
+| `pnpm run docker:logs` · `docker:ps`     | Exploitation de la pile                                   |
+
+`test:acceptance` et `backup` écrivent des données réelles et refusent de s'exécuter avec
+`NODE_ENV=production` : le registre financier est append-only, ce qui y est écrit ne peut plus être
+retiré.
 
 ## Structure
 
 ```
 apps/
   api/            API NestJS + Fastify, et l'entrypoint du worker BullMQ
-  web/            Site voyageur (Next.js 15)
+  web/            Site voyageur (Next.js 15, rendu serveur)
+  pro/            Espace opérateur (Vite + React, servi par nginx)
 packages/
-  config/         Chargement et validation de l'environnement, tsconfig partagés
+  contracts/      Schémas Zod — définition unique partagée par l'API et les clients
+  domain/         Règles métier pures : tarification, jauge, registre, avis, litiges
+  database/       Schéma Drizzle, migrations SQL, dépôts
+  integrations/   Adaptateurs externes (messagerie, paiement)
+  seo/            Données structurées, hreflang, plans de site
+  config/         Chargement et validation de l'environnement
   observability/  Journalisation structurée, masquage, corrélation
 infra/docker/     Compose (développement, test, production), init PostgreSQL
-docs/             Périmètre, architecture, traçabilité, feuille de route
+scripts/          Recette, charge, sauvegarde, initialisation
+docs/             Périmètre, architecture, traçabilité, feuille de route, runbooks
 ```
 
-Les espaces opérateur, conciergerie et back-office sont créés dans leurs phases respectives (11, 12
-et 13) : les créer maintenant produirait du code mort.
+Les interfaces de conciergerie et de back-office n'existent pas encore : leurs API sont livrées,
+mais aucune SPA ne les consomme.
+
+Les règles qui décident de l'argent vivent dans `packages/domain`, sans dépendance à la base ni au
+réseau — c'est ce qui permet de les tester à leurs bornes exactes plutôt qu'aux alentours. Celles
+qu'un opérateur aurait intérêt à contourner vivent dans la base, en contraintes et en `REVOKE`,
+parce qu'une règle applicative s'oublie.
 
 Le worker partage l'image et la base de code de l'API — il a besoin des mêmes services de domaine,
 et les dupliquer garantirait une divergence. Seuls l'entrypoint et la commande diffèrent.
 
 ## Documentation
 
-| Document                                               | Contenu                                                            |
-| ------------------------------------------------------ | ------------------------------------------------------------------ |
-| [Périmètre](docs/product/scope.md)                     | Ce qui est engagé : V1, V1.5 et trois extensions V2                |
-| [Exclusions](docs/product/exclusions.md)               | Ce qui ne doit pas être implémenté, et son signal de déclenchement |
-| [Architecture](docs/architecture/overview.md)          | Monolithe modulaire, décisions structurantes                       |
-| [Traçabilité](docs/traceability/requirements.md)       | Chaque exigence vers son module, sa phase, sa vérification         |
-| [Feuille de route](docs/implementation/roadmap.md)     | 21 phases, chacune explicitement autorisée                         |
-| [Questions ouvertes](docs/decisions/open-questions.md) | Contradictions relevées et résolutions retenues                    |
-| [Décisions d'architecture](docs/decisions/adr/)        | ADR                                                                |
+| Document                                                     | Contenu                                                             |
+| ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| [Périmètre](docs/product/scope.md)                           | Ce qui est engagé : V1, V1.5 et trois extensions V2                 |
+| [Exclusions](docs/product/exclusions.md)                     | Ce qui ne doit pas être implémenté, et son signal de déclenchement  |
+| [Architecture](docs/architecture/overview.md)                | Monolithe modulaire, décisions structurantes                        |
+| [Traçabilité](docs/traceability/requirements.md)             | Chaque exigence vers son module, sa phase, sa vérification          |
+| [Feuille de route](docs/implementation/roadmap.md)           | 21 phases, chacune explicitement autorisée                          |
+| [Questions ouvertes](docs/decisions/open-questions.md)       | Contradictions relevées et résolutions retenues                     |
+| [Décisions d'architecture](docs/decisions/adr/)              | ADR                                                                 |
+| [Critères d'acceptation](docs/traceability/acceptance-v1.md) | Ce qui est prouvé, ce qui ne l'est pas, et pourquoi                 |
+| [Audit de sécurité](docs/security/audit-v1.md)               | Constats, corrections vérifiées, écarts restants                    |
+| [Runbooks](docs/runbooks/)                                   | Développement local, mise en production, sauvegarde et restauration |
 
 ## Sécurité
 
