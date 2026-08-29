@@ -20,6 +20,8 @@ export const JOB_NAMES = {
   complianceSweep: 'compliance-sweep',
   departureReminders: 'departure-reminders',
   renderVoucherPdf: 'render-voucher-pdf',
+  prearrivalMessages: 'prearrival-messages',
+  prearrivalPurge: 'prearrival-purge',
 } as const;
 
 /**
@@ -68,6 +70,25 @@ export const SCHEDULES = [
     // needs checking once a day — and running it in the quiet hours keeps a
     // sweep that unpublishes experiences away from peak booking traffic.
     pattern: '15 3 * * *',
+    timezone: 'Africa/Casablanca',
+  },
+  {
+    queue: QUEUE_NAMES.notifications,
+    name: JOB_NAMES.prearrivalMessages,
+    jobId: 'notifications:prearrival-messages',
+    // 09:00 Africa/Casablanca. A message about a trip five days out is read in
+    // the morning; sending it at three would tell the recipient more about our
+    // cron than about their stay.
+    pattern: '0 9 * * *',
+    timezone: 'Africa/Casablanca',
+  },
+  {
+    queue: QUEUE_NAMES.compliance,
+    name: JOB_NAMES.prearrivalPurge,
+    jobId: 'compliance:prearrival-purge',
+    // 03:30, right after the compliance sweep. Deleting personal data is not
+    // something to run only when somebody remembers.
+    pattern: '30 3 * * *',
     timezone: 'Africa/Casablanca',
   },
 ] as const;

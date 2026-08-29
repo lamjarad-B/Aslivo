@@ -5,6 +5,7 @@ import { ComplianceModule } from './compliance/compliance.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { VoucherModule } from './voucher/voucher.module';
+import { PrearrivalModule } from './hotel-network/prearrival.module';
 
 /**
  * What the worker needs, and nothing more.
@@ -25,6 +26,7 @@ import { VoucherModule } from './voucher/voucher.module';
     InventoryModule,
     NotificationsModule,
     VoucherModule,
+    PrearrivalModule,
   ],
 })
 export class WorkerModule {}

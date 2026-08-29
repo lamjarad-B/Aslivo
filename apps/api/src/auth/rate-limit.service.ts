@@ -118,6 +118,13 @@ export const RATE_LIMITS = {
    * hour leaves that room and still catches a script in a loop.
    */
   widgetPublic: { limit: 60, windowSeconds: 3600 },
+
+  /**
+   * Unsubscribing is public and takes a token. Unlimited attempts would be a
+   * way to work through the token space — though the answer is identical
+   * either way, so a refused attempt reveals nothing on its own.
+   */
+  prearrivalOptOut: { limit: 20, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

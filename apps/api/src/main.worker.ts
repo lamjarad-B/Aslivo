@@ -8,6 +8,7 @@ import { WorkerModule } from './worker.module';
 import { ComplianceJob } from './compliance/compliance.job';
 import { HoldReaperJob } from './inventory/hold-reaper.job';
 import { ReminderJob } from './notifications/reminder.job';
+import { PrearrivalService } from './hotel-network/prearrival.service';
 import { VoucherDeliveryJob } from './voucher/voucher-delivery.job';
 import { DEFAULT_JOB_OPTIONS, JOB_NAMES, QUEUE_NAMES, SCHEDULES } from './queue/queues';
 
@@ -44,6 +45,7 @@ async function bootstrap(): Promise<void> {
   const compliance = app.get(ComplianceJob);
   const reminders = app.get(ReminderJob);
   const voucherDelivery = app.get(VoucherDeliveryJob);
+  const prearrival = app.get(PrearrivalService);
 
   const connection = new IORedis(env.REDIS_URL, {
     // BullMQ requires this to be null: it blocks on commands by design.
@@ -54,6 +56,10 @@ async function bootstrap(): Promise<void> {
     [JOB_NAMES.releaseExpiredHolds]: () => holdReaper.run(),
     [JOB_NAMES.complianceSweep]: () => compliance.run(),
     [JOB_NAMES.departureReminders]: () => reminders.run(),
+    [JOB_NAMES.prearrivalMessages]: () => prearrival.sendDue(),
+    // Deleting personal data is not something to run only when somebody
+    // remembers to.
+    [JOB_NAMES.prearrivalPurge]: () => prearrival.purge(),
     // Enqueued on confirmation rather than scheduled: it is about one booking,
     // and the traveller is waiting for it.
     [JOB_NAMES.renderVoucherPdf]: (job) =>
