@@ -2,7 +2,11 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@ne
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import type { AccessTokenClaims } from '@aslivo/contracts';
+import {
+  reviewModerationSchema,
+  type AccessTokenClaims,
+  type ReviewModeration,
+} from '@aslivo/contracts';
 import { auditLog, marketingSpend, operators } from '@aslivo/database';
 import { channelExceedsCeiling, costPerBookingCents, selectPayable } from '@aslivo/domain';
 import { ApiException } from '../common';
@@ -10,6 +14,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals, RequireRoles } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
+import { ReviewService } from '../reviews/review.service';
 import { ReconciliationService } from './reconciliation.service';
 
 /**
@@ -56,6 +61,7 @@ export class AdminController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly reconciliation: ReconciliationService,
+    private readonly reviews: ReviewService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -301,6 +307,78 @@ export class AdminController {
         exceedsCeiling: channelExceedsCeiling(spendCents, bookings),
       };
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Review moderation (EF-301)
+  // ---------------------------------------------------------------------------
+
+  @Get('reviews/pending')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'Reviews awaiting a moderation decision' })
+  async pendingReviews(): Promise<
+    {
+      id: string;
+      rating: number;
+      title: string | null;
+      body: string | null;
+      operator_id: string;
+      operator_name: string;
+      submitted_at: Date;
+    }[]
+  > {
+    const rows = await this.db.execute<{
+      id: string;
+      rating: number;
+      title: string | null;
+      body: string | null;
+      operator_id: string;
+      operator_name: string;
+      submitted_at: Date;
+    }>(sql`
+      SELECT r.id, r.rating, r.title, r.body,
+             r.operator_id, o.legal_name AS operator_name, r.submitted_at
+      FROM reviews r
+      JOIN operators o ON o.id = r.operator_id
+      WHERE r.status = 'PENDING'
+      ORDER BY r.created_at
+      LIMIT 200
+    `);
+
+    return rows;
+  }
+
+  @Post('reviews/:id/moderation')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Upholds or refuses a reported review' })
+  async moderateReview(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') reviewId: string,
+    @Body(new ZodValidationPipe(reviewModerationSchema)) body: ReviewModeration,
+  ) {
+    // Through the review service, not with an UPDATE here: moderation has to
+    // recompute the operator's standing in the same breath, or a refused review
+    // stops being visible while still counting towards a sanction.
+    const outcome = await this.reviews.moderateReview(
+      reviewId,
+      body.action,
+      body.reason ?? null,
+      principal.sub,
+    );
+
+    // Refusing someone's account of their own day out is an act that has to
+    // stay answerable — to a colleague, to the traveller, to a regulator.
+    await this.db.insert(auditLog).values({
+      actorId: principal.sub,
+      actorType: 'ADMIN',
+      action: body.action === 'REJECT' ? 'REVIEW_REJECTED' : 'REVIEW_UPHELD',
+      entityType: 'review',
+      entityId: reviewId,
+      diff: { status: outcome.status, reason: body.reason ?? null },
+    });
+
+    return outcome;
   }
 
   // ---------------------------------------------------------------------------

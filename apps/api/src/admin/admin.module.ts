@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminController } from './admin.controller';
 import { ReconciliationService } from './reconciliation.service';
 
@@ -11,7 +12,7 @@ import { ReconciliationService } from './reconciliation.service';
  * first without ever holding the second.
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, ReviewsModule],
   controllers: [AdminController],
   providers: [ReconciliationService],
   exports: [ReconciliationService],

@@ -7,3 +7,4 @@ export * from './hotels';
 export * from './orders';
 export * from './finance';
 export * from './admin';
+export * from './reviews';

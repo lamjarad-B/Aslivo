@@ -72,6 +72,19 @@ export const RATE_LIMITS = {
    * times an hour at most.
    */
   refreshPerIp: { limit: 60, windowSeconds: 900 },
+
+  /**
+   * Submitting a review is public — travellers have no account, and the voucher
+   * reference is what authorises it. Budgeted against a caller walking the
+   * reference space; one legitimate traveller submits once.
+   */
+  reviewSubmit: { limit: 10, windowSeconds: 3600 },
+
+  /**
+   * Reporting hides a review until a moderator sees it. Unbudgeted, it is a way
+   * to empty a competitor's page one review at a time.
+   */
+  reviewReport: { limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

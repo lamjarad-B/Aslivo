@@ -7,3 +7,4 @@ export * from './booking/cancellation';
 export * from './finance/ledger';
 export * from './voucher/voucher';
 export * from './finance/reconciliation';
+export * from './reviews/reviews';

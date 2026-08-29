@@ -42,6 +42,28 @@ export interface ExperienceInput {
   operatorName: string;
   city: string;
   durationMinutes: number;
+  /**
+   * Real reviews, or nothing.
+   *
+   * Optional, and it stays optional after Phase 15: an experience with no
+   * reviews yet must emit no rating rather than a placeholder. Google penalises
+   * markup that does not match the page, and a rating nobody gave is exactly
+   * that.
+   */
+  rating?: RatingInput;
+}
+
+export interface RatingInput {
+  /** The recency-weighted average shown on the page. */
+  value: number;
+  /**
+   * How many published reviews there are — an honest integer.
+   *
+   * Never the weighted sum. The weighting decides how much each review counts
+   * towards the average; it does not change how many people wrote one, and
+   * "43.2 reviews" in structured data is markup that lies.
+   */
+  count: number;
 }
 
 type JsonLd = Record<string, unknown>;
@@ -95,9 +117,10 @@ export function breadcrumbJsonLd(entries: BreadcrumbEntry[]): JsonLd {
 /**
  * An experience listing.
  *
- * Note what is absent: `aggregateRating` and `review`. They are added in
- * Phase 15, from real reviews tied to executed and scanned bookings. Until
- * then their absence is the honest state.
+ * `aggregateRating` is emitted only when real reviews exist — reviews tied to
+ * bookings that were executed and scanned. An experience with none emits no
+ * rating at all, which is the honest state and also the safe one: search
+ * engines penalise markup that does not match the page.
  */
 export function experienceJsonLd(input: ExperienceInput): JsonLd {
   return {
@@ -118,21 +141,50 @@ export function experienceJsonLd(input: ExperienceInput): JsonLd {
         : 'https://schema.org/SoldOut',
       ...(input.offer.validUntil ? { priceValidUntil: input.offer.validUntil } : {}),
     },
+    // Emitted only with at least one real review. `reviewCount: 0` alongside a
+    // rating is invalid markup, and a rating with no reviews behind it is a
+    // fabrication whatever number it carries.
+    ...(input.rating && input.rating.count > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: input.rating.value.toFixed(1),
+            reviewCount: String(input.rating.count),
+            bestRating: '5',
+            worstRating: '1',
+          },
+        }
+      : {}),
   };
 }
 
 /**
- * Guards against emitting a rating before reviews exist.
+ * Guards against emitting a rating nothing supports.
  *
- * A build-time check rather than a convention: the day someone adds a rating
- * field "just to see", this fails instead of shipping a fabricated score.
+ * Before Phase 15 this refused any rating at all, because none could be real.
+ * Reviews now exist, so the question changed: not "is there a rating?" but "is
+ * there anything behind it?". A rating with no reviews is still a fabrication,
+ * and `reviewCount: 0` beside one is invalid markup that search engines act on.
+ *
+ * A check rather than a convention: the day someone wires a default rating in
+ * "just to see", this fails instead of shipping a score nobody gave.
  */
 export function assertNoFabricatedRating(jsonLd: JsonLd): void {
-  const serialised = JSON.stringify(jsonLd);
+  const rating = (jsonLd as { aggregateRating?: { ratingValue?: string; reviewCount?: string } })
+    .aggregateRating;
 
-  if (serialised.includes('aggregateRating') || serialised.includes('"@type":"Review"')) {
-    throw new Error(
-      'Structured data must not carry a rating before the review system ships (Phase 15).',
-    );
+  if (!rating) return;
+
+  const count = Number(rating.reviewCount);
+  const value = Number(rating.ratingValue);
+
+  if (!Number.isInteger(count) || count < 1) {
+    throw new Error('An aggregateRating must be backed by at least one real review.');
+  }
+
+  // A value outside the scale is either a bug or a different scale being
+  // published under schema.org's, and both mislead.
+  if (!Number.isFinite(value) || value < 1 || value > 5) {
+    throw new Error('A published rating must fall within the 1–5 scale it declares.');
   }
 }

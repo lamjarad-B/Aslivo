@@ -137,22 +137,54 @@ describe('structured data', () => {
     );
   });
 
-  it('never emits a rating before reviews exist', () => {
+  it('emits no rating for an experience that has none', () => {
+    // Reviews exist as a feature now, but this experience has none. A
+    // placeholder here would be markup that does not match the page, which
+    // search engines act on.
     const jsonLd = experienceJsonLd(experience);
 
     expect(JSON.stringify(jsonLd)).not.toContain('aggregateRating');
     expect(() => assertNoFabricatedRating(jsonLd)).not.toThrow();
   });
 
-  it('refuses structured data carrying a fabricated rating', () => {
-    // The guard exists so that adding a rating "just to see" fails the build
-    // rather than shipping an invented score.
+  it('emits a rating backed by real reviews', () => {
+    const jsonLd = experienceJsonLd({ ...experience, rating: { value: 4.63, count: 27 } });
+    const rating = jsonLd['aggregateRating'] as Record<string, string>;
+
+    expect(rating['ratingValue']).toBe('4.6');
+    // The honest integer, never the weighted sum: the weighting decides how
+    // much each review counts, not how many people wrote one.
+    expect(rating['reviewCount']).toBe('27');
+    expect(rating['bestRating']).toBe('5');
+    expect(() => assertNoFabricatedRating(jsonLd)).not.toThrow();
+  });
+
+  it('emits no rating when the count is zero', () => {
+    // `reviewCount: 0` beside a rating is invalid markup, and a rating with
+    // nothing behind it is a fabrication whatever number it carries.
+    const jsonLd = experienceJsonLd({ ...experience, rating: { value: 5, count: 0 } });
+
+    expect(JSON.stringify(jsonLd)).not.toContain('aggregateRating');
+  });
+
+  it('refuses a rating with no reviews behind it', () => {
     const tampered = {
       ...experienceJsonLd(experience),
-      aggregateRating: { '@type': 'AggregateRating', ratingValue: '4.8', reviewCount: '127' },
+      aggregateRating: { '@type': 'AggregateRating', ratingValue: '4.8', reviewCount: '0' },
     };
 
-    expect(() => assertNoFabricatedRating(tampered)).toThrow(/must not carry a rating/i);
+    expect(() => assertNoFabricatedRating(tampered)).toThrow(/at least one real review/i);
+  });
+
+  it('refuses a rating outside the scale it declares', () => {
+    // Either a bug or a different scale published under schema.org's; both
+    // mislead a reader who sees five stars.
+    const tampered = {
+      ...experienceJsonLd(experience),
+      aggregateRating: { '@type': 'AggregateRating', ratingValue: '9.4', reviewCount: '30' },
+    };
+
+    expect(() => assertNoFabricatedRating(tampered)).toThrow(/1–5 scale/i);
   });
 
   it('numbers breadcrumb positions from one, contiguously', () => {

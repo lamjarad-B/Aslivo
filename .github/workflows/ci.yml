@@ -223,7 +223,9 @@ jobs:
           curl -fsS http://localhost:3100/fr/ | grep -qi 'hreflang="en"'
           curl -fsS http://localhost:3100/en/ | grep -qi 'hreflang="fr"'
 
-          # No rating may be published before the review system exists.
+          # Reviews exist as a feature, but the home page carries no experience
+          # and so must carry no rating. A placeholder score is markup that does
+          # not match the page, which search engines act on.
           if curl -fsS http://localhost:3100/fr/ | grep -q 'aggregateRating'; then
             echo "::error::Structured data carries a rating before reviews exist"
             exit 1

@@ -264,3 +264,14 @@ export const recipientType = pgEnum('recipient_type', ['CUSTOMER', 'OPERATOR', '
 export const language = pgEnum('language', ['fr', 'en', 'ar', 'es']);
 
 export const currency = pgEnum('currency', ['MAD', 'EUR', 'USD', 'GBP']);
+
+// -----------------------------------------------------------------------------
+// Reviews
+// -----------------------------------------------------------------------------
+
+/**
+ * Note the absence of a "deleted" state. RG-251: no review is removed on an
+ * operator's request. `REJECTED` hides it and stops it counting while keeping
+ * the row, so the decision stays answerable afterwards.
+ */
+export const reviewStatus = pgEnum('review_status', ['PUBLISHED', 'PENDING', 'REJECTED']);
