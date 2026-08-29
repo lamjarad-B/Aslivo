@@ -1,0 +1,237 @@
+import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { eq, sql } from 'drizzle-orm';
+import {
+  conciergeBookingSchema,
+  conciergeSearchSchema,
+  type AccessTokenClaims,
+  type ConciergeBooking,
+  type ConciergeSearch,
+} from '@aslivo/contracts';
+import {
+  AvailabilityRepository,
+  availabilitySlots,
+  bookings,
+  customers,
+  experiences,
+  hotels,
+  orders,
+} from '@aslivo/database';
+import { computeCommission } from '@aslivo/domain';
+import { ApiException } from '../common';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { AllowPrincipals } from '../auth/decorators/roles.decorator';
+import { Principal } from '../auth/decorators/principal.decorator';
+import { DATABASE, type Db } from '../database/database.module';
+import { ConciergeService } from './concierge.service';
+
+/**
+ * Booking from a hotel desk.
+ *
+ * Acceptance criterion 3 gives a receptionist forty-five seconds with a guest
+ * in front of them, and most of that is the conversation. Every route here is
+ * shaped by what is left: one search that already carries prices and distance,
+ * one call that books.
+ *
+ * Scoped to the signed-in establishment inside each query. A receptionist must
+ * never see or book against another hotel's guests or commission.
+ */
+@ApiTags('concierge')
+@ApiBearerAuth()
+@AllowPrincipals('HOTEL_USER')
+@Controller('concierge')
+export class ConciergeController {
+  private readonly availability: AvailabilityRepository;
+
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly concierge: ConciergeService,
+  ) {
+    this.availability = new AvailabilityRepository(db);
+  }
+
+  @Get('search')
+  @ApiOperation({ summary: 'Bookable departures today or tomorrow, nearest first' })
+  async search(
+    @Principal() principal: AccessTokenClaims,
+    @Query(new ZodValidationPipe(conciergeSearchSchema)) query: ConciergeSearch,
+  ) {
+    const hotelId = requireHotel(principal);
+
+    return this.concierge.search({
+      hotelId,
+      horizon: query.horizon,
+      pax: query.pax,
+      ...(query.query ? { query: query.query } : {}),
+    });
+  }
+
+  @Post('bookings')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Books a departure for a guest, in one call' })
+  async book(
+    @Principal() principal: AccessTokenClaims,
+    @Body(new ZodValidationPipe(conciergeBookingSchema)) body: ConciergeBooking,
+  ) {
+    const hotelId = requireHotel(principal);
+    const pax = body.paxAdult + body.paxChild;
+
+    const [hotel] = await this.db
+      .select({
+        id: hotels.id,
+        rebateRateBps: hotels.rebateRateBps,
+        billingModel: hotels.billingModel,
+      })
+      .from(hotels)
+      .where(eq(hotels.id, hotelId))
+      .limit(1);
+
+    if (!hotel) throw ApiException.notFound('Hotel');
+
+    // Seats first, and through the same locked path the traveller site uses.
+    // A desk booking that skipped the advisory lock would be the one that
+    // oversells a departure, and it would do it at the moment a guest is
+    // watching.
+    const hold = await this.availability.holdSeats({
+      slotId: body.slotId,
+      pax,
+      idempotencyKey: body.idempotencyKey,
+      ttlSeconds: 300,
+    });
+
+    if (!hold.granted) throw ApiException.capacityUnavailable();
+
+    try {
+      return await this.db.transaction(async (tx) => {
+        const [slot] = await tx
+          .select({
+            experienceId: availabilitySlots.experienceId,
+            operatorId: experiences.operatorId,
+            priceAdultCents: sql<string>`(
+              SELECT pr.price_adult_cents FROM pricing_rules pr
+              WHERE pr.experience_id = ${experiences.id} AND pr.audience = 'STANDARD'
+                AND (pr.valid_from IS NULL OR pr.valid_from <= (${availabilitySlots.startsAt} AT TIME ZONE 'Africa/Casablanca')::date)
+                AND (pr.valid_to   IS NULL OR pr.valid_to   >= (${availabilitySlots.startsAt} AT TIME ZONE 'Africa/Casablanca')::date)
+              ORDER BY pr.priority DESC LIMIT 1
+            )`.as('price_adult_cents'),
+          })
+          .from(availabilitySlots)
+          .innerJoin(experiences, eq(experiences.id, availabilitySlots.experienceId))
+          .where(eq(availabilitySlots.id, body.slotId))
+          .limit(1);
+
+        if (!slot?.priceAdultCents) throw ApiException.notFound('Departure');
+
+        const grossAmountCents = Number(slot.priceAdultCents) * pax;
+
+        // The rate follows the channel, never the person who entered it. A
+        // booking made for a hotel guest is a concierge booking whatever link
+        // the receptionist happened to use (RG-203, RG-232).
+        const commission = computeCommission({
+          grossAmountCents,
+          channel: 'CONCIERGE',
+          standardRateBps: 2000,
+          conciergeRateBps: 2200,
+          hotelRebateBps: hotel.billingModel === 'SUBSCRIPTION' ? 0 : hotel.rebateRateBps,
+          viaOperatorOwnLink: false,
+        });
+
+        // The guest record is created per booking rather than matched on the
+        // phone number. Two guests at the same riad may share a desk phone, and
+        // silently merging them would put one person's booking under another's
+        // name at the meeting point.
+        const [guest] = await tx
+          .insert(customers)
+          .values({
+            fullName: body.guest.fullName,
+            phone: body.guest.phone,
+            email: body.guest.email ?? null,
+            isResident: body.guest.isResident,
+            language: 'fr',
+          })
+          .returning({ id: customers.id });
+
+        if (!guest) throw new Error('Guest insert returned no row');
+
+        const referenceRows = await tx.execute<{ reference: string }>(sql`
+          SELECT 'ASL-' || to_char(now() AT TIME ZONE 'Africa/Casablanca', 'YYYY') || '-'
+                 || lpad(nextval('order_reference_seq')::text, 7, '0') AS reference
+        `);
+
+        const orderReference = referenceRows[0]?.reference;
+        if (!orderReference) throw new Error('Reference sequence returned nothing');
+
+        const [order] = await tx
+          .insert(orders)
+          .values({
+            reference: orderReference,
+            customerId: guest.id,
+            source: 'HOTEL',
+            channel: 'CONCIERGE',
+            hotelId,
+            status: body.paymentMethod === 'HOTEL_FOLIO' ? 'CONFIRMED' : 'PENDING',
+            currencyDisplayed: 'MAD',
+            paymentMethod: body.paymentMethod,
+            // Aggregate column: bigint, since GMV in centimes outgrows int4.
+            grossAmountCents: BigInt(grossAmountCents),
+          })
+          .returning({ id: orders.id, reference: orders.reference });
+
+        if (!order) throw new Error('Order insert returned no row');
+
+        const [booking] = await tx
+          .insert(bookings)
+          .values({
+            orderId: order.id,
+            reference: `${order.reference}-1`,
+            experienceId: slot.experienceId,
+            operatorId: slot.operatorId,
+            slotId: body.slotId,
+            customerId: guest.id,
+            status: 'CONFIRMED',
+            commissionChannel: 'CONCIERGE',
+            commissionRateBps: commission.rateBps,
+            paxAdult: body.paxAdult,
+            paxChild: body.paxChild,
+            paxInfant: body.paxInfant,
+            grossAmountCents,
+            commissionCents: commission.commissionCents,
+            hotelCommissionCents: commission.hotelCommissionCents,
+            operatorAmountCents: commission.operatorAmountCents,
+            priceBreakdown: { unitAdultCents: Number(slot.priceAdultCents), pax },
+            customerNote: body.guest.note ?? null,
+            confirmedAt: new Date(),
+          })
+          .returning({ id: bookings.id, reference: bookings.reference });
+
+        if (!booking) throw new Error('Booking insert returned no row');
+
+        const confirmed = await this.availability.confirmHold(hold.holdId, booking.id);
+        if (!confirmed.confirmed) throw ApiException.capacityUnavailable();
+
+        return {
+          bookingId: booking.id,
+          reference: booking.reference,
+          grossAmountCents,
+          // Shown at the desk the moment the booking lands, so the
+          // establishment sees what it earned without asking (RG-232).
+          hotelCommissionCents: commission.hotelCommissionCents,
+          paymentMethod: body.paymentMethod,
+        };
+      });
+    } catch (error) {
+      // Seats held for a booking that failed must come back immediately rather
+      // than waiting for the reaper: the guest is still standing there, and the
+      // receptionist will try again.
+      await this.availability.releaseHold(hold.holdId).catch(() => undefined);
+      throw error;
+    }
+  }
+}
+
+function requireHotel(principal: AccessTokenClaims): string {
+  // A HOTEL_USER token without an establishment cannot be scoped to anything,
+  // and an unscoped concierge query would read every hotel's guests.
+  if (!principal.hotelId) throw ApiException.forbidden();
+  return principal.hotelId;
+}

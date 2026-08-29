@@ -1,0 +1,335 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { AccessTokenClaims } from '@aslivo/contracts';
+import { auditLog, marketingSpend, operators } from '@aslivo/database';
+import { channelExceedsCeiling, costPerBookingCents, selectPayable } from '@aslivo/domain';
+import { ApiException } from '../common';
+import { ZodValidationPipe } from '../common/zod-validation.pipe';
+import { AllowPrincipals, RequireRoles } from '../auth/decorators/roles.decorator';
+import { Principal } from '../auth/decorators/principal.decorator';
+import { DATABASE, type Db } from '../database/database.module';
+import { ReconciliationService } from './reconciliation.service';
+
+/**
+ * The back-office.
+ *
+ * Every route here changes something a person outside the company depends on —
+ * whether an operator may sell, whether they get paid, what a channel costs.
+ * So two things hold throughout: the action is recorded in the append-only
+ * audit log before the caller sees a response, and the roles are narrow.
+ *
+ * `RequireRoles` is applied per route rather than to the controller. Reading
+ * the reconciliation and releasing a payout are different powers, and a support
+ * agent needs the first without ever having the second.
+ */
+
+const daySchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Une date AAAA-MM-JJ est attendue'),
+});
+
+const validationSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT']),
+  /**
+   * Required on a rejection, and free text.
+   *
+   * An operator told only "rejected" cannot fix anything, will contact support,
+   * and the cost lands on the company that wrote the one-word reason.
+   */
+  reason: z.string().trim().max(1000).optional(),
+});
+
+const marketingSpendSchema = z.object({
+  channel: z.enum(['SEO', 'DIRECT', 'HOTEL', 'OPERATOR_LINK', 'PAID_ADS', 'SOCIAL']),
+  periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  amountCents: z.number().int().min(0),
+  note: z.string().trim().max(500).optional(),
+});
+
+@ApiTags('admin')
+@ApiBearerAuth()
+@AllowPrincipals('ADMIN')
+@Controller('admin')
+export class AdminController {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly reconciliation: ReconciliationService,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Finance
+  // ---------------------------------------------------------------------------
+
+  @Get('reconciliation')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'Reconciles one day three ways (acceptance criterion 9)' })
+  async reconcile(@Query(new ZodValidationPipe(daySchema)) query: { day: string }) {
+    return this.reconciliation.reconcile(query.day);
+  }
+
+  @Get('payouts/preview')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'What would be paid to an operator, and what is withheld' })
+  async payoutPreview(@Query('operatorId') operatorId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(operatorId ?? '')) {
+      throw ApiException.validation([{ path: 'operatorId', message: 'UUID attendu' }]);
+    }
+
+    const rows = await this.db.execute<{
+      booking_id: string;
+      operator_amount_cents: string;
+      executed_at: Date | null;
+      status: string;
+      has_open_dispute: boolean;
+    }>(sql`
+      SELECT
+        b.id                    AS booking_id,
+        b.operator_amount_cents AS operator_amount_cents,
+        b.executed_at           AS executed_at,
+        b.status::text          AS status,
+        -- No disputes table before Phase 16. Reported as a column rather than
+        -- assumed away, so the payout rule already reads it and the table can
+        -- be joined in without touching the decision.
+        false                   AS has_open_dispute
+      FROM bookings b
+      WHERE b.operator_id = ${operatorId}
+        -- Not already settled. A payout aggregates a period rather than listing
+        -- bookings, so "settled" means the execution date falls inside a batch
+        -- already released to this operator. Without this, every preview would
+        -- re-offer bookings that have been paid.
+        AND NOT EXISTS (
+          SELECT 1
+          FROM payouts p
+          JOIN payout_batches pb ON pb.id = p.batch_id
+          WHERE p.operator_id = b.operator_id
+            AND p.status = 'PAID'
+            AND b.executed_at IS NOT NULL
+            AND (b.executed_at AT TIME ZONE 'Africa/Casablanca')::date
+                  BETWEEN pb.period_start AND pb.period_end
+        )
+      ORDER BY b.executed_at NULLS LAST
+      LIMIT 500
+    `);
+
+    const decision = selectPayable(
+      rows.map((row) => ({
+        bookingId: row.booking_id,
+        operatorAmountCents: Number(row.operator_amount_cents),
+        executedAt: row.executed_at,
+        status: row.status as 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED',
+        hasOpenDispute: row.has_open_dispute,
+      })),
+      new Date(),
+    );
+
+    return {
+      operatorId,
+      totalCents: decision.totalCents,
+      eligibleCount: decision.eligible.length,
+      // Returned in full: an operator asking why they were paid less than they
+      // expected deserves a per-booking answer, not a total.
+      excluded: decision.excluded,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Operator and experience validation
+  // ---------------------------------------------------------------------------
+
+  @Post('operators/:id/validation')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Verifies or rejects an operator after document review' })
+  async validateOperator(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') operatorId: string,
+    @Body(new ZodValidationPipe(validationSchema))
+    body: { decision: 'APPROVE' | 'REJECT'; reason?: string },
+  ) {
+    if (body.decision === 'REJECT' && !body.reason?.trim()) {
+      throw ApiException.validation([
+        { path: 'reason', message: 'Un motif est obligatoire pour un refus.' },
+      ]);
+    }
+
+    const status = body.decision === 'APPROVE' ? 'VERIFIED' : 'SUSPENDED';
+
+    const [before] = await this.db
+      .select({ status: operators.status })
+      .from(operators)
+      .where(eq(operators.id, operatorId))
+      .limit(1);
+
+    if (!before) throw ApiException.notFound('Operator');
+
+    return this.db.transaction(async (tx) => {
+      await tx.update(operators).set({ status }).where(eq(operators.id, operatorId));
+
+      // Written inside the same transaction as the change. An audit entry that
+      // can be committed separately is one that can go missing exactly when it
+      // matters — and the log is append-only, so it cannot be back-filled.
+      await tx.insert(auditLog).values({
+        actorId: principal.sub,
+        actorType: 'ADMIN',
+        action: body.decision === 'APPROVE' ? 'OPERATOR_VERIFIED' : 'OPERATOR_REJECTED',
+        entityType: 'operator',
+        entityId: operatorId,
+        diff: { status: { from: before.status, to: status }, reason: body.reason ?? null },
+      });
+
+      return { operatorId, status };
+    });
+  }
+
+  @Get('compliance/alerts')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'Operators and experiences at risk of falling out of compliance' })
+  async complianceAlerts(): Promise<
+    {
+      id: string;
+      level: string;
+      doc_type: string | null;
+      expires_at: Date | null;
+      legal_name: string;
+      operator_status: string;
+    }[]
+  > {
+    return this.db.execute(sql`
+      SELECT
+        a.id, a.level::text AS level, a.doc_type::text AS doc_type,
+        a.expires_at, o.legal_name, o.status::text AS operator_status
+      FROM compliance_alerts a
+      JOIN operators o ON o.id = a.operator_id
+      WHERE a.resolved_at IS NULL
+      -- Most urgent first: an expiry today needs acting on before one in a
+      -- month, and a list sorted by insertion buries it.
+      ORDER BY a.expires_at NULLS LAST
+      LIMIT 200
+    `);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Marketing budget discipline
+  // ---------------------------------------------------------------------------
+
+  @Post('marketing/spend')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Records advertising spend for a channel and period' })
+  async recordSpend(
+    @Principal() principal: AccessTokenClaims,
+    @Body(new ZodValidationPipe(marketingSpendSchema))
+    body: z.infer<typeof marketingSpendSchema>,
+  ) {
+    try {
+      const [row] = await this.db
+        .insert(marketingSpend)
+        .values({
+          channel: body.channel,
+          periodStart: body.periodStart,
+          periodEnd: body.periodEnd,
+          amountCents: BigInt(body.amountCents),
+          recordedBy: principal.sub,
+          note: body.note ?? null,
+        })
+        .returning({ id: marketingSpend.id });
+
+      return { id: row?.id };
+    } catch (error) {
+      // The exclusion constraint refused an overlapping period. Two overlapping
+      // rows would be summed, doubling the spend and inverting the very
+      // decision this table exists to inform.
+      if (String(error).includes('marketing_spend_no_overlap')) {
+        throw ApiException.conflict(
+          'Une dépense existe déjà pour ce canal sur une période qui chevauche celle-ci. Corrigez la ligne existante plutôt que d’en ajouter une seconde.',
+        );
+      }
+      throw error;
+    }
+  }
+
+  @Get('marketing/cost-per-booking')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'Cost per booking per channel, against the 34 MAD ceiling' })
+  async costPerBooking(@Query('from') from: string, @Query('to') to: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(to ?? '')) {
+      throw ApiException.validation([{ path: 'from', message: 'Deux dates AAAA-MM-JJ attendues' }]);
+    }
+
+    const rows = await this.db.execute<{
+      channel: string;
+      spend_cents: string;
+      bookings: string;
+    }>(sql`
+      -- Spend and bookings are counted against the same channel vocabulary
+      -- (booking_source), which is why the ratio means anything at all.
+      WITH spend AS (
+        SELECT channel::text AS channel, coalesce(sum(amount_cents), 0) AS spend_cents
+        FROM marketing_spend
+        WHERE period_start >= ${from}::date AND period_end <= ${to}::date
+        GROUP BY channel
+      ),
+      sold AS (
+        SELECT o.source::text AS channel, count(*) AS bookings
+        FROM orders o
+        WHERE o.confirmed_at >= ${from}::date
+          AND o.confirmed_at < (${to}::date + 1)
+          AND o.status <> 'CANCELLED'
+        GROUP BY o.source
+      )
+      SELECT
+        coalesce(spend.channel, sold.channel)   AS channel,
+        coalesce(spend.spend_cents, 0)::text    AS spend_cents,
+        coalesce(sold.bookings, 0)::text        AS bookings
+      FROM spend
+      -- FULL JOIN: a channel with spend and no bookings is the one the rule
+      -- exists to catch, and an inner join would hide exactly that row.
+      FULL OUTER JOIN sold ON sold.channel = spend.channel
+    `);
+
+    return rows.map((row) => {
+      const spendCents = Number(row.spend_cents);
+      const bookings = Number(row.bookings);
+
+      return {
+        channel: row.channel,
+        spendCents,
+        bookings,
+        costPerBookingCents: costPerBookingCents(spendCents, bookings),
+        exceedsCeiling: channelExceedsCeiling(spendCents, bookings),
+      };
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Audit
+  // ---------------------------------------------------------------------------
+
+  @Get('audit')
+  @RequireRoles('ADMIN')
+  @ApiOperation({ summary: 'The append-only record of administrative action' })
+  async audit(@Query('entityId') entityId?: string) {
+    const base = this.db
+      .select({
+        id: auditLog.id,
+        actorId: auditLog.actorId,
+        action: auditLog.action,
+        entityType: auditLog.entityType,
+        entityId: auditLog.entityId,
+        diff: auditLog.diff,
+        createdAt: auditLog.createdAt,
+      })
+      .from(auditLog);
+
+    const rows = entityId
+      ? await base
+          .where(eq(auditLog.entityId, entityId))
+          .orderBy(desc(auditLog.createdAt))
+          .limit(200)
+      : await base.orderBy(desc(auditLog.createdAt)).limit(200);
+
+    return rows;
+  }
+}

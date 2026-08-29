@@ -144,10 +144,23 @@ export const marketingSpend = pgTable(
   'marketing_spend',
   {
     id: primaryId(),
+    /**
+     * Reuses `booking_source` so spend and bookings are counted against the
+     * same vocabulary. Two channel lists would drift, and the ratio between
+     * them would quietly stop meaning anything.
+     */
     channel: bookingSource('channel').notNull(),
     periodStart: date('period_start').notNull(),
     periodEnd: date('period_end').notNull(),
     amountCents: moneyCentsAggregate('amount_cents').notNull(),
+    /**
+     * Who entered the figure.
+     *
+     * These are numbers a person reads off four advertising dashboards, and
+     * they get questioned. A figure with no attribution cannot be checked
+     * against anything.
+     */
+    recordedBy: uuid('recorded_by').references(() => adminUsers.id),
     note: text('note'),
     ...timestamps(),
   },
@@ -155,5 +168,9 @@ export const marketingSpend = pgTable(
     check('marketing_spend_amount_non_negative', sql`${table.amountCents} >= 0`),
     check('marketing_spend_period_ordered', sql`${table.periodStart} <= ${table.periodEnd}`),
     index('marketing_spend_channel_idx').on(table.channel, table.periodStart),
+    // Overlap exclusion lives in migration 0004: two overlapping periods for
+    // one channel would be summed, doubling the spend and making the channel
+    // look twice as expensive as it is. Drizzle cannot express EXCLUDE, so the
+    // constraint is written by hand there.
   ],
 );

@@ -8,6 +8,8 @@ import { InventoryModule } from './inventory/inventory.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { VoucherModule } from './voucher/voucher.module';
 import { OperatorModule } from './operator/operator.module';
+import { ConciergeModule } from './concierge/concierge.module';
+import { AdminModule } from './admin/admin.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -28,6 +30,8 @@ import { CorrelationMiddleware } from './common';
     NotificationsModule,
     VoucherModule,
     OperatorModule,
+    ConciergeModule,
+    AdminModule,
     HealthModule,
   ],
 })
