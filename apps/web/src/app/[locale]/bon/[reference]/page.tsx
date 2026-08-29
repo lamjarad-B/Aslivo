@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import type { TravellerLocale } from '@aslivo/seo';
 import { isTravellerLocale } from '@aslivo/seo';
 import { fetchVoucher, formatDeparture, formatDuration } from '@/lib/api';
+import { visitorIp } from '@/lib/visitor';
 
 /**
  * The voucher.
@@ -111,7 +112,7 @@ export default async function VoucherPage({
     );
   }
 
-  const voucher = await fetchVoucher(reference, code);
+  const voucher = await fetchVoucher(reference, code, await visitorIp());
 
   if (!voucher) {
     return (

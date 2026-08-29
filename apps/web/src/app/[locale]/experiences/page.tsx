@@ -5,6 +5,7 @@ import type { TravellerLocale } from '@aslivo/seo';
 import { buildAlternates, buildCanonical, isTravellerLocale } from '@aslivo/seo';
 import { messages, site } from '@/lib/site';
 import { formatDuration, formatMoney, searchCatalog } from '@/lib/api';
+import { visitorIp } from '@/lib/visitor';
 
 /**
  * The catalogue.
@@ -103,7 +104,16 @@ export default async function CatalogPage({
   const city = typeof query['city'] === 'string' ? query['city'] : undefined;
   const page = Number(typeof query['page'] === 'string' ? query['page'] : '1') || 1;
 
-  const results = await searchCatalog({ lang: locale, page, ...(city ? { city } : {}) });
+  // The reader's address travels with the call, so the API budgets people
+  // rather than budgeting this container once for everyone.
+  const forFor = await visitorIp();
+
+  const results = await searchCatalog({
+    lang: locale,
+    page,
+    ...(city ? { city } : {}),
+    ...(forFor ? { visitorIp: forFor } : {}),
+  });
   const lastPage = Math.max(1, Math.ceil(results.total / results.perPage));
 
   const pageHref = (target: number): string =>

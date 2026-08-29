@@ -1,0 +1,187 @@
+import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
+import type { TravellerLocale } from '@aslivo/seo';
+import { isTravellerLocale } from '@aslivo/seo';
+import { messages } from '@/lib/site';
+import { formatDeparture, formatMoney, quoteSlot } from '@/lib/api';
+import { visitorIp } from '@/lib/visitor';
+import { CheckoutForm, type CheckoutCopy } from '@/components/checkout-form';
+
+/**
+ * Checkout.
+ *
+ * Acceptance criterion 2 allows ninety seconds from an experience page to a
+ * paid booking, which is why there is no account, no wizard and no summary step
+ * between the form and the payment: what the traveller has to supply is a party
+ * size and the three fields needed to send them a voucher and to reach them on
+ * the morning of the departure.
+ *
+ * The summary above the form is rendered on the server so the page shows what
+ * is being bought before any script runs. Only the form itself is interactive —
+ * a reader with no JavaScript sees the departure and its price, and cannot
+ * complete a purchase, which is the honest degradation rather than a blank page.
+ *
+ * Never indexed: it is a transient step with a slot id in the URL, and a
+ * crawler following one would fill the index with dead departures.
+ */
+
+const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
+  fr: {
+    pageTitle: 'Votre réservation',
+    departure: 'Départ',
+    travellersLegend: 'Participants',
+    adults: 'Adultes',
+    children: 'Enfants',
+    infants: 'Bébés',
+    infantsHint: 'Portés, ils ne prennent pas de place.',
+    name: 'Nom complet',
+    email: 'Courriel',
+    phone: 'Téléphone',
+    note: 'Précision',
+    noteHint: 'Allergie, fauteuil, enfant sujet au mal des transports.',
+    resident: 'Je réside au Maroc',
+    residentHint: 'Justificatif demandé au point de rendez-vous.',
+    promo: 'Code promotionnel',
+    promoApply: 'Appliquer',
+    total: 'Total à régler',
+    submit: 'Payer',
+    submitting: 'Traitement…',
+    errors: 'Corrigez les champs signalés.',
+    required: 'obligatoire',
+    quoteFailed: 'Le tarif n’a pas pu être calculé. Réessayez.',
+    seatsGone: 'Ce départ vient d’afficher complet. Choisissez-en un autre.',
+    refused: 'La réservation n’a pas abouti. Rien ne vous a été facturé.',
+    unavailable: 'Ce départ n’est plus disponible.',
+    finalPrice: 'Le prix affiché est le prix final : aucun frais ne s’ajoute.',
+  },
+  en: {
+    pageTitle: 'Your booking',
+    departure: 'Departure',
+    travellersLegend: 'Travellers',
+    adults: 'Adults',
+    children: 'Children',
+    infants: 'Infants',
+    infantsHint: 'Carried, they take no seat.',
+    name: 'Full name',
+    email: 'Email',
+    phone: 'Phone',
+    note: 'Anything to know',
+    noteHint: 'An allergy, a wheelchair, a child who gets carsick.',
+    resident: 'I live in Morocco',
+    residentHint: 'Proof is asked for at the meeting point.',
+    promo: 'Promotional code',
+    promoApply: 'Apply',
+    total: 'Total to pay',
+    submit: 'Pay',
+    submitting: 'Working…',
+    errors: 'Please correct the fields marked.',
+    required: 'required',
+    quoteFailed: 'The price could not be calculated. Please try again.',
+    seatsGone: 'This departure has just filled. Please choose another.',
+    refused: 'The booking did not go through. You have not been charged.',
+    unavailable: 'This departure is no longer available.',
+    finalPrice: 'The price shown is the final price: nothing is added.',
+  },
+  es: {
+    pageTitle: 'Su reserva',
+    departure: 'Salida',
+    travellersLegend: 'Participantes',
+    adults: 'Adultos',
+    children: 'Niños',
+    infants: 'Bebés',
+    infantsHint: 'En brazos, no ocupan plaza.',
+    name: 'Nombre completo',
+    email: 'Correo electrónico',
+    phone: 'Teléfono',
+    note: 'Algo que debamos saber',
+    noteHint: 'Una alergia, una silla de ruedas, un niño que se marea.',
+    resident: 'Resido en Marruecos',
+    residentHint: 'Se pide justificante en el punto de encuentro.',
+    promo: 'Código promocional',
+    promoApply: 'Aplicar',
+    total: 'Total a pagar',
+    submit: 'Pagar',
+    submitting: 'Procesando…',
+    errors: 'Corrija los campos indicados.',
+    required: 'obligatorio',
+    quoteFailed: 'No se ha podido calcular el precio. Inténtelo de nuevo.',
+    seatsGone: 'Esta salida acaba de completarse. Elija otra.',
+    refused: 'La reserva no se ha completado. No se le ha cobrado nada.',
+    unavailable: 'Esta salida ya no está disponible.',
+    finalPrice: 'El precio mostrado es el precio final: no se añade nada.',
+  },
+};
+
+export function generateMetadata(): Metadata {
+  // A transient step carrying a slot id. A crawler following one would fill the
+  // index with departures that have already left.
+  return { robots: { index: false, follow: false } };
+}
+
+export default async function CheckoutPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { locale } = await params;
+  if (!isTravellerLocale(locale)) notFound();
+
+  const query = await searchParams;
+  const slotId = typeof query['slot'] === 'string' ? query['slot'] : undefined;
+  if (!slotId) notFound();
+
+  const copy = COPY[locale];
+  const ui = messages[locale];
+
+  // Priced on the server for a default party, so the page shows a real number
+  // before any script runs. The form re-prices as the party changes; this is
+  // what the reader sees first, and what somebody with no JavaScript sees at
+  // all.
+  const initial = await quoteSlot(slotId, await visitorIp());
+
+  if (!initial) {
+    return (
+      <main id="contenu">
+        <h1>{copy['pageTitle']}</h1>
+        <p>{copy['unavailable']}</p>
+      </main>
+    );
+  }
+
+  return (
+    <>
+      <a href="#contenu" className="skip-link">
+        {ui['skipToContent']}
+      </a>
+
+      <main id="contenu">
+        <h1>{copy['pageTitle']}</h1>
+
+        <h2>{initial.title}</h2>
+        <p className="meta">
+          {copy['departure']} : {formatDeparture(initial.startsAt, locale)}
+        </p>
+
+        {/* RG-160, said out loud where it matters most. */}
+        <p className="muted">{copy['finalPrice']}</p>
+
+        <p className="price">
+          <strong>{formatMoney(initial.totalCents, locale)}</strong>
+        </p>
+
+        <CheckoutForm
+          slotId={slotId}
+          locale={locale}
+          // The browser's view of the API, not the renderer's: this component
+          // runs on the visitor's machine, where the Docker service name
+          // resolves to nothing.
+          apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+          copy={copy}
+          initialTotalCents={initial.totalCents}
+        />
+      </main>
+    </>
+  );
+}

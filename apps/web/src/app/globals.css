@@ -230,3 +230,59 @@ a {
   border-left: 4px solid var(--colour-focus);
   padding-left: 0.75rem;
 }
+
+/*
+ * The booking form.
+ *
+ * Labels above their controls rather than beside them: at 200 % zoom a
+ * side-by-side layout wraps into something a reader has to reconstruct, and
+ * WCAG 1.4.4 requires that zoom to work.
+ */
+.checkout fieldset {
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  padding: 1rem;
+  margin: 1.5rem 0;
+}
+
+.checkout legend {
+  font-weight: 700;
+  padding: 0 0.5rem;
+}
+
+.checkout label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.checkout input[type='text'],
+.checkout input[type='email'],
+.checkout input[type='tel'],
+.checkout input[type='number'] {
+  /* 44 px, so a control is comfortably tappable one-handed (WCAG 2.5.5). */
+  min-height: 44px;
+  padding: 0.5rem;
+  font-size: 1rem;
+  border: 1px solid #767676;
+  border-radius: 4px;
+  max-width: 24rem;
+  width: 100%;
+}
+
+.checkout button {
+  min-height: 44px;
+  padding: 0.6rem 1.25rem;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.checkout button[disabled] {
+  cursor: progress;
+  /* Never opacity alone: the label changes too, so the state is readable
+     without perceiving the contrast difference (WCAG 1.4.1). */
+  opacity: 0.7;
+}
+
+.total strong {
+  font-size: 1.5rem;
+}

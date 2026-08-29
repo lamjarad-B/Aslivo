@@ -13,6 +13,23 @@ import type { TravellerLocale } from '@aslivo/seo';
  * it at a published port it has no reason to know about.
  */
 
+/**
+ * Headers that say who this render is acting for.
+ *
+ * Every call from here arrives at the API from one address — this container.
+ * Without naming the visitor, a per-address budget meant for one person would
+ * be shared by everyone browsing at once, and the site would rate-limit itself.
+ *
+ * The secret is what makes the claim believable. Sent only to the internal
+ * API and never to anything a visitor can reach.
+ */
+function callerHeaders(visitorIp?: string): Record<string, string> {
+  const token = process.env['INTERNAL_API_TOKEN'];
+  if (!token) return {};
+
+  return { 'x-internal-token': token, ...(visitorIp ? { 'x-visitor-ip': visitorIp } : {}) };
+}
+
 const INTERNAL_API =
   process.env['INTERNAL_API_URL'] ?? process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101';
 
@@ -74,11 +91,15 @@ export interface Departure {
  * is a decision somebody made per resource, not an accident of framework
  * defaults that changes on an upgrade.
  */
-async function get<T>(path: string, revalidateSeconds: number): Promise<T | null> {
+async function get<T>(
+  path: string,
+  revalidateSeconds: number,
+  visitorIp?: string,
+): Promise<T | null> {
   try {
     const response = await fetch(`${INTERNAL_API}/api/v1${path}`, {
       next: { revalidate: revalidateSeconds },
-      headers: { accept: 'application/json' },
+      headers: { accept: 'application/json', ...callerHeaders(visitorIp) },
     });
 
     // A 404 is a real answer — a slug that does not exist, or an experience
@@ -96,6 +117,8 @@ async function get<T>(path: string, revalidateSeconds: number): Promise<T | null
 }
 
 export interface CatalogQuery {
+  /** The reader this render is for, so budgets count people rather than servers. */
+  visitorIp?: string;
   city?: string;
   query?: string;
   page?: number;
@@ -115,17 +138,29 @@ export async function searchCatalog(input: CatalogQuery): Promise<CatalogPage> {
 
   // Sixty seconds. A listing going out of stock within the minute is acceptable
   // on a search page; a blank page while the cache refills is not.
-  return (await get<CatalogPage>(`/catalog/experiences?${params}`, 60)) ?? emptyPage(input);
+  return (
+    (await get<CatalogPage>(`/catalog/experiences?${params}`, 60, input.visitorIp)) ??
+    emptyPage(input)
+  );
 }
 
 export async function fetchExperience(
   slug: string,
   lang: TravellerLocale,
+  visitorIp?: string,
 ): Promise<CatalogDetail | null> {
-  return get<CatalogDetail>(`/catalog/experiences/${encodeURIComponent(slug)}?lang=${lang}`, 300);
+  return get<CatalogDetail>(
+    `/catalog/experiences/${encodeURIComponent(slug)}?lang=${lang}`,
+    300,
+    visitorIp,
+  );
 }
 
-export async function fetchDepartures(slug: string, pax = 2): Promise<Departure[]> {
+export async function fetchDepartures(
+  slug: string,
+  pax = 2,
+  visitorIp?: string,
+): Promise<Departure[]> {
   // Never cached. Seat counts move under concurrency, and a stale count shown
   // to fifty readers at once is fifty people told a departure is available that
   // filled a minute ago.
@@ -133,15 +168,21 @@ export async function fetchDepartures(slug: string, pax = 2): Promise<Departure[
     (await get<Departure[]>(
       `/catalog/experiences/${encodeURIComponent(slug)}/departures?pax=${pax}`,
       0,
+      visitorIp,
     )) ?? []
   );
 }
 
-export async function fetchRelated(slug: string, lang: TravellerLocale): Promise<CatalogCard[]> {
+export async function fetchRelated(
+  slug: string,
+  lang: TravellerLocale,
+  visitorIp?: string,
+): Promise<CatalogCard[]> {
   return (
     (await get<CatalogCard[]>(
       `/catalog/experiences/${encodeURIComponent(slug)}/related?lang=${lang}`,
       300,
+      visitorIp,
     )) ?? []
   );
 }
@@ -213,15 +254,107 @@ export interface VoucherView {
  * Never cached, at any layer. This carries a name, a meeting point and a
  * headcount, and it is exactly the kind of page a shared cache should not hold.
  */
-export async function fetchVoucher(reference: string, code: string): Promise<VoucherView | null> {
+export async function fetchVoucher(
+  reference: string,
+  code: string,
+  visitorIp?: string,
+): Promise<VoucherView | null> {
   try {
     const response = await fetch(
       `${INTERNAL_API}/api/v1/voucher/${encodeURIComponent(reference)}?code=${encodeURIComponent(code)}`,
-      { cache: 'no-store', headers: { accept: 'application/json' } },
+      { cache: 'no-store', headers: { accept: 'application/json', ...callerHeaders(visitorIp) } },
     );
 
     if (!response.ok) return null;
     return (await response.json()) as VoucherView;
+  } catch {
+    return null;
+  }
+}
+
+export interface SlotQuote {
+  title: string;
+  startsAt: string;
+  totalCents: number;
+}
+
+/**
+ * What one departure costs for a default party.
+ *
+ * Priced on the server so the checkout page shows a real number before any
+ * script runs — and so a reader with no JavaScript still sees what they would
+ * be buying rather than an empty frame.
+ *
+ * The quote route reserves nothing, which is what makes it safe to call on
+ * every page render: pricing and holding seats are deliberately separate steps.
+ */
+export async function quoteSlot(slotId: string, visitorIp?: string): Promise<SlotQuote | null> {
+  try {
+    const response = await fetch(`${INTERNAL_API}/api/v1/checkout/quote`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...callerHeaders(visitorIp),
+      },
+      body: JSON.stringify({
+        lines: [{ slotId, adults: 2, children: 0, infants: 0 }],
+        isResident: false,
+      }),
+    });
+
+    if (!response.ok) return null;
+
+    const quote = (await response.json()) as {
+      totalCents: number;
+      lines: { title: string; startsAt: string }[];
+    };
+
+    const line = quote.lines[0];
+    if (!line) return null;
+
+    return { title: line.title, startsAt: line.startsAt, totalCents: quote.totalCents };
+  } catch {
+    return null;
+  }
+}
+
+export interface OrderLine {
+  bookingId: string;
+  reference: string;
+  title: string;
+  startsAt: string;
+  grossAmountCents: number;
+  discountCents: number;
+  status: string;
+}
+
+export interface OrderView {
+  orderId: string;
+  reference: string;
+  status: string;
+  totalCents: number;
+  lines: OrderLine[];
+}
+
+/**
+ * An order, by its id.
+ *
+ * The id, never the reference. `ASL-2026-0001235` is sequential because a
+ * support agent has to be able to take it over the phone, so anyone holding one
+ * can count to the next; the id is a random uuid, which makes this URL a
+ * capability rather than a guess.
+ */
+export async function fetchOrder(orderId: string, visitorIp?: string): Promise<OrderView | null> {
+  try {
+    const response = await fetch(
+      `${INTERNAL_API}/api/v1/checkout/orders/${encodeURIComponent(orderId)}`,
+      { cache: 'no-store', headers: { accept: 'application/json', ...callerHeaders(visitorIp) } },
+    );
+
+    if (!response.ok) return null;
+    return (await response.json()) as OrderView;
   } catch {
     return null;
   }

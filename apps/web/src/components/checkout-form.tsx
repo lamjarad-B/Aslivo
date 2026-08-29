@@ -1,0 +1,381 @@
+'use client';
+
+import { useId, useState } from 'react';
+import type { TravellerLocale } from '@aslivo/seo';
+
+/**
+ * The booking form.
+ *
+ * The only client component on the traveller site, and it earns that: party
+ * size, a promotional code and a payment redirect cannot be links. Everything
+ * around it stays server-rendered, so a reader with no JavaScript still sees
+ * the experience, the price and the departures — they simply cannot complete a
+ * purchase, which is the honest degradation.
+ *
+ * The order of operations is the design. Pricing reserves nothing, so a
+ * traveller adjusting the party size or trying a code takes no seats; only
+ * pressing the final button does, and it does so under the same lock the desk
+ * uses.
+ */
+
+export interface CheckoutCopy {
+  travellersLegend: string;
+  adults: string;
+  children: string;
+  infants: string;
+  infantsHint: string;
+  name: string;
+  email: string;
+  phone: string;
+  note: string;
+  noteHint: string;
+  resident: string;
+  residentHint: string;
+  promo: string;
+  promoApply: string;
+  total: string;
+  submit: string;
+  submitting: string;
+  errors: string;
+  required: string;
+  quoteFailed: string;
+  seatsGone: string;
+  refused: string;
+}
+
+interface Props {
+  slotId: string;
+  locale: TravellerLocale;
+  apiUrl: string;
+  copy: CheckoutCopy;
+  initialTotalCents: number;
+}
+
+interface Quote {
+  totalCents: number;
+  discountCents: number;
+  promotion: { applied: boolean; reason?: string } | null;
+}
+
+export function CheckoutForm({
+  slotId,
+  locale,
+  apiUrl,
+  copy,
+  initialTotalCents,
+}: Props): React.ReactElement {
+  const ids = useId();
+
+  const [adults, setAdults] = useState(2);
+  const [children, setChildren] = useState(0);
+  const [infants, setInfants] = useState(0);
+  const [isResident, setResident] = useState(false);
+  const [promoCode, setPromoCode] = useState('');
+
+  const [quote, setQuote] = useState<Quote>({
+    totalCents: initialTotalCents,
+    discountCents: 0,
+    promotion: null,
+  });
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const lines = () => [{ slotId, adults, children, infants }];
+
+  async function refreshQuote(): Promise<void> {
+    setBusy(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`${apiUrl}/api/v1/checkout/quote`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          lines: lines(),
+          isResident,
+          ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
+        }),
+      });
+
+      if (!response.ok) {
+        setError(copy.quoteFailed);
+        return;
+      }
+
+      const priced = (await response.json()) as Quote;
+      setQuote(priced);
+    } catch {
+      setError(copy.quoteFailed);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+
+    const form = new FormData(event.currentTarget);
+
+    try {
+      const created = await fetch(`${apiUrl}/api/v1/checkout/orders`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          lines: lines(),
+          traveller: {
+            fullName: String(form.get('fullName') ?? ''),
+            email: String(form.get('email') ?? ''),
+            phone: String(form.get('phone') ?? ''),
+            language: locale,
+            isResident,
+            ...(form.get('note') ? { note: String(form.get('note')) } : {}),
+          },
+          source: 'DIRECT',
+          ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
+          // Generated here, so a traveller whose connection drops as they
+          // submit and presses the button again gets their original order back
+          // rather than a second set of seats.
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      });
+
+      if (created.status === 409) {
+        setError(copy.seatsGone);
+        return;
+      }
+
+      if (!created.ok) {
+        setError(copy.refused);
+        return;
+      }
+
+      const order = (await created.json()) as { orderId: string };
+
+      // Payment is started immediately, because the seats are now held on a
+      // clock. Sending the traveller to a summary page first would spend part
+      // of that window on a screen that tells them nothing new.
+      const payment = await fetch(`${apiUrl}/api/v1/checkout/orders/${order.orderId}/payment`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          method: 'CARD_INTL',
+          returnUrl: `${window.location.origin}/${locale}/commande/${order.orderId}/`,
+        }),
+      });
+
+      const intent = (await payment.json()) as { redirectUrl?: string | null };
+
+      window.location.href =
+        intent.redirectUrl ?? `${window.location.origin}/${locale}/commande/${order.orderId}/`;
+    } catch {
+      setError(copy.refused);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="checkout" noValidate>
+      <fieldset>
+        <legend>{copy.travellersLegend}</legend>
+
+        <Counter
+          id={`${ids}-adults`}
+          label={copy.adults}
+          value={adults}
+          min={1}
+          onChange={setAdults}
+        />
+        <Counter
+          id={`${ids}-children`}
+          label={copy.children}
+          value={children}
+          min={0}
+          onChange={setChildren}
+        />
+        <Counter
+          id={`${ids}-infants`}
+          label={copy.infants}
+          hint={copy.infantsHint}
+          value={infants}
+          min={0}
+          onChange={setInfants}
+        />
+      </fieldset>
+
+      <p>
+        <label htmlFor={`${ids}-resident`}>
+          <input
+            id={`${ids}-resident`}
+            type="checkbox"
+            checked={isResident}
+            onChange={(event) => setResident(event.target.checked)}
+          />{' '}
+          {copy.resident}
+        </label>
+        <span className="muted"> {copy.residentHint}</span>
+      </p>
+
+      <p>
+        <label htmlFor={`${ids}-promo`}>{copy.promo}</label>
+        <input
+          id={`${ids}-promo`}
+          value={promoCode}
+          onChange={(event) => setPromoCode(event.target.value)}
+          autoComplete="off"
+        />
+        <button type="button" onClick={() => void refreshQuote()} disabled={busy}>
+          {copy.promoApply}
+        </button>
+      </p>
+
+      {/*
+        The refused code is reported with its reason rather than silently
+        dropped. Charging the full price after somebody entered a code is the
+        version of this they discover on their card statement.
+      */}
+      {quote.promotion && !quote.promotion.applied ? (
+        <p role="status" className="scanned">
+          {quote.promotion.reason}
+        </p>
+      ) : null}
+
+      <fieldset>
+        <legend>{copy.name}</legend>
+
+        <Field id={`${ids}-name`} name="fullName" label={copy.name} autoComplete="name" required />
+        <Field
+          id={`${ids}-email`}
+          name="email"
+          type="email"
+          label={copy.email}
+          autoComplete="email"
+          required
+        />
+        <Field
+          id={`${ids}-phone`}
+          name="phone"
+          type="tel"
+          label={copy.phone}
+          autoComplete="tel"
+          required
+        />
+        <Field id={`${ids}-note`} name="note" label={copy.note} hint={copy.noteHint} />
+      </fieldset>
+
+      {/*
+        Announced when it changes, so a screen-reader user who adjusts the party
+        size hears the new total instead of having to go looking for it
+        (WCAG 4.1.3).
+      */}
+      <p aria-live="polite" className="total">
+        {copy.total} <strong>{(quote.totalCents / 100).toFixed(0)} MAD</strong>
+      </p>
+
+      {/*
+        role="alert" rather than aria-live: a refusal has to interrupt. Somebody
+        who has just pressed the button is not reading the rest of the page.
+      */}
+      {error ? (
+        <p role="alert" className="scanned">
+          {error}
+        </p>
+      ) : null}
+
+      <button type="submit" className="book" disabled={busy}>
+        {busy ? copy.submitting : copy.submit}
+      </button>
+    </form>
+  );
+}
+
+function Counter({
+  id,
+  label,
+  hint,
+  value,
+  min,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  onChange: (next: number) => void;
+}): React.ReactElement {
+  return (
+    <p>
+      <label htmlFor={id}>{label}</label>
+      {/*
+        A number input rather than plus and minus buttons. It is one control
+        instead of two, it carries its own keyboard behaviour, and a reader
+        using a screen magnifier is not hunting for a small target — which is
+        what a pair of icon buttons becomes at 200 % zoom.
+      */}
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={50}
+        value={value}
+        onChange={(event) => onChange(Math.max(min, Number(event.target.value) || min))}
+        {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
+      />
+      {hint ? (
+        <span id={`${id}-hint`} className="muted">
+          {hint}
+        </span>
+      ) : null}
+    </p>
+  );
+}
+
+function Field({
+  id,
+  name,
+  label,
+  hint,
+  type = 'text',
+  autoComplete,
+  required,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  hint?: string;
+  type?: string;
+  autoComplete?: string;
+  required?: boolean;
+}): React.ReactElement {
+  return (
+    <p>
+      {/*
+        A real label, always. A placeholder is not a label: it disappears the
+        moment somebody types, which leaves a form nobody can re-read — and
+        screen readers do not reliably announce it at all (WCAG 3.3.2).
+      */}
+      <label htmlFor={id}>
+        {label}
+        {required ? <span aria-hidden="true"> *</span> : null}
+      </label>
+      <input
+        id={id}
+        name={name}
+        type={type}
+        {...(autoComplete ? { autoComplete } : {})}
+        {...(required ? { required: true } : {})}
+        {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
+      />
+      {hint ? (
+        <span id={`${id}-hint`} className="muted">
+          {hint}
+        </span>
+      ) : null}
+    </p>
+  );
+}

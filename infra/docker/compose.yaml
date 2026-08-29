@@ -157,6 +157,7 @@ services:
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       # Vue navigateur, pas vue réseau Docker : minio:9000 ne résout nulle part dehors.
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -198,6 +199,7 @@ services:
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       # Vue navigateur, pas vue réseau Docker : minio:9000 ne résout nulle part dehors.
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -246,6 +248,9 @@ services:
       # needs the service name on the Docker network, and conflating the two
       # gives a site whose every page fails to fetch its own content.
       INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:3001}
+      # Lets the renderer say which visitor each server-side call is for, so a
+      # per-address budget counts readers rather than counting this container.
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3100}
       ALLOW_INDEXING: ${ALLOW_INDEXING:-false}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}

@@ -123,6 +123,19 @@ const apiSchema = baseSchema.extend({
    * into every catalogue page and every sitemap entry.
    */
   S3_PUBLIC_URL: z.string().min(1).default('http://localhost:9002'),
+
+  /**
+   * Shared secret between the traveller site and the API.
+   *
+   * Catalogue pages render on the server, so every one of their API calls
+   * arrives from one address. Without a way for the renderer to say which
+   * visitor it is acting for, every visitor in the world shares a single
+   * per-address budget and the site rate-limits itself.
+   *
+   * Optional, and its absence is safe: with no secret configured the API
+   * believes nobody and falls back to the socket address.
+   */
+  INTERNAL_API_TOKEN: z.string().min(16).optional(),
 });
 
 export type BaseEnv = z.infer<typeof baseSchema>;

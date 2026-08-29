@@ -39,6 +39,8 @@ const generated = new Map([
   ['VOUCHER_SIGNING_SECRET', secret(48)],
   // Guards a public endpoint that moves money — nothing else authenticates it.
   ['PAYMENT_WEBHOOK_SECRET', secret(48)],
+  // Lets the render tier say which visitor it is acting for.
+  ['INTERNAL_API_TOKEN', secret(32)],
 ]);
 
 const output = readFileSync(examplePath, 'utf8')

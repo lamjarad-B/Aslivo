@@ -19,6 +19,7 @@ import {
   formatDuration,
   formatMoney,
 } from '@/lib/api';
+import { visitorIp } from '@/lib/visitor';
 
 /**
  * One experience.
@@ -147,7 +148,8 @@ export default async function ExperiencePage({
   const { locale, slug } = await params;
   if (!isTravellerLocale(locale)) notFound();
 
-  const experience = await fetchExperience(slug, locale);
+  const forFor = await visitorIp();
+  const experience = await fetchExperience(slug, locale, forFor);
 
   // A delisted or unknown listing is a 404, never a page saying it exists.
   // Distinguishing them would tell an anonymous reader about an operator's
@@ -155,8 +157,8 @@ export default async function ExperiencePage({
   if (!experience) notFound();
 
   const [departures, related] = await Promise.all([
-    fetchDepartures(slug),
-    fetchRelated(slug, locale),
+    fetchDepartures(slug, 2, forFor),
+    fetchRelated(slug, locale, forFor),
   ]);
 
   const copy = COPY[locale];
