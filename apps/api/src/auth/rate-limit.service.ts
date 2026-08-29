@@ -158,6 +158,34 @@ export const RATE_LIMITS = {
    * quotable over the phone, so it cannot also be unguessable.
    */
   orderLookup: { limit: 40, windowSeconds: 900 },
+
+  /**
+   * Provider callbacks.
+   *
+   * Unauthenticated, publicly reachable, and it **writes a row per call** —
+   * deliberately, because an invalid signature is evidence of an attempt and
+   * discarding it would leave the one thing worth investigating unrecorded.
+   * Unbudgeted, that same property is a way to fill an append-only evidence
+   * table indefinitely with junk.
+   *
+   * Generous, because a provider legitimately bursts: a backlog redelivery
+   * after an outage arrives as a wave. A real provider signs correctly; only
+   * something else produces a sustained stream of invalid ones.
+   */
+  paymentWebhook: { limit: 100, windowSeconds: 60 },
+
+  /**
+   * The public rating summary. Reads and aggregates every published review for
+   * one experience, and the ids it takes are visible in the catalogue — so it
+   * is trivially iterable over the whole catalogue without one.
+   */
+  reviewSummary: { limit: 100, windowSeconds: 300 },
+
+  /**
+   * Signing out is public by necessity — the caller's token may already be
+   * expired — and it touches Redis, the same Redis that holds the seat locks.
+   */
+  logoutPerIp: { limit: 60, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

@@ -32,14 +32,11 @@ import { DATABASE, type Db } from '../database/database.module';
  * to publication would defeat the regulatory checks the review exists for.
  */
 
-export type Readiness =
-  | { ready: true }
-  | {
-      ready: false;
-      missing: (
-        MediaSetShortfall | 'NO_CONTENT' | 'NO_PRICING' | 'NO_DEPARTURE' | 'NO_GUIDE_LICENCE'
-      )[];
-    };
+/** What a listing still needs before it may be submitted. */
+export type ReadinessShortfall =
+  MediaSetShortfall | 'NO_CONTENT' | 'NO_PRICING' | 'NO_DEPARTURE' | 'NO_GUIDE_LICENCE';
+
+export type Readiness = { ready: true } | { ready: false; missing: ReadinessShortfall[] };
 
 export interface ExperienceSummary {
   id: string;
@@ -452,6 +449,16 @@ export class ExperienceService {
   // Reading
   // ---------------------------------------------------------------------------
 
+  /**
+   * The operator's listings, in one round trip.
+   *
+   * Counted in the query rather than per row. Summarising each listing
+   * separately meant three statements apiece — counts, then readiness, then its
+   * photographs — so an operator with twenty experiences opened their main
+   * screen with sixty round trips, and it got worse the more successful they
+   * were. The readiness rules still live in the domain; only the gathering
+   * moved.
+   */
   async list(operatorId: string): Promise<ExperienceSummary[]> {
     const rows = await this.db.execute<{
       id: string;
@@ -459,16 +466,83 @@ export class ExperienceService {
       status: ExperienceStatus;
       title: string | null;
       city: string;
+      approved: string;
+      pending: string;
+      pricing: string;
+      departures: string;
+      has_content: boolean;
+      requires_licence: boolean;
+      valid_licence: string;
+      portrait: string;
+      landscape: string;
     }>(sql`
       SELECT e.id, e.slug, e.status::text AS status, e.city,
              (SELECT t.title FROM experience_i18n t
-              WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1) AS title
+              WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1) AS title,
+             counts.approved, counts.pending, counts.portrait, counts.landscape,
+             (SELECT count(*) FROM pricing_rules p
+              WHERE p.experience_id = e.id)::text AS pricing,
+             (SELECT count(*) FROM availability_slots s
+              WHERE s.experience_id = e.id AND s.status = 'OPEN' AND s.starts_at > now())::text
+               AS departures,
+             EXISTS (SELECT 1 FROM experience_i18n t
+                     WHERE t.experience_id = e.id AND length(t.description) >= 120) AS has_content,
+             e.requires_guide_license AS requires_licence,
+             (SELECT count(*) FROM operator_documents d
+              WHERE d.operator_id = e.operator_id AND d.doc_type = 'GUIDE_LICENSE'
+                AND d.status = 'VALID'
+                AND (d.expires_at IS NULL OR d.expires_at > current_date))::text AS valid_licence
       FROM experiences e
+      JOIN LATERAL (
+        SELECT
+          count(*) FILTER (WHERE m.review_status = 'APPROVED')::text AS approved,
+          count(*) FILTER (WHERE m.review_status = 'PENDING')::text  AS pending,
+          -- A square image serves either layout, so it counts for both.
+          count(*) FILTER (WHERE m.review_status = 'APPROVED' AND m.is_portrait)::text
+            AS portrait,
+          count(*) FILTER (WHERE m.review_status = 'APPROVED' AND NOT m.is_portrait)::text
+            AS landscape
+        FROM experience_media m
+        WHERE m.experience_id = e.id AND m.type = 'PHOTO'
+      ) counts ON true
       WHERE e.operator_id = ${operatorId} AND e.deleted_at IS NULL
       ORDER BY e.created_at DESC
     `);
 
-    return Promise.all(rows.map((row) => this.summarise(row)));
+    return rows.map((row) => {
+      const missing: ReadinessShortfall[] = [];
+
+      if (!row.has_content) missing.push('NO_CONTENT');
+      if (Number(row.pricing) === 0) missing.push('NO_PRICING');
+      if (Number(row.departures) === 0) missing.push('NO_DEPARTURE');
+      if (row.requires_licence && Number(row.valid_licence) === 0) missing.push('NO_GUIDE_LICENCE');
+
+      // The same domain rules the single-listing path uses, given the counts
+      // the query already gathered rather than a second read.
+      const mediaSet = checkMediaSet([
+        ...Array.from({ length: Number(row.portrait) }, () => ({
+          orientation: 'PORTRAIT' as const,
+        })),
+        ...Array.from({ length: Number(row.landscape) }, () => ({
+          orientation: 'LANDSCAPE' as const,
+        })),
+      ]);
+
+      missing.push(...mediaSet.shortfalls);
+
+      return {
+        id: row.id,
+        slug: row.slug,
+        status: row.status,
+        title: row.title,
+        city: row.city,
+        approvedPhotos: Number(row.approved),
+        pendingPhotos: Number(row.pending),
+        hasPricing: Number(row.pricing) > 0,
+        upcomingDepartures: Number(row.departures),
+        readiness: missing.length === 0 ? { ready: true } : { ready: false, missing },
+      };
+    });
   }
 
   async detail(operatorId: string, id: string): Promise<ExperienceSummary> {
@@ -527,9 +601,7 @@ export class ExperienceService {
    * listing in front of a reviewer as complete.
    */
   async readiness(id: string): Promise<Readiness> {
-    const missing: (
-      MediaSetShortfall | 'NO_CONTENT' | 'NO_PRICING' | 'NO_DEPARTURE' | 'NO_GUIDE_LICENCE'
-    )[] = [];
+    const missing: ReadinessShortfall[] = [];
 
     const [row] = await this.db.execute<{
       has_content: boolean;

@@ -101,7 +101,13 @@ export class AuthController {
   async logout(
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
+    @ClientIp() clientIp: string,
   ): Promise<void> {
+    // Public by necessity — the caller's access token may already be expired —
+    // and it touches Redis on every call, the same Redis that holds the seat
+    // locks. A legitimate client signs out once.
+    await this.rateLimit.consume('auth-logout', clientIp, RATE_LIMITS.logoutPerIp);
+
     const presented = readRefreshCookie(request);
 
     // Revoked server-side, not merely forgotten client-side. Clearing the

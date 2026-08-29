@@ -53,7 +53,12 @@ export class ReviewController {
   @Public()
   @Get('experiences/:experienceId/summary')
   @ApiOperation({ summary: 'Recency-weighted rating for one experience' })
-  async summary(@Param('experienceId') experienceId: string) {
+  async summary(@Param('experienceId') experienceId: string, @ClientIp() clientIp: string) {
+    // The ids this takes are published in the catalogue, so without a budget it
+    // is a way to walk every experience on the platform aggregating reviews —
+    // and each call reads an operator's whole history.
+    await this.rateLimit.consume('review-summary', clientIp, RATE_LIMITS.reviewSummary);
+
     return this.reviews.summaryForExperience(experienceId);
   }
 

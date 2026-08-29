@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { loadApiEnv } from '@aslivo/config';
+import { AuthModule } from '../auth/auth.module';
 import { FakePaymentProvider, PAYMENT_PROVIDER } from '@aslivo/integrations';
 import { PaymentService } from './payment.service';
 import { SettlementService } from './settlement.service';
@@ -18,6 +19,8 @@ import { PaymentWebhookController } from './webhook.controller';
  * itself rather than here, so it holds however the class is reached.
  */
 @Module({
+  // For the per-address budget on the webhook, which is public and writes.
+  imports: [AuthModule],
   controllers: [PaymentWebhookController],
   providers: [
     {

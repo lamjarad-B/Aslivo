@@ -182,7 +182,7 @@ describe('sign-out', () => {
     );
     const reply = fakeReply();
 
-    await controller.logout(requestWithCookie('live-token'), reply);
+    await controller.logout(requestWithCookie('live-token'), reply, '203.0.113.9');
 
     expect(revoke).toHaveBeenCalledWith('live-token');
     expect(reply.clearCookie).toHaveBeenCalled();
@@ -198,7 +198,9 @@ describe('sign-out', () => {
     );
     const reply = fakeReply();
 
-    await expect(controller.logout(requestWithCookie(), reply)).resolves.toBeUndefined();
+    await expect(
+      controller.logout(requestWithCookie(), reply, '203.0.113.9'),
+    ).resolves.toBeUndefined();
 
     expect(revoke).not.toHaveBeenCalled();
     expect(reply.clearCookie).toHaveBeenCalled();

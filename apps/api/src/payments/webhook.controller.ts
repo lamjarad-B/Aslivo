@@ -5,6 +5,8 @@ import { sql } from 'drizzle-orm';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '@aslivo/integrations';
 import { Logger } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator';
+import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
+import { ClientIp } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
 import { PaymentService } from './payment.service';
 
@@ -37,6 +39,7 @@ export class PaymentWebhookController {
     @Inject(DATABASE) private readonly db: Db,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
     private readonly payments: PaymentService,
+    private readonly rateLimit: RateLimitService,
   ) {}
 
   @Public()
@@ -50,7 +53,16 @@ export class PaymentWebhookController {
     @Param('provider') providerName: string,
     @Headers('x-signature') signature: string | undefined,
     @Req() request: FastifyRequest & { rawBody?: Buffer },
+    @ClientIp() clientIp: string,
   ): Promise<{ received: true }> {
+    // Budgeted before anything is stored.
+    //
+    // This route writes a row per call by design — an invalid signature is
+    // evidence of an attempt, and discarding it would leave the one thing worth
+    // investigating unrecorded. That same property, unbudgeted, is a way to
+    // fill an append-only evidence table with junk indefinitely.
+    await this.rateLimit.consume('payment-webhook', clientIp, RATE_LIMITS.paymentWebhook);
+
     const raw = request.rawBody;
 
     if (!raw || !signature) {
