@@ -24,6 +24,8 @@ export const ERROR_CODES = {
   IDEMPOTENCY_KEY_REUSED: 'IDEMPOTENCY_KEY_REUSED',
   RATE_LIMITED: 'RATE_LIMITED',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
+  /** A dispute cannot be opened, or a resolution is incoherent. */
+  DISPUTE_NOT_ALLOWED: 'DISPUTE_NOT_ALLOWED',
   /**
    * The booking exists but cannot be reviewed — most often because the guide
    * has not scanned the traveller in yet (EF-250). Its own code because the
@@ -69,6 +71,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   IDEMPOTENCY_KEY_REUSED: 409,
   RATE_LIMITED: 429,
   PAYMENT_FAILED: 402,
+  DISPUTE_NOT_ALLOWED: 409,
   // 409 rather than 403: nothing is forbidden to this caller, the booking is
   // simply not yet in a state that admits a review.
   REVIEW_NOT_ALLOWED: 409,

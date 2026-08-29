@@ -85,6 +85,16 @@ export const RATE_LIMITS = {
    * to empty a competitor's page one review at a time.
    */
   reviewReport: { limit: 10, windowSeconds: 3600 },
+
+  /**
+   * Opening a dispute freezes an operator's payout for that booking. Left
+   * unbudgeted it is a way to withhold a competitor's money one booking at a
+   * time — and each one has to be read by a person before it can be released.
+   */
+  disputeOpen: { limit: 5, windowSeconds: 3600 },
+
+  /** Incidents go straight to a human when they are serious. */
+  incidentReport: { limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

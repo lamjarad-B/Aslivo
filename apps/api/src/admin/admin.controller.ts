@@ -3,8 +3,12 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  disputeResolutionSchema,
+  disputeStatusChangeSchema,
   reviewModerationSchema,
   type AccessTokenClaims,
+  type DisputeResolution,
+  type DisputeStatusChange,
   type ReviewModeration,
 } from '@aslivo/contracts';
 import { auditLog, marketingSpend, operators } from '@aslivo/database';
@@ -14,6 +18,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals, RequireRoles } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
+import { DisputeService } from '../disputes/dispute.service';
 import { ReviewService } from '../reviews/review.service';
 import { ReconciliationService } from './reconciliation.service';
 
@@ -62,6 +67,7 @@ export class AdminController {
     @Inject(DATABASE) private readonly db: Db,
     private readonly reconciliation: ReconciliationService,
     private readonly reviews: ReviewService,
+    private readonly disputes: DisputeService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -382,6 +388,53 @@ export class AdminController {
     });
 
     return outcome;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Disputes (EF-272)
+  // ---------------------------------------------------------------------------
+
+  @Get('disputes/overdue')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'Open disputes past their resolution deadline' })
+  async overdueDisputes() {
+    return this.disputes.overdue();
+  }
+
+  @Post('disputes/:id/status')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Moves a dispute between working states' })
+  async changeDisputeStatus(
+    @Param('id') disputeId: string,
+    @Body(new ZodValidationPipe(disputeStatusChangeSchema)) body: DisputeStatusChange,
+  ) {
+    return this.disputes.changeStatus(disputeId, body.status);
+  }
+
+  @Post('disputes/:id/resolution')
+  // Deliberately narrower than the routes above. Reading a dispute and
+  // deciding one are different powers: this is the call that moves money, and
+  // support must be able to do the first without ever doing the second.
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Settles a dispute and moves the money it decided' })
+  async resolveDispute(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') disputeId: string,
+    @Body(new ZodValidationPipe(disputeResolutionSchema)) body: DisputeResolution,
+  ) {
+    // Through the service: the refund entries have to be written in the same
+    // transaction as the status change, or the dispute reads as settled — and
+    // the payout unfreezes — while nothing has been debited.
+    return this.disputes.resolve(disputeId, body, principal.sub);
+  }
+
+  @Get('operators/:id/disputes')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'An operator’s consolidated dispute record' })
+  async operatorDisputes(@Param('id') operatorId: string) {
+    return this.disputes.operatorRecord(operatorId);
   }
 
   // ---------------------------------------------------------------------------

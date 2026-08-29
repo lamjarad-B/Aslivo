@@ -4,3 +4,4 @@ export * from './auth';
 export * from './operator';
 export * from './concierge';
 export * from './reviews';
+export * from './disputes';

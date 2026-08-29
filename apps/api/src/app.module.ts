@@ -11,6 +11,7 @@ import { OperatorModule } from './operator/operator.module';
 import { ConciergeModule } from './concierge/concierge.module';
 import { AdminModule } from './admin/admin.module';
 import { ReviewsModule } from './reviews/reviews.module';
+import { DisputesModule } from './disputes/disputes.module';
 import { CorrelationMiddleware } from './common';
 
 /**
@@ -34,6 +35,7 @@ import { CorrelationMiddleware } from './common';
     ConciergeModule,
     AdminModule,
     ReviewsModule,
+    DisputesModule,
     HealthModule,
   ],
 })
