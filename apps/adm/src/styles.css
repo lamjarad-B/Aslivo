@@ -1,0 +1,339 @@
+/*
+ * The desk terminal.
+ *
+ * Sized for a counter: a tablet held at arm's length, or a screen a
+ * receptionist glances at between sentences. Everything is deliberately larger
+ * than a desktop application would be, because the person using it is looking
+ * at a guest most of the time and at this only in glances.
+ */
+
+:root {
+  /* 15.3:1 on white; AA asks 4.5:1 for body text. */
+  --colour-text: #1a1a1a;
+  --colour-background: #ffffff;
+  --colour-link: #0b5c8a;
+  --colour-focus: #b8442a;
+  --colour-earned: #0a6b3d;
+  --colour-border: #767676;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--colour-text);
+  background: var(--colour-background);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Larger base than a desktop tool: read in glances, at arm's length. */
+  font-size: 1.05rem;
+  line-height: 1.5;
+}
+
+.desk {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+.desk header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+}
+
+/*
+ * WCAG 2.4.7 — never removed. On a shared terminal the keyboard is often the
+ * only input that works reliably, and an invisible focus ring makes the whole
+ * screen unusable to somebody who cannot see where they are.
+ */
+:focus-visible {
+  outline: 3px solid var(--colour-focus);
+  outline-offset: 2px;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  margin: 1rem 0 0.25rem;
+}
+
+input {
+  width: 100%;
+  max-width: 22rem;
+  /* 44 px minimum: this is tapped, not clicked (WCAG 2.5.5). */
+  min-height: 48px;
+  padding: 0.6rem;
+  font-size: 1.1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: 4px;
+}
+
+button {
+  min-height: 48px;
+  padding: 0.7rem 1.25rem;
+  font-size: 1.05rem;
+  border: 2px solid var(--colour-link);
+  background: var(--colour-link);
+  color: #ffffff;
+  border-radius: 4px;
+  cursor: pointer;
+  margin: 0.25rem 0.5rem 0.25rem 0;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--colour-link);
+}
+
+/*
+ * The selected horizon, staff member or payment method.
+ *
+ * Marked with aria-pressed and shown with a border weight as well as a fill:
+ * colour alone would leave the state unreadable to somebody who cannot
+ * distinguish it (WCAG 1.4.1).
+ */
+button[aria-pressed='true'] {
+  outline: 3px solid var(--colour-text);
+  outline-offset: 1px;
+  font-weight: 700;
+}
+
+button[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+fieldset {
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  padding: 0.75rem 1rem 1rem;
+  margin: 1.25rem 0;
+}
+
+legend {
+  font-weight: 700;
+  padding: 0 0.4rem;
+}
+
+.staff,
+.results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+/*
+ * One result, as one large target.
+ *
+ * A whole row rather than a small link inside it: a receptionist taps this
+ * while looking at the guest, and a mistap sells the wrong departure.
+ */
+.result {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--colour-text);
+  border: 1px solid #d0d0d0;
+  margin: 0 0 0.5rem;
+  padding: 0.9rem 1rem;
+}
+
+.result .title {
+  font-weight: 700;
+}
+
+.result .price {
+  font-weight: 700;
+  text-align: right;
+}
+
+/* What the establishment earns. The reason anything gets recommended. */
+.result .commission {
+  color: var(--colour-earned);
+  font-weight: 700;
+  text-align: right;
+}
+
+.muted,
+.meta {
+  color: #4a4a4a;
+  font-size: 0.95rem;
+}
+
+/* Never colour alone: the word is the message, the rule only draws attention. */
+.error {
+  font-weight: 700;
+  border-left: 4px solid var(--colour-focus);
+  padding-left: 0.75rem;
+}
+
+.confirmation strong {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+ * Back office
+ *
+ * Read at a desk on a large screen, unlike the three other bundles. Denser
+ * than the counter terminal, but the same contrast and focus rules: the person
+ * using this can refund a payment, and a mistap costs real money.
+ * ---------------------------------------------------------------------------*/
+
+.shell {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+}
+
+.shell.narrow {
+  max-width: 26rem;
+}
+
+.shell header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.shell header h1 {
+  margin-right: auto;
+}
+
+/*
+ * WCAG 2.4.1. Clipped rather than hidden: `display: none` removes it from the
+ * tab order, which is what makes most skip links decorative.
+ */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  padding: 0.75rem 1rem;
+  background: var(--colour-background);
+  z-index: 100;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+.tabs {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0;
+  margin: 1rem 0 1.5rem;
+  border-bottom: 2px solid #d0d0d0;
+}
+
+.tabs button {
+  background: transparent;
+  color: var(--colour-link);
+  border: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+  margin: 0;
+}
+
+/* Weight and rule, not colour alone (WCAG 1.4.1). */
+.tabs button[aria-current='page'] {
+  font-weight: 700;
+  color: var(--colour-text);
+  border-color: #d0d0d0;
+  border-bottom-color: var(--colour-background);
+  background: var(--colour-background);
+  margin-bottom: -2px;
+}
+
+/*
+ * The verdict line.
+ *
+ * The word carries the meaning; the rule only draws the eye. A reader who
+ * cannot distinguish green from red still reads "aucun écart".
+ */
+.verdict {
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  border-left: 5px solid var(--colour-border);
+}
+
+.verdict.ok {
+  border-left-color: var(--colour-earned);
+}
+
+.verdict.error {
+  border-left-color: var(--colour-focus);
+}
+
+.findings {
+  list-style: none;
+  padding: 0;
+}
+
+.findings li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1rem;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  padding: 0.9rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.findings .muted,
+.findings label,
+.findings input,
+.findings .actions {
+  grid-column: 1 / -1;
+}
+
+.findings .actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Tabular figures, so columns of money line up and a wrong digit stands out. */
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 34rem;
+}
+
+th[scope='row'] {
+  text-align: left;
+  font-weight: 400;
+  padding: 0.4rem 1rem 0.4rem 0;
+  border-bottom: 1px solid #e8e8e8;
+}
+
+td {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #e8e8e8;
+}

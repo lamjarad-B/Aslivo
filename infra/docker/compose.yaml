@@ -291,6 +291,24 @@ services:
       - '${CONC_HOST_PORT:-3103}:8080'
     networks: [aslivo]
 
+  # ---------------------------------------------------------------------------
+  # Back office — the fourth bundle, and the one with the most dangerous powers
+  #
+  # These routes refund payments, unpublish operators and read customer data. A
+  # separate origin is what keeps a session that can do all of that out of reach
+  # of any page a guest, a traveller or an operator can open.
+  # ---------------------------------------------------------------------------
+  adm:
+    build:
+      context: ../..
+      dockerfile: apps/adm/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - '${ADM_HOST_PORT:-3104}:8080'
+    networks: [aslivo]
+
 volumes:
   postgres-data:
   redis-data:

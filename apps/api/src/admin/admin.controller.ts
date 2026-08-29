@@ -203,26 +203,60 @@ export class AdminController {
   @ApiOperation({ summary: 'Operators and experiences at risk of falling out of compliance' })
   async complianceAlerts(): Promise<
     {
-      id: string;
+      operatorId: string;
+      operatorName: string;
+      docType: string | null;
       level: string;
-      doc_type: string | null;
-      expires_at: Date | null;
-      legal_name: string;
-      operator_status: string;
+      expiresAt: string | null;
+      daysRemaining: number | null;
+      experiencesAtRisk: number;
     }[]
   > {
-    return this.db.execute(sql`
+    // The column is `alert_level`, not `level`.
+    //
+    // Written the other way, this route threw on every call — PostgreSQL
+    // rejects the whole statement for an unknown column, so it never returned
+    // anything at all. It went unnoticed because nothing could reach it: there
+    // was no admin sign-in route until the back office was built, so no caller
+    // ever exercised it. The same shape of defect as the reconciliation query
+    // that named `entry_type` instead of `type`.
+    const rows = await this.db.execute<{
+      operator_id: string;
+      legal_name: string;
+      doc_type: string | null;
+      level: string;
+      expires_at: string | null;
+      days_remaining: string | null;
+      at_risk: string;
+    }>(sql`
       SELECT
-        a.id, a.level::text AS level, a.doc_type::text AS doc_type,
-        a.expires_at, o.legal_name, o.status::text AS operator_status
+        a.operator_id, o.legal_name, a.doc_type::text AS doc_type,
+        a.alert_level::text AS level, a.expires_at::text AS expires_at,
+        (a.expires_at - current_date)::text AS days_remaining,
+        -- The consequence, not just the date. "Expires in six days" is a diary
+        -- entry; "three experiences will be withdrawn from sale" is a reason to
+        -- pick up the phone.
+        (SELECT count(*) FROM experiences e
+         WHERE e.operator_id = a.operator_id AND e.status = 'ACTIVE'
+           AND e.deleted_at IS NULL)::text AS at_risk
       FROM compliance_alerts a
       JOIN operators o ON o.id = a.operator_id
       WHERE a.resolved_at IS NULL
       -- Most urgent first: an expiry today needs acting on before one in a
       -- month, and a list sorted by insertion buries it.
-      ORDER BY a.expires_at NULLS LAST
+      ORDER BY a.expires_at
       LIMIT 200
     `);
+
+    return rows.map((row) => ({
+      operatorId: row.operator_id,
+      operatorName: row.legal_name,
+      docType: row.doc_type,
+      level: row.level,
+      expiresAt: row.expires_at,
+      daysRemaining: row.days_remaining === null ? null : Number(row.days_remaining),
+      experiencesAtRisk: Number(row.at_risk),
+    }));
   }
 
   // ---------------------------------------------------------------------------

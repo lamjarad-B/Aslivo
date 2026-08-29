@@ -39,6 +39,8 @@ Une fois la pile démarrée :
 | ---------------- | -------------------------------- | -------------------------------------------------- |
 | Site voyageur    | http://localhost:3100            | Next.js 15, rendu serveur                          |
 | Espace opérateur | http://localhost:3102            | SPA React, relaie `/api` sur sa propre origine     |
+| Conciergerie     | http://localhost:3103            | Comptoir hôtelier — origine séparée                |
+| Back-office      | http://localhost:3104            | Administration — origine séparée                   |
 | API              | http://localhost:3101            | NestJS + Fastify, routes sous `/api/v1`            |
 | Santé de l'API   | `/health/live` · `/health/ready` | Hors du préfixe versionné, pour les orchestrateurs |
 | Mailpit          | http://localhost:8026            | Capture des courriels locaux — rien ne sort        |

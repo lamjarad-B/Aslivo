@@ -1,0 +1,139 @@
+import { StrictMode, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SignInPage } from '@/pages/sign-in';
+import { ReconciliationPage } from '@/pages/reconciliation';
+import { CatalogReviewPage } from '@/pages/catalog-review';
+import { CompliancePage } from '@/pages/compliance';
+import { DisputesPage } from '@/pages/disputes';
+import { refreshSession, session } from '@/lib/api';
+import './styles.css';
+
+/**
+ * The back office.
+ *
+ * The fourth bundle, and the one with the most dangerous powers: these routes
+ * refund payments, unpublish operators and read customer data. A separate
+ * origin from the three others is what keeps a session that can do all of that
+ * out of reach of any page a guest, a traveller or an operator can open.
+ *
+ * The views are ordered by what costs most when nobody looks: the day's
+ * reconciliation, then the catalogue queue that gates publication, then
+ * compliance, then the disputes holding operators' money.
+ */
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: true,
+      staleTime: 30_000,
+    },
+  },
+});
+
+const VIEWS = [
+  { id: 'reconciliation', label: 'Réconciliation', render: () => <ReconciliationPage /> },
+  { id: 'catalog', label: 'Revue catalogue', render: () => <CatalogReviewPage /> },
+  { id: 'compliance', label: 'Conformité', render: () => <CompliancePage /> },
+  { id: 'disputes', label: 'Litiges', render: () => <DisputesPage /> },
+] as const;
+
+type ViewId = (typeof VIEWS)[number]['id'];
+
+function App() {
+  /**
+   * Three states, not two.
+   *
+   * The access token lives in memory only, so a reload starts without one
+   * whether or not a session exists. Deciding from the token alone would send
+   * somebody back through a password and a six-digit code on every refresh.
+   */
+  const [state, setState] = useState<'checking' | 'out' | 'in'>('checking');
+  const [role, setRole] = useState('');
+  const [view, setView] = useState<ViewId>('reconciliation');
+
+  useEffect(() => {
+    void (async () => {
+      setState((await refreshSession()) ? 'in' : 'out');
+    })();
+  }, []);
+
+  if (state === 'checking') {
+    return (
+      <main className="shell narrow">
+        <p role="status">Ouverture de la session…</p>
+      </main>
+    );
+  }
+
+  if (state === 'out') {
+    return (
+      <SignInPage
+        onSignedIn={(signedInRole) => {
+          setRole(signedInRole);
+          setState('in');
+        }}
+      />
+    );
+  }
+
+  const current = VIEWS.find((entry) => entry.id === view) ?? VIEWS[0];
+
+  return (
+    <>
+      {/* WCAG 2.4.1: the first focusable thing, before the whole tab list. */}
+      <a href="#contenu" className="skip-link">
+        Aller au contenu
+      </a>
+
+      <div className="shell">
+        <header>
+          <h1>Back-office</h1>
+          <span className="muted">{role}</span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              void session.end();
+              setState('out');
+            }}
+          >
+            Fermer la session
+          </button>
+        </header>
+
+        <nav aria-label="Sections">
+          <ul className="tabs">
+            {VIEWS.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  onClick={() => setView(entry.id)}
+                  // WCAG 2.4.8: a tab list where nothing says which tab is open
+                  // announces four identical choices to a screen reader.
+                  aria-current={entry.id === view ? 'page' : undefined}
+                >
+                  {entry.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <main id="contenu">{current.render()}</main>
+      </div>
+    </>
+  );
+}
+
+const root = document.getElementById('root');
+if (!root) throw new Error('Root element missing');
+
+createRoot(root).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  </StrictMode>,
+);
