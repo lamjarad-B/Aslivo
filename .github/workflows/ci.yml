@@ -176,6 +176,58 @@ jobs:
                          -f infra/docker/compose.production.yaml \
                          --env-file .env config --quiet
 
+      # The database has to be usable *before* the API starts, not after.
+      #
+      # A healthy postgres container is not a usable database: `pg_isready` says
+      # the server accepts connections and nothing about the schema, nor about
+      # `aslivo_app` — which is created by a migration and given its password
+      # separately, because a password written into a migration would be in
+      # version control. Without this the API connects as a role that does not
+      # exist, readiness answers `database: down`, and every probe below fails
+      # for a reason unrelated to the code under test.
+      #
+      # Ordered before the application services deliberately. Preparing the
+      # database afterwards would mean restarting them, and a restarted API can
+      # come back on a different address while the operator space's nginx still
+      # holds the one it resolved at startup — a 502 that has nothing to do with
+      # anything being tested.
+      #
+      # Migrations run from the API image, which is how a production deployment
+      # applies them too: same artefact, same code path.
+      - name: Prepare the database
+        run: |
+          set -e
+          compose() { docker compose -f infra/docker/compose.yaml --env-file .env "$@"; }
+
+          compose up -d --build postgres redis
+
+          for _ in $(seq 1 30); do
+            if compose exec -T postgres pg_isready -U aslivo_migration -d aslivo >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          # The privileged URL is given to this one command and to nothing else.
+          # The API service is deliberately never handed it: it runs as the
+          # restricted role, which holds no UPDATE or DELETE on the append-only
+          # tables, and granting it migration rights would make that separation
+          # decorative.
+          migration_url=$(grep '^DATABASE_MIGRATION_URL=' .env | cut -d= -f2-)
+
+          # Relative to the image's workdir (/app/apps/api). An absolute path
+          # would be rewritten by MSYS on a Windows shell, so the same command
+          # would not be runnable by hand on a maintainer's machine.
+          compose run --rm --no-deps \
+            -e "DATABASE_MIGRATION_URL=${migration_url}" \
+            --entrypoint node api ../../packages/database/dist/scripts/migrate.js
+
+          # The restricted role exists after the migration but cannot sign in
+          # until it is given a password.
+          app_password=$(grep '^POSTGRES_APP_PASSWORD=' .env | cut -d= -f2-)
+          compose exec -T postgres psql -U aslivo_migration -d aslivo -q \
+            -c "ALTER ROLE aslivo_app WITH PASSWORD '${app_password}';"
+
       - name: Start the stack
         run: docker compose -f infra/docker/compose.yaml --env-file .env up -d --build
 
