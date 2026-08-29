@@ -7,6 +7,7 @@ export {
   type HoldOutcome,
   type ConfirmOutcome,
   type LockTarget,
+  type RequiredResource,
   type TransactionScope,
 } from './repositories/availability.repository';
 export {

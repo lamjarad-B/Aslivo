@@ -34,7 +34,19 @@ export interface HoldRequest {
 
 export type HoldOutcome =
   | { granted: true; holdId: string; expiresAt: Date }
-  | { granted: false; reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' };
+  | {
+      granted: false;
+      reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' | 'RESOURCE_UNAVAILABLE';
+      /** Which resource ran out, so the refusal can name it. */
+      resourceId?: string;
+    };
+
+/** A resource this departure needs, and how many units of it. */
+export interface RequiredResource {
+  resourceId: string;
+  units: number;
+  capacity: number;
+}
 
 export type ConfirmOutcome =
   | { confirmed: true }
@@ -96,8 +108,17 @@ export class AvailabilityRepository {
    */
   async holdSeats(request: HoldRequest): Promise<HoldOutcome> {
     const ttl = request.ttlSeconds ?? DEFAULT_HOLD_TTL_SECONDS;
+
+    // Resolved *before* the transaction opens, and therefore before any lock is
+    // taken. The lock order has to be decided from the complete target set:
+    // discovering a resource halfway through and locking it then would mean two
+    // transactions could take the same two locks in opposite orders, which is
+    // the deadlock the sorted ordering exists to make impossible.
+    const required = await this.requiredResources(request.slotId);
+
     const targets: LockTarget[] = [
       { kind: 'SLOT', id: request.slotId },
+      ...required.map((resource) => ({ kind: 'RESOURCE' as const, id: resource.resourceId })),
       ...(request.additionalTargets ?? []),
     ];
 
@@ -145,6 +166,25 @@ export class AvailabilityRepository {
         return { granted: false, reason: 'NOT_ENOUGH_SEATS' };
       }
 
+      // The resource is committed by the *first* booking on this departure and
+      // costs nothing thereafter: one minibus carries the whole group, and a
+      // second passenger does not need a second minibus. So this only bites
+      // when the departure has no allocation yet.
+      for (const resource of required) {
+        const claimed = await this.claimResource(tx, resource, request.slotId);
+
+        if (!claimed) {
+          // Rolls the whole transaction back, seats included. A departure that
+          // held seats it cannot run is worse than one that refused them: the
+          // traveller finds out at the meeting point.
+          return {
+            granted: false,
+            reason: 'RESOURCE_UNAVAILABLE',
+            resourceId: resource.resourceId,
+          };
+        }
+      }
+
       await tx.execute(sql`
         UPDATE availability_slots
         SET capacity_held = capacity_held + ${request.pax}, updated_at = now()
@@ -162,6 +202,150 @@ export class AvailabilityRepository {
       const hold = inserted[0]!;
       return { granted: true, holdId: hold.id, expiresAt: new Date(hold.expires_at) };
     });
+  }
+
+  /**
+   * The resources a departure needs, with their capacity.
+   *
+   * Read outside the transaction on purpose — see `holdSeats`. An experience
+   * that needs nothing returns an empty array, and every path below then costs
+   * nothing, which is what keeps the Phase 6 proof unchanged for the experiences
+   * that have no shared resources.
+   */
+  private async requiredResources(slotId: string): Promise<RequiredResource[]> {
+    const rows = await this.db.execute<{
+      resource_id: string;
+      units: number;
+      capacity: number;
+    }>(sql`
+      SELECT er.resource_id, er.units, r.capacity
+      FROM availability_slots s
+      JOIN experience_resources er ON er.experience_id = s.experience_id
+      JOIN resources r ON r.id = er.resource_id AND r.active
+      WHERE s.id = ${slotId}
+    `);
+
+    return rows.map((row) => ({
+      resourceId: row.resource_id,
+      units: Number(row.units),
+      capacity: Number(row.capacity),
+    }));
+  }
+
+  /**
+   * Commits one resource to a departure, if the overlapping window allows it.
+   *
+   * Called with the resource's advisory lock already held, so the sum below
+   * cannot move underneath the insert. Capacity above one is why this is a
+   * read-then-write under a lock rather than an `EXCLUDE` constraint: exclusion
+   * can forbid any overlap, but it cannot express "at most three at once".
+   */
+  private async claimResource(
+    tx: TransactionScope,
+    resource: RequiredResource,
+    slotId: string,
+  ): Promise<boolean> {
+    const existing = await tx.execute<{ id: string }>(sql`
+      SELECT id FROM resource_allocations
+      WHERE resource_id = ${resource.resourceId} AND slot_id = ${slotId}
+    `);
+
+    // Already committed by an earlier booking on this departure. The resource
+    // is consumed per departure, not per passenger.
+    if (existing[0]) return true;
+
+    // One statement: derive the window, sum what overlaps it, and insert only
+    // if there is room. Reading the window into TypeScript and binding it back
+    // would round-trip two timestamps through the driver for no benefit, and
+    // the check and the insert are already serialised by the advisory lock.
+    const inserted = await tx.execute<{ id: string }>(sql`
+      WITH win AS (
+        SELECT s.starts_at,
+               s.starts_at + make_interval(mins => e.duration_minutes) AS ends_at
+        FROM availability_slots s
+        JOIN experiences e ON e.id = s.experience_id
+        WHERE s.id = ${slotId}
+      ),
+      committed AS (
+        SELECT coalesce(sum(a.units), 0) AS units
+        FROM resource_allocations a, win
+        WHERE a.resource_id = ${resource.resourceId}
+          -- Half-open on both sides: a departure ending at ten and another
+          -- starting at ten do not overlap, and calling that a conflict would
+          -- refuse the back-to-back schedule every operator actually runs.
+          AND tstzrange(a.starts_at, a.ends_at, '[)')
+              && tstzrange(win.starts_at, win.ends_at, '[)')
+      )
+      INSERT INTO resource_allocations (resource_id, slot_id, units, starts_at, ends_at)
+      SELECT ${resource.resourceId}, ${slotId}, ${resource.units}, win.starts_at, win.ends_at
+      FROM win, committed
+      WHERE committed.units + ${resource.units} <= ${resource.capacity}
+      RETURNING id
+    `);
+
+    // No row means either the slot vanished or the resource is fully committed.
+    // Both are a refusal, and neither should grant it.
+    return inserted.length > 0;
+  }
+
+  /**
+   * Departures that cannot all run, because they need more of a resource than
+   * exists at the same moment (EF-212).
+   *
+   * Reports rather than prevents. An operator who blocks a slot externally, or
+   * reassigns a vehicle, can create a conflict without any booking passing
+   * through the lock above — and they need to be told, not silently refused
+   * later at the meeting point.
+   */
+  async resourceConflicts(operatorId: string): Promise<
+    {
+      resourceId: string;
+      resourceName: string;
+      capacity: number;
+      committed: number;
+      startsAt: Date;
+      endsAt: Date;
+      slotIds: string[];
+    }[]
+  > {
+    const rows = await this.db.execute<{
+      resource_id: string;
+      resource_name: string;
+      capacity: number;
+      committed: string;
+      starts_at: Date;
+      ends_at: Date;
+      slot_ids: string[];
+    }>(sql`
+      SELECT a.resource_id,
+             r.name                              AS resource_name,
+             r.capacity                          AS capacity,
+             sum(o.units)::text                  AS committed,
+             a.starts_at                         AS starts_at,
+             a.ends_at                           AS ends_at,
+             array_agg(o.slot_id)                AS slot_ids
+      FROM resource_allocations a
+      JOIN resources r ON r.id = a.resource_id
+      -- Every allocation of the same resource that overlaps this one, itself
+      -- included: the question is what is committed *during* this window.
+      JOIN resource_allocations o
+        ON o.resource_id = a.resource_id
+       AND tstzrange(o.starts_at, o.ends_at, '[)') && tstzrange(a.starts_at, a.ends_at, '[)')
+      WHERE r.operator_id = ${operatorId}
+      GROUP BY a.id, a.resource_id, r.name, r.capacity, a.starts_at, a.ends_at
+      HAVING sum(o.units) > r.capacity
+      ORDER BY a.starts_at
+    `);
+
+    return rows.map((row) => ({
+      resourceId: row.resource_id,
+      resourceName: row.resource_name,
+      capacity: Number(row.capacity),
+      committed: Number(row.committed),
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      slotIds: row.slot_ids,
+    }));
   }
 
   /**

@@ -313,3 +313,13 @@ export const disputeOutcome = pgEnum('dispute_outcome', [
 ]);
 
 export const incidentSeverity = pgEnum('incident_severity', ['MINOR', 'MAJOR', 'CRITICAL']);
+
+// -----------------------------------------------------------------------------
+// Shared resources
+// -----------------------------------------------------------------------------
+
+/**
+ * What a departure consumes besides seats. Shared across experiences: the
+ * constraint is the operator's fleet and roster, not any one listing.
+ */
+export const resourceKind = pgEnum('resource_kind', ['GUIDE', 'VEHICLE', 'VENUE', 'EQUIPMENT']);
