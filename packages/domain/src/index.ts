@@ -12,3 +12,4 @@ export * from './disputes/disputes';
 export * from './pricing/promotions';
 export * from './booking/reschedule';
 export * from './hotels/widget';
+export * from './booking/cart';

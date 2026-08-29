@@ -70,6 +70,26 @@ export const DEFAULT_HOLD_TTL_SECONDS = 15 * 60;
  */
 export type TransactionScope = Parameters<Parameters<Database['transaction']>[0]>[0];
 
+/**
+ * Refuses a cart from inside its transaction.
+ *
+ * Thrown rather than returned, because a Drizzle transaction callback that
+ * *returns* commits. A refusal expressed as a return value would leave the
+ * lines already held in the loop committed — the traveller charged for
+ * nothing, two operators holding seats for a booking that will never happen,
+ * and the all-or-nothing property that is the whole point of a cart quietly
+ * not holding.
+ */
+class CartRefused extends Error {
+  constructor(
+    readonly reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' | 'RESOURCE_UNAVAILABLE',
+    readonly slotId: string,
+  ) {
+    super();
+    this.name = 'CartRefused';
+  }
+}
+
 export class AvailabilityRepository {
   constructor(private readonly db: Database) {}
 
@@ -202,6 +222,146 @@ export class AvailabilityRepository {
       const hold = inserted[0]!;
       return { granted: true, holdId: hold.id, expiresAt: new Date(hold.expires_at) };
     });
+  }
+
+  /**
+   * Holds seats on several departures at once, or on none of them (EF-169).
+   *
+   * A cart is all-or-nothing. Holding two of three lines and telling the
+   * traveller to try the third again is worse than refusing outright: they have
+   * paid for nothing, two operators have seats blocked for a booking that will
+   * not happen, and the person now has to unpick it.
+   *
+   * The lock set is the union of every line's slot and every resource any of
+   * them needs, sorted once. That is what the sorted advisory ordering was
+   * designed for in Phase 6 — two carts sharing two operators in opposite order
+   * is precisely the deadlock a per-line loop walks into. The seat lock proven
+   * there is unchanged; a cart is simply a larger target set.
+   */
+  async holdCart(request: {
+    lines: { slotId: string; pax: number }[];
+    orderId?: string;
+    idempotencyKey?: string;
+    ttlSeconds?: number;
+  }): Promise<
+    | { granted: true; holds: { slotId: string; holdId: string }[]; expiresAt: Date }
+    | {
+        granted: false;
+        reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' | 'RESOURCE_UNAVAILABLE' | 'EMPTY_CART';
+        slotId?: string;
+      }
+  > {
+    if (request.lines.length === 0) return { granted: false, reason: 'EMPTY_CART' };
+
+    const ttl = request.ttlSeconds ?? DEFAULT_HOLD_TTL_SECONDS;
+
+    // Resolved before the transaction, for every line, so the complete target
+    // set is known before the first lock is taken.
+    const required = new Map<string, RequiredResource[]>();
+    for (const line of request.lines) {
+      required.set(line.slotId, await this.requiredResources(line.slotId));
+    }
+
+    const targets: LockTarget[] = [
+      ...request.lines.map((line) => ({ kind: 'SLOT' as const, id: line.slotId })),
+      ...[...required.values()]
+        .flat()
+        .map((resource) => ({ kind: 'RESOURCE' as const, id: resource.resourceId })),
+    ];
+
+    try {
+      return await this.db.transaction(async (tx) => {
+        await this.acquireLocks(tx, targets);
+
+        // A retried checkout must reuse its holds rather than take a second set.
+        //
+        // One key per line, derived from the cart's key and the departure, because
+        // `idempotency_key` is unique per hold — the cart is the unit of intent,
+        // but the row is the unit of the constraint. Derived rather than random so
+        // a retry computes exactly the same keys and finds its own holds.
+        const lineKeys = request.idempotencyKey
+          ? request.lines.map((line) => `${request.idempotencyKey}:${line.slotId}`)
+          : null;
+
+        if (lineKeys) {
+          const existing = await tx.execute<{ id: string; slot_id: string; expires_at: Date }>(sql`
+          SELECT id, slot_id, expires_at FROM capacity_holds
+          WHERE idempotency_key = ANY(${sql.param(lineKeys)}::text[]) AND released_at IS NULL
+        `);
+
+          if (existing.length > 0) {
+            return {
+              granted: true as const,
+              holds: existing.map((row) => ({ slotId: row.slot_id, holdId: row.id })),
+              expiresAt: new Date(existing[0]!.expires_at),
+            };
+          }
+        }
+
+        const holds: { slotId: string; holdId: string }[] = [];
+        let expiresAt: Date | null = null;
+
+        for (const [index, line] of request.lines.entries()) {
+          const locked = await tx.execute<{
+            capacity_total: number;
+            capacity_held: number;
+            capacity_booked: number;
+            capacity_external: number;
+            status: string;
+          }>(sql`
+          SELECT capacity_total, capacity_held, capacity_booked, capacity_external, status
+          FROM availability_slots WHERE id = ${line.slotId} FOR UPDATE
+        `);
+
+          const slot = locked[0];
+          // Thrown, never returned: a returned value commits, and the lines
+          // already held in this loop would stay held.
+          if (!slot || slot.status !== 'OPEN') throw new CartRefused('SLOT_NOT_OPEN', line.slotId);
+
+          const available =
+            Number(slot.capacity_total) -
+            Number(slot.capacity_held) -
+            Number(slot.capacity_booked) -
+            Number(slot.capacity_external);
+
+          if (available < line.pax) throw new CartRefused('NOT_ENOUGH_SEATS', line.slotId);
+
+          for (const resource of required.get(line.slotId) ?? []) {
+            if (!(await this.claimResource(tx, resource, line.slotId))) {
+              throw new CartRefused('RESOURCE_UNAVAILABLE', line.slotId);
+            }
+          }
+
+          await tx.execute(sql`
+          UPDATE availability_slots
+          SET capacity_held = capacity_held + ${line.pax}, updated_at = now()
+          WHERE id = ${line.slotId}
+        `);
+
+          const inserted = await tx.execute<{ id: string; expires_at: Date }>(sql`
+          INSERT INTO capacity_holds (slot_id, order_id, pax, idempotency_key, expires_at)
+          VALUES (${line.slotId}, ${request.orderId ?? null}, ${line.pax},
+                  ${lineKeys?.[index] ?? null},
+                  now() + ${sql.raw(`interval '${ttl} seconds'`)})
+          RETURNING id, expires_at
+        `);
+
+          const hold = inserted[0]!;
+          holds.push({ slotId: line.slotId, holdId: hold.id });
+          expiresAt ??= new Date(hold.expires_at);
+        }
+
+        return { granted: true as const, holds, expiresAt: expiresAt! };
+      });
+    } catch (error) {
+      // The transaction has already rolled back by the time this runs, so every
+      // line is released — including the ones that succeeded before the refusal.
+      if (error instanceof CartRefused) {
+        return { granted: false as const, reason: error.reason, slotId: error.slotId };
+      }
+
+      throw error;
+    }
   }
 
   /**

@@ -12,6 +12,10 @@
 
 ---
 
+> **Statut de chaque question :** voir [`questions-status.md`](questions-status.md). Ce document-ci
+> conserve le constat et le raisonnement ; celui-là dit ce qui est tranché, ce qui est en attente et
+> ce qui reste ouvert.
+
 ## A. Contradictions internes aux spécifications
 
 ### A1. `payment_webhooks` déclaré append-only mais porteur de colonnes mutables
