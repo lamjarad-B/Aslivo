@@ -323,3 +323,12 @@ export const incidentSeverity = pgEnum('incident_severity', ['MINOR', 'MAJOR', '
  * constraint is the operator's fleet and roster, not any one listing.
  */
 export const resourceKind = pgEnum('resource_kind', ['GUIDE', 'VEHICLE', 'VENUE', 'EQUIPMENT']);
+
+/**
+ * Who bears a promotional discount.
+ *
+ * `PLATFORM` is the default and the rule: an operator who discovers a marketing
+ * campaign reduced their payout stops trusting the platform. The other two
+ * exist only for campaigns an operator asked for.
+ */
+export const promotionFunding = pgEnum('promotion_funding', ['PLATFORM', 'OPERATOR', 'SHARED']);

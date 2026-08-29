@@ -54,8 +54,22 @@ export interface SaleInput {
   commissionCents: number;
   /** Rebate owed to the establishment, out of the platform's commission. */
   hotelRebateCents: number;
-  /** Funded by the platform, never deducted from the operator. */
+  /**
+   * The traveller's saving.
+   *
+   * Borne by the platform unless `operatorDiscountCents` says the operator
+   * agreed to co-fund a campaign they opted into.
+   */
   discountCents: number;
+  /**
+   * The operator's own share of that discount.
+   *
+   * Defaults to nothing, and that default is the rule rather than a
+   * convenience: an operator who discovers a marketing campaign reduced their
+   * payout stops trusting the platform. It is non-zero only where they chose
+   * the campaign — their own low season, their own offer.
+   */
+  operatorDiscountCents?: number;
   paidInCash: boolean;
 }
 
@@ -122,17 +136,38 @@ export function entriesForSale(input: SaleInput): LedgerEntryDraft[] {
     });
   }
 
-  // A promotion is a platform cost. Booking it against the operator would make
-  // their income depend on marketing decisions they had no part in.
+  // A promotion is a platform cost by default. Booking it against the operator
+  // would make their income depend on marketing decisions they had no part in.
   if (input.discountCents > 0) {
-    entries.push({
-      entityType: 'PLATFORM',
-      entityId: input.platformId,
-      direction: 'DEBIT',
-      type: 'DISCOUNT',
-      amountCents: input.discountCents,
-      description: 'Promotion funded by the platform',
-    });
+    const operatorShare = Math.min(input.operatorDiscountCents ?? 0, input.discountCents);
+    const platformShare = input.discountCents - operatorShare;
+
+    if (platformShare > 0) {
+      entries.push({
+        entityType: 'PLATFORM',
+        entityId: input.platformId,
+        direction: 'DEBIT',
+        type: 'DISCOUNT',
+        amountCents: platformShare,
+        description: 'Promotion funded by the platform',
+      });
+    }
+
+    // Written as its own entry rather than by reducing the SALE credit. The
+    // operator is still credited the agreed price, and what they chose to give
+    // up is visible beside it — so a payout query never has to reason about
+    // whether a sale amount was net or gross, and the operator can see exactly
+    // what their own campaign cost them.
+    if (operatorShare > 0) {
+      entries.push({
+        entityType: 'OPERATOR',
+        entityId: input.operatorId,
+        direction: 'DEBIT',
+        type: 'DISCOUNT',
+        amountCents: operatorShare,
+        description: 'Promotion co-funded by the operator',
+      });
+    }
   }
 
   // Cash the operator already took on site. Recorded as a debit so the next
