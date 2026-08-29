@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { FakePaymentProvider, PAYMENT_PROVIDER } from '@aslivo/integrations';
 import { PaymentService } from './payment.service';
 import { SettlementService } from './settlement.service';
+import { InvoicingService } from './invoicing.service';
 import { PaymentWebhookController } from './webhook.controller';
 
 /**
@@ -32,7 +33,8 @@ import { PaymentWebhookController } from './webhook.controller';
     },
     PaymentService,
     SettlementService,
+    InvoicingService,
   ],
-  exports: [PaymentService, SettlementService, PAYMENT_PROVIDER],
+  exports: [PaymentService, SettlementService, InvoicingService, PAYMENT_PROVIDER],
 })
 export class PaymentsModule {}

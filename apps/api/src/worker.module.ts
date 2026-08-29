@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from './database/database.module';
 import { RedisModule } from './redis/redis.module';
+import { StorageModule } from './storage/storage.module';
 import { ComplianceModule } from './compliance/compliance.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -23,6 +24,9 @@ import { CashModule } from './admin/cash.module';
   imports: [
     DatabaseModule,
     RedisModule,
+    // The voucher job archives the rendered PDF, so the worker needs storage
+    // just as the API does.
+    StorageModule,
     ComplianceModule,
     InventoryModule,
     NotificationsModule,

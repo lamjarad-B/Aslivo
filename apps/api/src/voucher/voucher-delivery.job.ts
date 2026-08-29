@@ -1,7 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { loadApiEnv } from '@aslivo/config';
-import { bookings, customers } from '@aslivo/database';
+import { bookings, customers, vouchers } from '@aslivo/database';
+import { OBJECT_STORAGE, type ObjectStorage } from '@aslivo/integrations';
 import { DATABASE, type Db } from '../database/database.module';
 import { NotificationService } from '../notifications/notification.service';
 import { VoucherPdfService } from './voucher-pdf.service';
@@ -32,6 +33,7 @@ export class VoucherDeliveryJob {
     private readonly vouchers: VoucherService,
     private readonly pdf: VoucherPdfService,
     private readonly notifications: NotificationService,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
   ) {
     this.webUrl = loadApiEnv().PUBLIC_WEB_URL;
   }
@@ -84,6 +86,37 @@ export class VoucherDeliveryJob {
       },
       voucher.qrPayload,
     );
+
+    // Archived before it is sent, and the row updated with where it went.
+    //
+    // `vouchers.pdf_url` existed from Phase 2 and nothing ever populated it, so
+    // the only copy of a voucher was the attachment in one inbox — and a
+    // traveller who deleted that email had no way back to it. Stored under a
+    // key derived from the booking, so a redelivery overwrites rather than
+    // accumulating a second copy of the same document.
+    const stored = await this.storage
+      .put({
+        key: `vouchers/${data.reference}.pdf`,
+        body: pdf,
+        contentType: 'application/pdf',
+      })
+      .catch((error: unknown) => {
+        // Never fatal. The booking is confirmed and paid; the attachment below
+        // is what the traveller actually receives, and an unreachable bucket
+        // must not stop it leaving.
+        this.logger.error(
+          { bookingId, err: error instanceof Error ? error.message : error },
+          'Could not archive the voucher; sending the attachment anyway',
+        );
+        return null;
+      });
+
+    if (stored) {
+      await this.db
+        .update(vouchers)
+        .set({ pdfUrl: stored.key })
+        .where(eq(vouchers.bookingId, bookingId));
+    }
 
     const link = `${this.webUrl}/${locale}/bon/${data.reference}/`;
     const body = renderBody(locale, {

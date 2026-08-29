@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { CashModule } from '../admin/cash.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { VoucherModule } from '../voucher/voucher.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ConciergeAuthController } from './concierge-auth.controller';
@@ -16,7 +17,7 @@ import { ConciergeService } from './concierge.service';
  * commission shown at the desk must be that hotel's.
  */
 @Module({
-  imports: [AuthModule, VoucherModule, NotificationsModule, CashModule],
+  imports: [AuthModule, VoucherModule, NotificationsModule, CashModule, PaymentsModule],
   controllers: [ConciergeAuthController, ConciergeController],
   providers: [ConciergeService],
   exports: [ConciergeService],

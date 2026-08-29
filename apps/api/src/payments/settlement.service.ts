@@ -9,6 +9,7 @@ import {
 } from '@aslivo/domain';
 import { DATABASE, type Db } from '../database/database.module';
 import { JobDispatcher } from '../queue/job-dispatcher.service';
+import { InvoicingService } from './invoicing.service';
 
 /**
  * Turning a captured payment into confirmed bookings.
@@ -61,6 +62,7 @@ export class SettlementService {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly jobs: JobDispatcher,
+    private readonly invoicing: InvoicingService,
   ) {
     this.availability = new AvailabilityRepository(db);
     this.ledger = new LedgerRepository(db);
@@ -168,6 +170,19 @@ export class SettlementService {
         await this.ledger.appendWithin(tx, entries, {
           orderId,
           bookingId: line.booking_id,
+        });
+
+        // Both documents, in the same transaction as the confirmation. A
+        // booking that is confirmed and paid while its invoices were never
+        // raised is a gap discovered at the end of a quarter, by which time the
+        // number that should have been used belongs to another sale.
+        await this.invoicing.issueForBooking(tx, {
+          bookingId: line.booking_id,
+          orderId,
+          grossAmountCents: Number(line.gross_amount_cents),
+          commissionCents: Number(line.commission_cents),
+          hotelRebateCents: 0,
+          discountCents: Number(line.discount_cents),
         });
 
         confirmed.push(line.booking_id);

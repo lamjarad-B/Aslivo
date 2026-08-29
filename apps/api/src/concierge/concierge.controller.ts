@@ -31,6 +31,7 @@ import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
 import { JobDispatcher } from '../queue/job-dispatcher.service';
 import { CashReconciliationJob } from '../admin/cash-reconciliation.job';
+import { InvoicingService } from '../payments/invoicing.service';
 import { ConciergeService } from './concierge.service';
 
 /**
@@ -57,6 +58,7 @@ export class ConciergeController {
     private readonly concierge: ConciergeService,
     private readonly jobs: JobDispatcher,
     private readonly cash: CashReconciliationJob,
+    private readonly invoicing: InvoicingService,
   ) {
     this.availability = new AvailabilityRepository(db);
     this.ledger = new LedgerRepository(db);
@@ -265,6 +267,18 @@ export class ConciergeController {
         await this.ledger.appendWithin(tx, entries, {
           orderId: order.id,
           bookingId: booking.id,
+        });
+
+        // Both invoices, beside the ledger entries they describe. A desk
+        // booking is a sale like any other: the operator invoices the guest,
+        // the platform invoices the operator for its commission.
+        await this.invoicing.issueForBooking(tx, {
+          bookingId: booking.id,
+          orderId: order.id,
+          grossAmountCents,
+          commissionCents: commission.commissionCents,
+          hotelRebateCents: commission.hotelCommissionCents,
+          discountCents: 0,
         });
 
         // What somebody is expected to physically hold, declared beside the
