@@ -186,6 +186,17 @@ export const RATE_LIMITS = {
    * expired — and it touches Redis, the same Redis that holds the seat locks.
    */
   logoutPerIp: { limit: 60, windowSeconds: 900 },
+
+  /**
+   * Reading a voucher, by reference and six-digit code.
+   *
+   * The reference is guessable — it comes from a sequence so support can take
+   * it over the phone — so the code is what makes the pair a credential. This
+   * budget is what keeps a million guesses against one reference out of reach.
+   * A traveller opens their own voucher a handful of times, including at a
+   * meeting point with poor signal, so the allowance is comfortable.
+   */
+  voucherRead: { limit: 30, windowSeconds: 900 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

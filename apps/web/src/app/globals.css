@@ -92,3 +92,141 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Catalogue layout.
+ *
+ * Grid with a minimum track width rather than fixed breakpoints, so the number
+ * of columns follows the space available — including when a reader zooms to
+ * 200 %, which WCAG 1.4.4 requires to work without a horizontal scrollbar.
+ */
+.cards {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1.5rem;
+}
+
+.card img {
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.card h2,
+.card h3 {
+  font-size: 1.1rem;
+  margin: 0.5rem 0 0.25rem;
+}
+
+/* Never colour alone: WCAG 1.4.1 — a reader who cannot distinguish it needs
+   the label to carry the meaning, which is why these read as sentences. */
+.meta,
+.muted {
+  color: #4a4a4a;
+  font-size: 0.9rem;
+}
+
+.price strong {
+  font-size: 1.15rem;
+}
+
+.filters ul,
+.badges,
+.departures {
+  list-style: none;
+  padding: 0;
+}
+
+.filters li {
+  display: inline-block;
+  margin: 0 0.75rem 0.5rem 0;
+}
+
+/* The current filter is marked with aria-current; this is the visible half of
+   the same statement, because a screen-reader-only cue helps nobody sighted. */
+.filters a[aria-current='page'] {
+  font-weight: 700;
+  text-decoration-thickness: 2px;
+}
+
+.departures li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.gallery {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.gallery img {
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+/*
+ * WCAG 2.5.5. A tap target of at least 44 px, because the booking links sit in
+ * a dense list on a phone and a mistap here books the wrong departure.
+ */
+.book {
+  display: inline-block;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.6rem 1rem;
+  border: 2px solid var(--colour-link);
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2rem;
+}
+
+/*
+ * The voucher.
+ *
+ * Read at a meeting point, on a phone, often in bright sun with a guide
+ * waiting. The short code is the largest thing on the page because it is what
+ * gets asked for when a scanner will not read a cracked screen.
+ */
+.voucher dt {
+  font-weight: 700;
+  margin-top: 1rem;
+}
+
+.voucher dd {
+  margin: 0.25rem 0 0;
+}
+
+.short-code {
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A 44 px target, because this is tapped one-handed while walking. */
+.call a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 0.6rem 0;
+}
+
+/* Never colour alone (WCAG 1.4.1): the word carries the meaning. */
+.scanned {
+  font-weight: 700;
+  border-left: 4px solid var(--colour-focus);
+  padding-left: 0.75rem;
+}

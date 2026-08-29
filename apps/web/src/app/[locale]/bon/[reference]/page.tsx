@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
+import type { TravellerLocale } from '@aslivo/seo';
 import { isTravellerLocale } from '@aslivo/seo';
+import { fetchVoucher, formatDeparture, formatDuration } from '@/lib/api';
 
 /**
  * The voucher.
@@ -11,9 +13,66 @@ import { isTravellerLocale } from '@aslivo/seo';
  * six-digit code that can be read out loud. No single failure should leave
  * someone stranded.
  *
- * Never indexed. It is a personal document reachable by reference, and a
- * search engine listing one would expose a customer's booking.
+ * Never indexed. It is a personal document, and a search engine listing one
+ * would expose a customer's booking.
+ *
+ * The **code is required**, and carried in the link. The reference alone comes
+ * from a sequence — a support agent has to be able to take it over the phone —
+ * so anyone holding one could count to the next. The pair is what the traveller
+ * actually has: both are in their email and on their PDF.
  */
+
+const COPY: Record<TravellerLocale, Record<string, string>> = {
+  fr: {
+    title: 'Bon d’échange',
+    reference: 'Référence',
+    code: 'Code à présenter',
+    departure: 'Départ',
+    travellers: 'Participants',
+    meeting: 'Point de rendez-vous',
+    operator: 'Opérateur',
+    call: 'En cas de problème, appelez',
+    offline: 'Ce bon reste consultable sans connexion une fois ouvert.',
+    scanned: 'Bon déjà utilisé',
+    missing: 'Ce lien est incomplet.',
+    missingHint:
+      'Ouvrez le lien reçu par courriel : il contient le code qui accompagne la référence.',
+    notFound: 'Bon introuvable.',
+    notFoundHint: 'Vérifiez la référence et le code, tels qu’ils figurent sur votre courriel.',
+  },
+  en: {
+    title: 'Voucher',
+    reference: 'Reference',
+    code: 'Code to present',
+    departure: 'Departure',
+    travellers: 'Travellers',
+    meeting: 'Meeting point',
+    operator: 'Operator',
+    call: 'If anything goes wrong, call',
+    offline: 'This voucher stays readable without a connection once opened.',
+    scanned: 'Already checked in',
+    missing: 'This link is incomplete.',
+    missingHint: 'Open the link from your email: it carries the code that goes with the reference.',
+    notFound: 'Voucher not found.',
+    notFoundHint: 'Check the reference and the code exactly as they appear in your email.',
+  },
+  es: {
+    title: 'Bono de canje',
+    reference: 'Referencia',
+    code: 'Código a presentar',
+    departure: 'Salida',
+    travellers: 'Participantes',
+    meeting: 'Punto de encuentro',
+    operator: 'Operador',
+    call: 'Si algo va mal, llame al',
+    offline: 'Este bono se puede consultar sin conexión una vez abierto.',
+    scanned: 'Ya validado',
+    missing: 'Este enlace está incompleto.',
+    missingHint: 'Abra el enlace de su correo: contiene el código que acompaña a la referencia.',
+    notFound: 'Bono no encontrado.',
+    notFoundHint: 'Compruebe la referencia y el código tal como aparecen en su correo.',
+  },
+};
 
 export function generateMetadata(): Metadata {
   return {
@@ -26,38 +85,101 @@ export function generateMetadata(): Metadata {
 
 export default async function VoucherPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; reference: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale, reference } = await params;
   if (!isTravellerLocale(locale)) notFound();
 
-  const labels =
-    locale === 'fr'
-      ? {
-          title: 'Bon d’échange',
-          reference: 'Référence',
-          offline: 'Ce bon reste consultable sans connexion.',
-          shortCodeHint: 'Si le scan est impossible, communiquez le code à six chiffres.',
-        }
-      : {
-          title: 'Voucher',
-          reference: 'Reference',
-          offline: 'This voucher stays readable without a connection.',
-          shortCodeHint: 'If scanning is not possible, read out the six-digit code.',
-        };
+  const query = await searchParams;
+  const copy = COPY[locale];
+  const code = typeof query['c'] === 'string' ? query['c'] : undefined;
 
-  // The booking is loaded in Phase 11, once the operator space can create one.
-  // Rendering a fabricated booking here would be a screen that demonstrates
-  // nothing and hides the work still to do.
+  // A missing code is told apart from a wrong one, and only here. The two are
+  // different problems for the reader — one is a truncated link, the other a
+  // mistyped code — and neither answer reveals anything: without a code there
+  // was nothing to look up.
+  if (!code) {
+    return (
+      <main id="contenu">
+        <h1>{copy['title']}</h1>
+        <p>{copy['missing']}</p>
+        <p>{copy['missingHint']}</p>
+      </main>
+    );
+  }
+
+  const voucher = await fetchVoucher(reference, code);
+
+  if (!voucher) {
+    return (
+      <main id="contenu">
+        <h1>{copy['title']}</h1>
+        <p>{copy['notFound']}</p>
+        <p>{copy['notFoundHint']}</p>
+      </main>
+    );
+  }
+
+  const pax = voucher.pax.adults + voucher.pax.children;
+
   return (
-    <main>
-      <h1>{labels.title}</h1>
-      <p>
-        {labels.reference} : <strong>{reference}</strong>
+    <main id="contenu" className="voucher">
+      <h1>{copy['title']}</h1>
+
+      {voucher.title ? <h2>{voucher.title}</h2> : null}
+
+      <dl>
+        <dt>{copy['reference']}</dt>
+        <dd>
+          <strong>{voucher.reference}</strong>
+        </dd>
+
+        {/*
+          The largest thing on the page. It is what a guide asks for when the
+          scanner will not read a cracked screen in the sun, and the reason the
+          code exists at all.
+        */}
+        <dt>{copy['code']}</dt>
+        <dd className="short-code">{voucher.shortCode}</dd>
+
+        <dt>{copy['departure']}</dt>
+        <dd>
+          {formatDeparture(voucher.startsAt, locale)} · {voucher.city} ·{' '}
+          {formatDuration(voucher.durationMinutes, locale)}
+        </dd>
+
+        <dt>{copy['travellers']}</dt>
+        <dd>
+          {voucher.customerName} — {pax}
+          {voucher.pax.infants > 0 ? ` (+${voucher.pax.infants})` : ''}
+        </dd>
+
+        {voucher.meetingInstructions ? (
+          <>
+            <dt>{copy['meeting']}</dt>
+            <dd>{voucher.meetingInstructions}</dd>
+          </>
+        ) : null}
+
+        <dt>{copy['operator']}</dt>
+        <dd>{voucher.operatorName}</dd>
+      </dl>
+
+      {/*
+        A real tel: link. Somebody reading this is standing at a meeting point
+        where the guide has not arrived, and asking them to retype a number is
+        the moment the page stops being useful.
+      */}
+      <p className="call">
+        {copy['call']} <a href={`tel:${voucher.operatorPhone}`}>{voucher.operatorPhone}</a>
       </p>
-      <p>{labels.offline}</p>
-      <p>{labels.shortCodeHint}</p>
+
+      {voucher.scannedAt ? <p className="scanned">{copy['scanned']}</p> : null}
+
+      <p className="muted">{copy['offline']}</p>
     </main>
   );
 }

@@ -1,7 +1,12 @@
 # ASLIVO — Feuille de route d'implémentation
 
-> **21 phases, de 0 à 20.** Phases 1 à 14 : V1, livrée et validée en production. Phases 15 à 20 :
-> V1.5 et les trois extensions V2 retenues.
+> **21 phases, de 0 à 20.** Phases 1 à 14 : V1. Phases 15 à 20 : V1.5 et les trois extensions V2
+> retenues.
+>
+> **Rien n'est en production.** Cet en-tête a longtemps affirmé le contraire — « V1, livrée et
+> validée en production » — alors que dix critères sur douze seulement sont prouvés, sur une pile
+> Docker locale. L'état réel et vérifié est dans
+> [`acceptance-v1.md`](../traceability/acceptance-v1.md), qui est la seule référence.
 >
 > **Chaque phase doit être explicitement autorisée avant de commencer.** Une phase n'est jamais
 > déclarée terminée si le build échoue, si le typecheck échoue, si les migrations échouent, si un

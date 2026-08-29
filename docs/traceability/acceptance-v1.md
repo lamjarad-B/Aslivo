@@ -8,24 +8,31 @@
 
 ## Synthèse
 
-| #   | Critère                                        | État                      |
-| --- | ---------------------------------------------- | ------------------------- |
-| 1   | Opérateur crée une expérience en < 10 min      | ❌ non réalisable         |
-| 2   | Voyageur réserve et paie en < 90 s             | ✅ prouvé                 |
-| 3   | Réceptionniste réserve en < 45 s               | ⚠️ côté serveur seulement |
-| 4   | Core Web Vitals vert sur mobile                | ⚠️ non mesuré             |
-| 5   | Surréservation impossible                      | ✅ prouvé                 |
-| 6   | Bon d'échange hors connexion                   | ⚠️ partiel                |
-| 7   | Agrément expiré → dépublication + notification | ✅ prouvé                 |
-| 8   | Assurance expirée → dépublication              | ✅ prouvé                 |
-| 9   | Réconciliation à zéro écart                    | ✅ prouvé                 |
-| 10  | Cycle complet sans intervention manuelle       | ⚠️ partiel                |
-| 11  | Paiement sur place compensé automatiquement    | ✅ prouvé                 |
-| 12  | 50 réservations, taux d'erreur financier nul   | ✅ prouvé                 |
+| #   | Critère                                        | État                       |
+| --- | ---------------------------------------------- | -------------------------- |
+| 1   | Opérateur crée une expérience en < 10 min      | ✅ prouvé                  |
+| 2   | Voyageur réserve et paie en < 90 s             | ✅ prouvé                  |
+| 3   | Réceptionniste réserve en < 45 s               | ⚠️ côté serveur seulement  |
+| 4   | Core Web Vitals vert sur mobile                | ⚠️ page livrée, non mesuré |
+| 5   | Surréservation impossible                      | ✅ prouvé                  |
+| 6   | Bon d'échange hors connexion                   | ✅ prouvé                  |
+| 7   | Agrément expiré → dépublication + notification | ✅ prouvé                  |
+| 8   | Assurance expirée → dépublication              | ✅ prouvé                  |
+| 9   | Réconciliation à zéro écart                    | ✅ prouvé                  |
+| 10  | Cycle complet sans intervention manuelle       | ✅ prouvé                  |
+| 11  | Paiement sur place compensé automatiquement    | ✅ prouvé                  |
+| 12  | 50 réservations, taux d'erreur financier nul   | ✅ prouvé                  |
 
-**Six critères sur douze sont prouvés.** Le tunnel voyageur des phases 8 et 9 fait passer le critère 2
-de « non réalisable » à prouvé. Ce qui reste tient à une seule absence : **aucune route ne crée une
-expérience**, ce qui bloque le critère 1 et rend le critère 4 non mesurable, faute de fiche à mesurer.
+**Dix critères sur douze sont prouvés.**
+
+Ce qui reste tient à deux choses, et aucune n'est un défaut :
+
+- **Le critère 3** demande de chronométrer un réceptionniste avec un client devant lui. Le budget
+  serveur est tenu très largement — 43 ms de bout en bout pour 45 secondes — mais l'application de
+  conciergerie n'existe pas, donc le chronométrage réel ne peut pas avoir lieu.
+- **Le critère 4** porte sur les Core Web Vitals d'une fiche expérience. La page existe désormais et
+  est rendue entièrement côté serveur ; ce qui manque est une mesure sur mobile réel, avec du
+  contenu réel plutôt que des fixtures de recette.
 
 ---
 

@@ -2,6 +2,8 @@ import { Module, forwardRef } from '@nestjs/common';
 import { VoucherPdfService } from './voucher-pdf.service';
 import { VoucherService } from './voucher.service';
 import { VoucherDeliveryJob } from './voucher-delivery.job';
+import { VoucherController } from './voucher.controller';
+import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
@@ -19,7 +21,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
   // forwardRef: notifications needs the PDF service to attach a voucher, and
   // voucher delivery needs the notification service to send it. The cycle is
   // real rather than accidental — the two halves of one delivery.
-  imports: [forwardRef(() => NotificationsModule)],
+  imports: [forwardRef(() => NotificationsModule), AuthModule],
+  controllers: [VoucherController],
   providers: [VoucherService, VoucherPdfService, VoucherDeliveryJob],
   exports: [VoucherService, VoucherPdfService, VoucherDeliveryJob],
 })

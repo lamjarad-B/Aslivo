@@ -118,7 +118,11 @@ export class VoucherDeliveryJob {
         .where(eq(vouchers.bookingId, bookingId));
     }
 
-    const link = `${this.webUrl}/${locale}/bon/${data.reference}/`;
+    // The code travels in the link, because the reference alone is guessable:
+    // it comes from a sequence so support can take it over the phone. The pair
+    // is what makes the URL a credential, and Referrer-Policy: no-referrer on
+    // the page is what stops it leaking to every third party it touches.
+    const link = `${this.webUrl}/${locale}/bon/${data.reference}/?c=${data.shortCode}`;
     const body = renderBody(locale, {
       customerName: data.customerName,
       reference: data.reference,
