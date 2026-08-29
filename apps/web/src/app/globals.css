@@ -1,0 +1,94 @@
+/*
+ * Baseline styles, written against WCAG 2.1 AA (ENF-07).
+ *
+ * Deliberately small. Everything here exists because a browser default fails a
+ * success criterion, or because a rule people commonly add breaks one — not to
+ * establish a visual identity, which belongs with the catalogue pages when they
+ * are built.
+ */
+
+:root {
+  /*
+   * Text on background: 15.3:1. AA asks 4.5:1 for body text, and the margin is
+   * deliberate — the reserve is what survives a designer darkening the
+   * background later without re-measuring.
+   */
+  --colour-text: #1a1a1a;
+  --colour-background: #ffffff;
+  /* 5.9:1 on white, so links pass AA as body text, not merely as large text. */
+  --colour-link: #0b5c8a;
+  --colour-focus: #b8442a;
+}
+
+/*
+ * WCAG 1.4.12. Line height at least 1.5, and spacing that survives a reader
+ * overriding it: fixed heights on text containers are what break that override,
+ * so none are declared here.
+ */
+body {
+  margin: 0;
+  color: var(--colour-text);
+  background: var(--colour-background);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 42rem;
+  padding: 1.5rem;
+}
+
+a {
+  color: var(--colour-link);
+}
+
+/*
+ * WCAG 2.4.7 and 2.4.11. Never `outline: none`.
+ *
+ * Removing the focus ring is the single most common accessibility regression on
+ * the web, and it makes a site unusable by keyboard while looking perfect to
+ * the person who removed it. The offset keeps the ring off the glyphs so it
+ * stays visible against text of any colour.
+ */
+:focus-visible {
+  outline: 3px solid var(--colour-focus);
+  outline-offset: 2px;
+}
+
+/*
+ * WCAG 2.4.1. Visually hidden until focused, never `display: none`.
+ *
+ * A skip link removed from the layout with `display: none` is also removed from
+ * the tab order, so it can never be focused and never appears — which is the
+ * bug that makes most skip links decorative. Clipping keeps it focusable.
+ */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  padding: 0.75rem 1rem;
+  background: var(--colour-background);
+  color: var(--colour-text);
+  z-index: 100;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+/*
+ * WCAG 2.3.3. Honour a reader who has asked for less motion.
+ *
+ * Declared now, before any animation exists, because the rule that gets
+ * forgotten is the one added after the animation it was meant to govern.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -4,6 +4,7 @@ import { DisputesModule } from '../disputes/disputes.module';
 import { ReviewsModule } from '../reviews/reviews.module';
 import { AdminController } from './admin.controller';
 import { ReconciliationService } from './reconciliation.service';
+import { CashModule } from './cash.module';
 
 /**
  * The back-office.
@@ -17,7 +18,7 @@ import { ReconciliationService } from './reconciliation.service';
   // modules' services rather than with its own queries: both recompute
   // something afterwards — an operator's standing, a ledger entry — and a
   // second path would eventually skip it.
-  imports: [AuthModule, ReviewsModule, DisputesModule],
+  imports: [AuthModule, ReviewsModule, DisputesModule, CashModule],
   controllers: [AdminController],
   providers: [ReconciliationService],
   exports: [ReconciliationService],

@@ -121,15 +121,26 @@ export type CreateOrder = z.infer<typeof createOrderSchema>;
 /**
  * How the traveller pays.
  *
- * Card only, and the omission of `CASH_ONSITE` is deliberate rather than
- * unfinished. Cash on site is genuinely the Moroccan norm and the concierge
- * desk offers it — but there a receptionist has seen the guest and the room
- * folio is recourse. On the open web there is neither, and the guarantee that
- * would replace them, a card imprint above 1 500 MAD, is open question B2 and
- * has no provider behind it. Offering cash here would let anyone hold seats on
- * any departure, anonymously and without limit, at no cost to themselves.
+ * Card and Moroccan e-wallets (EF-164). A wallet is not a convenience here: a
+ * large part of the domestic market holds no international card, and a funnel
+ * that accepts only cards excludes resident travellers from a platform whose
+ * resident pricing exists precisely to serve them.
+ *
+ * All three settle identically — an intent, a redirect, a signed callback — so
+ * the wallet needs no separate path through the ledger. Only the provider that
+ * captures differs.
+ *
+ * The omission of `CASH_ONSITE` is deliberate rather than unfinished. Cash on
+ * site is genuinely the Moroccan norm and the concierge desk offers it — but
+ * there a receptionist has seen the guest and the room folio is recourse. On
+ * the open web there is neither, and the guarantee that would replace them, a
+ * card imprint above 1 500 MAD, is open question B2 and has no provider behind
+ * it. Offering cash here would let anyone hold seats on any departure,
+ * anonymously and without limit, at no cost to themselves.
  */
-export const checkoutPaymentMethodSchema = z.enum(['CARD_INTL', 'CARD_MA']);
+export const checkoutPaymentMethodSchema = z.enum(['CARD_INTL', 'CARD_MA', 'WALLET_MA']);
+
+export type CheckoutPaymentMethod = z.infer<typeof checkoutPaymentMethodSchema>;
 
 export const startPaymentSchema = z.object({
   method: checkoutPaymentMethodSchema,

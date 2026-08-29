@@ -156,13 +156,27 @@ export const cashCollections = pgTable(
     collectedByType: collectedByType('collected_by_type').notNull(),
     collectedById: uuid('collected_by_id').notNull(),
     amountCents: moneyCents('amount_cents').notNull(),
+    /** Quoted to a person chasing a discrepancy; the id alone is unusable. */
+    bookingReference: text('booking_reference'),
     declaredAt: timestamp('declared_at', { withTimezone: true }).notNull().defaultNow(),
     reconciledAt: timestamp('reconciled_at', { withTimezone: true }),
     status: cashCollectionStatus('status').notNull().default('DECLARED'),
+    /**
+     * Why the nightly sweep could not settle this one.
+     *
+     * Written by the job, read by a person. A status says somebody must look;
+     * this says what they are looking for — the difference between a queue
+     * somebody works and a queue somebody stops opening.
+     */
+    discrepancyReason: text('discrepancy_reason'),
     ...timestamps(),
   },
   (table) => [
     check('cash_collections_amount_positive', sql`${table.amountCents} > 0`),
+    // One per booking: the confirmation path is reached from a webhook, and
+    // providers redeliver by design. Without this a redelivery declares the
+    // same cash twice.
+    unique('cash_collections_booking_unique').on(table.bookingId),
     index('cash_collections_booking_idx').on(table.bookingId),
     index('cash_collections_status_idx').on(table.status, table.declaredAt),
   ],

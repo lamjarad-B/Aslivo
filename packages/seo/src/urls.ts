@@ -7,7 +7,22 @@
  * accumulated against it.
  */
 
-export const TRAVELLER_LOCALES = ['fr', 'en'] as const;
+/**
+ * Locales served to travellers.
+ *
+ * Spanish joins in Phase 20 (EF-323). It is not a translation exercise: Spain
+ * is the second source market after France, it arrives overwhelmingly through
+ * the north — Tanger, Tétouan, Chefchaouen — and it is the market where a
+ * competitor listing in Spanish outranks a better experience listed only in
+ * French. Adding it here is what makes every canonical, every hreflang cluster
+ * and every sitemap entry include it, because all three derive from this list.
+ *
+ * Arabic is deliberately absent. It is served in the operator space, where the
+ * interface is right-to-left throughout; adding it to the traveller site means
+ * an RTL layout for the whole public catalogue, which is scope of its own and
+ * excluded.
+ */
+export const TRAVELLER_LOCALES = ['fr', 'en', 'es'] as const;
 export type TravellerLocale = (typeof TRAVELLER_LOCALES)[number];
 
 /** French first: it is 29 % of arrivals and the structural advantage. */

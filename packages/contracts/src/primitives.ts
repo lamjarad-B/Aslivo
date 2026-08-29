@@ -24,8 +24,15 @@ export const basisPointsSchema = z.number().int().min(0).max(10_000);
 
 export const currencySchema = z.enum(['MAD', 'EUR', 'USD', 'GBP']);
 
-/** Traveller-facing languages in the committed scope. */
-export const travellerLanguageSchema = z.enum(['fr', 'en']);
+/**
+ * Traveller-facing languages in the committed scope.
+ *
+ * Spanish from Phase 20 (EF-323). Arabic is deliberately absent: it is served
+ * in the operator space, where the interface is right-to-left throughout, and
+ * adding it here would mean an RTL layout for the whole public catalogue.
+ */
+export const travellerLanguageSchema = z.enum(['fr', 'en', 'es']);
+export type TravellerLanguage = z.infer<typeof travellerLanguageSchema>;
 
 /** Operator-facing languages. */
 export const operatorLanguageSchema = z.enum(['fr', 'ar']);

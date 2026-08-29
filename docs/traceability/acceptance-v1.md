@@ -39,23 +39,23 @@ ligne refusée entraîne toute la commande, et qu'annuler mardi laisse jeudi int
 
 Ce que la recette prouve, du catalogue au registre :
 
-| Étape         | Ce qui est vérifié                                                                       |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| Catalogue     | recherche, filtre de prix, fiche, départs tarifés ; une expérience dépubliée répond 404  |
+| Étape         | Ce qui est vérifié                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------- |
+| Catalogue     | recherche, filtre de prix, fiche, départs tarifés ; une expérience dépubliée répond 404   |
 | Devis         | total exact, **aucune place réservée**, code inconnu refusé avec son motif                |
 | Commande      | quatre places retenues, échéance posée ; une soumission rejouée rend **la même** commande |
 | Paiement      | intention créée au montant du panier                                                      |
 | Rappel        | mal signé → 200 sans effet ; signé → confirmation ; **rejoué → aucune seconde écriture**  |
 | Confirmation  | chaque opérateur crédité de sa ligne, commission à 20 %, débits et crédits appariés       |
 | Bon d'échange | un bon émis par ligne, par le worker, hors du chemin de paiement                          |
-| Annulation    | une ligne annulée et remboursée, **l'autre intacte**, la place rendue au stock             |
-| Tout ou rien  | un panier dont une ligne ne passe pas ne laisse **aucune place** derrière                  |
-| Accès         | la référence client — séquentielle — **n'ouvre pas** la commande                           |
+| Annulation    | une ligne annulée et remboursée, **l'autre intacte**, la place rendue au stock            |
+| Tout ou rien  | un panier dont une ligne ne passe pas ne laisse **aucune place** derrière                 |
+| Accès         | la référence client — séquentielle — **n'ouvre pas** la commande                          |
 
 ### Trois défauts trouvés en éprouvant le tunnel
 
 **La clé d'idempotence des blocages était unique sans condition.** Un blocage libéré gardait sa clé
-pour toujours, donc *tout* nouvel essai après un échec était refusé — définitivement. Le voyageur
+pour toujours, donc _tout_ nouvel essai après un échec était refusé — définitivement. Le voyageur
 n'avait d'autre issue que de recommencer un panier neuf. Corrigé en migration 0012 : la contrainte
 porte désormais sur les blocages **vivants**, ce qu'elle a toujours voulu dire.
 
@@ -227,8 +227,7 @@ sont prouvés, et ce sont ceux dont une correction tardive coûterait le plus ch
 Limites connues du tunnel, énoncées plutôt que masquées :
 
 - **La mise en file d'un bon est silencieuse en cas d'échec.** Elle est délibérément avalée sur le
-  chemin de paiement : un Redis injoignable ne doit pas transformer un paiement encaissé en erreur
-  500. La conséquence est qu'un bon peut être perdu sans que le voyageur le sache, avec pour seule
+  chemin de paiement : un Redis injoignable ne doit pas transformer un paiement encaissé en erreur 500. La conséquence est qu'un bon peut être perdu sans que le voyageur le sache, avec pour seule
   trace une ligne de journal en niveau `error`. Le bon reste consultable depuis l'URL de commande.
 - **Le paiement en espèces est refusé sur le web.** Au comptoir un réceptionniste a vu le client et
   la note de chambre fait recours ; sur le web ouvert il n'y a ni l'un ni l'autre, et la garantie qui
@@ -241,3 +240,11 @@ Limites connues du tunnel, énoncées plutôt que masquées :
 
 Reprendre la vérification après chaque lot : `pnpm run test:acceptance`, `pnpm run test:funnel`,
 `pnpm run test:load`, et la campagne d'intégration.
+
+**Sur une base partagée, l'ordre compte.** La réconciliation porte sur une journée entière, donc sur
+toute réservation écrite ce jour-là — y compris les fixtures que la campagne d'intégration insère
+directement en base. Les tests de déplacement de date (phase 17) créent des réservations `CONFIRMED`
+sans écriture comptable, parce qu'ils éprouvent le verrou de jauge et non le registre ; les compter
+laisse la journée en écart pour une raison qui ne concerne pas le code. Les recettes se lancent donc
+sur une base réinitialisée, ou sur une base distincte de celle des tests d'intégration. Le script le
+signale de lui-même en annonçant les réservations déjà présentes.

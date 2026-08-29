@@ -30,6 +30,7 @@ import { AllowPrincipals } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
 import { JobDispatcher } from '../queue/job-dispatcher.service';
+import { CashReconciliationJob } from '../admin/cash-reconciliation.job';
 import { ConciergeService } from './concierge.service';
 
 /**
@@ -55,6 +56,7 @@ export class ConciergeController {
     @Inject(DATABASE) private readonly db: Db,
     private readonly concierge: ConciergeService,
     private readonly jobs: JobDispatcher,
+    private readonly cash: CashReconciliationJob,
   ) {
     this.availability = new AvailabilityRepository(db);
     this.ledger = new LedgerRepository(db);
@@ -264,6 +266,26 @@ export class ConciergeController {
           orderId: order.id,
           bookingId: booking.id,
         });
+
+        // What somebody is expected to physically hold, declared beside the
+        // entry that debits it (EF-211b).
+        //
+        // The ledger's CASH_OFFSET records the *expectation*; this is what the
+        // nightly sweep reconciles against the scan, so an operator who never
+        // ran the departure — or who was never debited for the money — is found
+        // by a job rather than by an accountant noticing months later.
+        if (body.paymentMethod === 'CASH_ONSITE' || body.paymentMethod === 'HOTEL_FOLIO') {
+          await this.cash.declareWithin(tx, {
+            bookingId: booking.id,
+            bookingReference: booking.reference,
+            // A folio charge is collected by the establishment; cash at the
+            // meeting point by the operator. Different parties, different
+            // conversation when it does not reconcile.
+            collectedByType: body.paymentMethod === 'HOTEL_FOLIO' ? 'HOTEL' : 'OPERATOR',
+            collectedById: body.paymentMethod === 'HOTEL_FOLIO' ? hotelId : slot.operatorId,
+            amountCents: grossAmountCents,
+          });
+        }
 
         return {
           bookingId: booking.id,

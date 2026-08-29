@@ -105,3 +105,39 @@ export const catalogDeparturesSchema = z.object({
 });
 
 export type CatalogDepartures = z.infer<typeof catalogDeparturesSchema>;
+
+/**
+ * A map viewport (EF-146).
+ *
+ * A rectangle, resolved by PostGIS against the GIST index on meeting points.
+ * The alternative — fetching a city and filtering in the browser — sends every
+ * experience in Marrakech to a phone to draw the eleven pins on screen.
+ *
+ * The span is capped at ten degrees, roughly the country. A viewport wider than
+ * that is not a map gesture, it is a request for the whole catalogue with
+ * coordinates attached.
+ */
+export const mapViewportSchema = z
+  .object({
+    west: z.coerce.number().min(-180).max(180),
+    south: z.coerce.number().min(-90).max(90),
+    east: z.coerce.number().min(-180).max(180),
+    north: z.coerce.number().min(-90).max(90),
+    lang: travellerLanguageSchema.default('fr'),
+  })
+  .refine((box) => box.west < box.east && box.south < box.north, {
+    message: 'The south-west corner must be below and left of the north-east corner',
+  })
+  .refine((box) => box.east - box.west <= 10 && box.north - box.south <= 10, {
+    message: 'The viewport may span at most ten degrees',
+  });
+
+export type MapViewport = z.infer<typeof mapViewportSchema>;
+
+/** How many recommendations a fiche carries. */
+export const relatedQuerySchema = z.object({
+  lang: travellerLanguageSchema.default('fr'),
+  limit: z.coerce.number().int().min(1).max(12).default(4),
+});
+
+export type RelatedQuery = z.infer<typeof relatedQuerySchema>;

@@ -8,6 +8,7 @@ import {
 } from './structured-data';
 import {
   DEFAULT_LOCALE,
+  TRAVELLER_LOCALES,
   buildAlternates,
   buildCanonical,
   buildPath,
@@ -57,9 +58,14 @@ describe('URL construction', () => {
   it('recognises only the locales actually served', () => {
     expect(isTravellerLocale('fr')).toBe(true);
     expect(isTravellerLocale('en')).toBe(true);
-    // Spanish arrives in Phase 20; Arabic RTL is out of scope entirely.
-    expect(isTravellerLocale('es')).toBe(false);
+    // Spanish arrived in Phase 20 (EF-323): the second source market, arriving
+    // through the north.
+    expect(isTravellerLocale('es')).toBe(true);
+    // Arabic stays out. It is served in the operator space, where the whole
+    // interface is right-to-left; adding it here means an RTL layout for the
+    // entire public catalogue, which is scope of its own.
     expect(isTravellerLocale('ar')).toBe(false);
+    expect(isTravellerLocale('de')).toBe(false);
   });
 });
 
@@ -67,7 +73,10 @@ describe('hreflang', () => {
   const alternates = buildAlternates(SITE, { destination: 'marrakech' });
 
   it('declares every served locale', () => {
-    expect(alternates.map((a) => a.hreflang)).toEqual(['fr', 'en', 'x-default']);
+    // Derived from TRAVELLER_LOCALES rather than listed again: a locale added
+    // to the platform and forgotten here would ship a hreflang cluster that
+    // omits it, and a cluster that is not reciprocal is ignored entirely.
+    expect(alternates.map((a) => a.hreflang)).toEqual(['fr', 'en', 'es', 'x-default']);
   });
 
   it('points x-default at the primary market', () => {
@@ -80,8 +89,17 @@ describe('hreflang', () => {
   it('is reciprocal — every alternate resolves to a real page path', () => {
     // A page declaring an alternate that does not declare it back is ignored,
     // and the whole cluster loses the signal.
+    //
+    // The locale set is derived rather than written out again. Spelling it here
+    // makes adding a locale fail this test for the wrong reason — the cluster
+    // is correct, the expectation is stale — and the fix is to edit the
+    // expectation, which is how a test stops checking anything.
+    const pattern = new RegExp(
+      `^https://aslivo\\.example/(${TRAVELLER_LOCALES.join('|')})/marrakech/$`,
+    );
+
     for (const alternate of alternates) {
-      expect(alternate.href).toMatch(/^https:\/\/aslivo\.example\/(fr|en)\/marrakech\/$/);
+      expect(alternate.href, alternate.hreflang).toMatch(pattern);
     }
   });
 

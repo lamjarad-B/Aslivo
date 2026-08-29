@@ -13,3 +13,4 @@ export * from './pricing/promotions';
 export * from './booking/reschedule';
 export * from './hotels/widget';
 export * from './booking/cart';
+export * from './finance/cash';

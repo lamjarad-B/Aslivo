@@ -22,6 +22,7 @@ export const JOB_NAMES = {
   renderVoucherPdf: 'render-voucher-pdf',
   prearrivalMessages: 'prearrival-messages',
   prearrivalPurge: 'prearrival-purge',
+  cashReconciliation: 'cash-reconciliation',
 } as const;
 
 /**
@@ -89,6 +90,16 @@ export const SCHEDULES = [
     // 03:30, right after the compliance sweep. Deleting personal data is not
     // something to run only when somebody remembers.
     pattern: '30 3 * * *',
+    timezone: 'Africa/Casablanca',
+  },
+  {
+    queue: QUEUE_NAMES.compliance,
+    name: JOB_NAMES.cashReconciliation,
+    jobId: 'compliance:cash-reconciliation',
+    // 04:00 Africa/Casablanca, after the day's last departures have been
+    // scanned and their guides have got back to signal. Running it in the
+    // evening would raise every departure still out on the road.
+    pattern: '0 4 * * *',
     timezone: 'Africa/Casablanca',
   },
 ] as const;

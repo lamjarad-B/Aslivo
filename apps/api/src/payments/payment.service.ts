@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import type { StartPayment } from '@aslivo/contracts';
+import type { CheckoutPaymentMethod, StartPayment } from '@aslivo/contracts';
 import { PAYMENT_PROVIDER, type PaymentEvent, type PaymentProvider } from '@aslivo/integrations';
 import { loadApiEnv } from '@aslivo/config';
 import { ApiException } from '../common';
@@ -16,10 +16,21 @@ import { SettlementService } from './settlement.service';
  * captured payment confirms exactly one order.
  */
 
-/** Which provider settles a given method. */
-const PROVIDER_FOR: Record<string, string> = {
+/**
+ * Which provider settles a given method.
+ *
+ * A total map over the methods the funnel accepts, so adding one without
+ * deciding who captures it fails at the boundary rather than inserting a null
+ * provider on a payment row.
+ *
+ * `WALLET_MA` (EF-164) settles through the same intent-redirect-callback shape
+ * as a card, which is why it needs no separate path through the ledger — only
+ * a different capturing provider.
+ */
+const PROVIDER_FOR: Record<CheckoutPaymentMethod, string> = {
   CARD_MA: 'CMI',
   CARD_INTL: 'INTL_GATEWAY',
+  WALLET_MA: 'WALLET_MA',
 };
 
 export interface PaymentStart {

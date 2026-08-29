@@ -153,6 +153,14 @@ export const experienceMedia = pgTable(
     position: integer('position').notNull().default(0),
     altFr: text('alt_fr'),
     altEn: text('alt_en'),
+    /**
+     * Spanish alternative text (EF-323).
+     *
+     * A screen reader announces alt text in the page's declared language, so a
+     * French string under `lang="es"` is read with Spanish phonetics and is
+     * unintelligible — a WCAG 1.1.1 failure rather than a cosmetic gap.
+     */
+    altEs: text('alt_es'),
     width: integer('width'),
     height: integer('height'),
     /** Charter checks need the orientation; both are required per experience. */

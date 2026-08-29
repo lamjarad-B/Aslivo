@@ -200,7 +200,23 @@ jobs:
         run: |
           set -e
           curl -fsS http://localhost:3101/health/live  | grep -q '"status":"ok"'
-          curl -fsS http://localhost:3101/health/ready | grep -q '"ready":true'
+
+          # Readiness is a state that *becomes* true, and the container health
+          # check watches /health/live — so a container can be healthy while its
+          # dependency connections are still warming. Asking once, the instant
+          # compose reports healthy, tests the timing rather than the endpoint.
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://localhost:3101/health/ready | grep -q '"ready":true'; then
+              break
+            fi
+            if [ "$attempt" = "20" ]; then
+              echo "::error::API never became ready:"
+              curl -sS http://localhost:3101/health/ready || true
+              exit 1
+            fi
+            sleep 2
+          done
+
           curl -fsS http://localhost:3100/api/health/  | grep -q '"status":"ok"'
 
           # The bare root carries no content of its own and must redirect
@@ -216,12 +232,20 @@ jobs:
           # usable without any client-side JavaScript.
           curl -fsS http://localhost:3100/fr/ | grep -q '<h1>'
           curl -fsS http://localhost:3100/en/ | grep -q '<h1>'
+          # Spanish from Phase 20 (EF-323).
+          curl -fsS http://localhost:3100/es/ | grep -q '<h1>'
+
+          # The document language must match what is served, or a screen reader
+          # announces Spanish copy with French phonetics (WCAG 3.1.1).
+          curl -fsS http://localhost:3100/es/ | grep -q '<html lang="es"'
 
           # The language cluster must be present and reciprocal, or search
           # engines discard it entirely. Attribute matching is case-insensitive
           # because React emits `hrefLang`.
           curl -fsS http://localhost:3100/fr/ | grep -qi 'hreflang="en"'
+          curl -fsS http://localhost:3100/fr/ | grep -qi 'hreflang="es"'
           curl -fsS http://localhost:3100/en/ | grep -qi 'hreflang="fr"'
+          curl -fsS http://localhost:3100/es/ | grep -qi 'hreflang="fr"'
 
           # Reviews exist as a feature, but the home page carries no experience
           # and so must carry no rating. A placeholder score is markup that does
@@ -254,8 +278,17 @@ jobs:
           # sent from a different one.
           curl -fsS http://localhost:3102/ | grep -q '<div id="root">'
           curl -fsS http://localhost:3102/healthz | grep -q 'ok'
-          curl -fsS http://localhost:3102/api/v1/auth/refresh -X POST -o /dev/null -w '%{http_code}' \
-            | grep -qE '401|429'
+          # No -f here, deliberately: the expected answer *is* a 401, and -f
+          # makes curl log a failure for the very outcome being asserted.
+          refresh_status=$(curl -s -X POST -o /dev/null -w '%{http_code}' \
+            http://localhost:3102/api/v1/auth/refresh)
+          case "$refresh_status" in
+            401|429) ;;
+            *)
+              echo "::error::Operator space could not reach the API: got $refresh_status"
+              exit 1
+              ;;
+          esac
 
           # A private tool must never be indexed.
           curl -fsS http://localhost:3102/ | grep -q 'noindex'

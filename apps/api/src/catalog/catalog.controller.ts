@@ -4,10 +4,14 @@ import {
   catalogDeparturesSchema,
   catalogDetailQuerySchema,
   catalogSearchSchema,
+  mapViewportSchema,
+  relatedQuerySchema,
   slugSchema,
   type CatalogDepartures,
   type CatalogDetailQuery,
   type CatalogSearch,
+  type MapViewport,
+  type RelatedQuery,
 } from '@aslivo/contracts';
 import { ApiException, ClientIp } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -15,6 +19,7 @@ import { Public } from '../auth/decorators/public.decorator';
 import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import {
   CatalogService,
+  type CatalogCard,
   type CatalogDetail,
   type CatalogPage,
   type Departure,
@@ -81,6 +86,36 @@ export class CatalogController {
     await this.rateLimit.consume('catalog-detail', clientIp, RATE_LIMITS.catalogPublic);
 
     return this.catalog.detail(parseSlug(slug), query.lang);
+  }
+
+  @Get('experiences/:slug/related')
+  @ApiOperation({ summary: 'What else this traveller might book (EF-145)' })
+  // Cached like the fiche it sits on: the ranking moves with ratings and
+  // availability, neither of which changes minute to minute.
+  @Header('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600')
+  async related(
+    @Param('slug') slug: string,
+    @Query(new ZodValidationPipe(relatedQuerySchema)) query: RelatedQuery,
+    @ClientIp() clientIp: string,
+  ): Promise<CatalogCard[]> {
+    await this.rateLimit.consume('catalog-related', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.related(parseSlug(slug), query.lang, query.limit);
+  }
+
+  @Get('map')
+  @ApiOperation({ summary: 'Meeting points inside a viewport (EF-146)' })
+  // Short: the pins carry a price and an availability condition, and a map
+  // showing a departure that filled an hour ago sends someone to an empty
+  // calendar.
+  @Header('Cache-Control', 'public, max-age=120, s-maxage=300')
+  async map(
+    @Query(new ZodValidationPipe(mapViewportSchema)) query: MapViewport,
+    @ClientIp() clientIp: string,
+  ) {
+    await this.rateLimit.consume('catalog-map', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.mapPins(query);
   }
 
   @Get('experiences/:slug/departures')

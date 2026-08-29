@@ -33,7 +33,18 @@ export class HealthService implements OnModuleDestroy {
       // A health check must fail fast rather than hold the request open.
       maxRetriesPerRequest: 1,
       connectTimeout: 2000,
-      lazyConnect: true,
+      // Connected eagerly, during boot, rather than lazily on first probe.
+      //
+      // With `lazyConnect` the very first readiness call was the one that had
+      // to establish the connection — under the tightest timeout in the system,
+      // on the coldest possible container. On a loaded machine that is a
+      // two-second budget for a TCP connect, a handshake and a PING, and losing
+      // it reports a perfectly healthy Redis as down. Readiness then answers
+      // 503 for a dependency that was never unavailable.
+      lazyConnect: false,
+      // A ping issued while the connection is down rejects immediately instead
+      // of queueing until it comes back. That is the fail-fast this needs, and
+      // it is why the probe below never has to manage the connection itself.
       enableOfflineQueue: false,
     });
 
@@ -57,13 +68,20 @@ export class HealthService implements OnModuleDestroy {
     };
   }
 
+  /**
+   * A ping, and nothing else.
+   *
+   * The probe deliberately does not manage the connection. Calling `connect()`
+   * when the status is not yet `ready` looks defensive and is a race: two
+   * probes arriving together leave the second calling `connect()` on a socket
+   * that is already connecting, which throws — and a thrown connect is
+   * indistinguishable here from an unreachable Redis, so a healthy dependency
+   * gets reported as down. ioredis reconnects on its own; this only has to ask
+   * a question and believe the answer.
+   */
   private async pingRedis(): Promise<DependencyStatus> {
     try {
-      if (this.redis.status !== 'ready') {
-        await this.redis.connect();
-      }
-      const reply = await this.redis.ping();
-      return reply === 'PONG' ? 'up' : 'down';
+      return (await this.redis.ping()) === 'PONG' ? 'up' : 'down';
     } catch {
       return 'down';
     }

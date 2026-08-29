@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
-import type { CatalogDepartures, CatalogSearch } from '@aslivo/contracts';
+import type { CatalogDepartures, CatalogSearch, TravellerLanguage } from '@aslivo/contracts';
 import { quote, type PriceBreakdown, type PricingRule } from '@aslivo/domain';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
@@ -80,9 +80,65 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   images: { url: string; alt: string | null }[];
 }
 
+/**
+ * The alt-text column for a locale, falling back to French.
+ *
+ * A screen reader announces alt text in the page's declared language, so a
+ * French string under `lang="es"` is spoken with Spanish phonetics and is
+ * unintelligible. Falling back is still right — an image with no alt is worse
+ * than one described in the wrong language — but it is a content gap to fill,
+ * not a design.
+ */
+function altColumn(lang: TravellerLanguage): SQL {
+  if (lang === 'en') return sql`coalesce(em.alt_en, em.alt_fr)`;
+  if (lang === 'es') return sql`coalesce(em.alt_es, em.alt_fr)`;
+  return sql`em.alt_fr`;
+}
+
+/** One row of catalogue output, however it was queried. */
+interface CardRow {
+  slug: string;
+  title: string;
+  summary: string;
+  city: string;
+  duration_minutes: number;
+  difficulty: string | null;
+  wheelchair_access: boolean;
+  hotel_pickup: boolean;
+  image_url: string | null;
+  image_alt: string | null;
+  from_cents: string;
+  price_basis: PriceBasis;
+  rating_average: string | null;
+  rating_count: string;
+  next_departure_at: string | null;
+}
+
 @Injectable()
 export class CatalogService {
   constructor(@Inject(DATABASE) private readonly db: Db) {}
+
+  /** Shared by search and recommendations, so a card is a card everywhere. */
+  private toCard(row: CardRow): CatalogCard {
+    return {
+      slug: row.slug,
+      title: row.title,
+      summary: row.summary,
+      city: row.city,
+      durationMinutes: Number(row.duration_minutes),
+      difficulty: row.difficulty,
+      wheelchairAccess: row.wheelchair_access,
+      hotelPickup: row.hotel_pickup,
+      imageUrl: row.image_url,
+      imageAlt: row.image_alt,
+      fromPriceCents: Number(row.from_cents),
+      priceBasis: row.price_basis,
+      currency: 'MAD' as const,
+      ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
+      ratingCount: Number(row.rating_count),
+      nextDepartureAt: row.next_departure_at ? new Date(row.next_departure_at) : null,
+    };
+  }
 
   async search(input: CatalogSearch): Promise<CatalogPage> {
     const offset = (input.page - 1) * input.perPage;
@@ -212,9 +268,7 @@ export class CatalogService {
         -- Only an approved photo. The charter is enforceable precisely because
         -- a refused image never reaches the catalogue (RG-103).
         LEFT JOIN LATERAL (
-          SELECT em.url,
-                 CASE WHEN ${input.lang} = 'en' THEN coalesce(em.alt_en, em.alt_fr)
-                      ELSE em.alt_fr END AS alt
+          SELECT em.url, ${altColumn(input.lang)} AS alt
           FROM experience_media em
           WHERE em.experience_id = e.id
             AND em.review_status = 'APPROVED' AND em.type = 'PHOTO'
@@ -242,24 +296,7 @@ export class CatalogService {
     `);
 
     return {
-      items: rows.map((row) => ({
-        slug: row.slug,
-        title: row.title,
-        summary: row.summary,
-        city: row.city,
-        durationMinutes: Number(row.duration_minutes),
-        difficulty: row.difficulty,
-        wheelchairAccess: row.wheelchair_access,
-        hotelPickup: row.hotel_pickup,
-        imageUrl: row.image_url,
-        imageAlt: row.image_alt,
-        fromPriceCents: Number(row.from_cents),
-        priceBasis: row.price_basis,
-        currency: 'MAD' as const,
-        ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
-        ratingCount: Number(row.rating_count),
-        nextDepartureAt: row.next_departure_at ? new Date(row.next_departure_at) : null,
-      })),
+      items: rows.map((row) => this.toCard(row)),
       page: input.page,
       perPage: input.perPage,
       // The window function counts the matched set before the page is cut, so
@@ -268,7 +305,7 @@ export class CatalogService {
     };
   }
 
-  async detail(slug: string, lang: 'fr' | 'en'): Promise<CatalogDetail> {
+  async detail(slug: string, lang: TravellerLanguage): Promise<CatalogDetail> {
     const rows = await this.db.execute<{
       id: string;
       slug: string;
@@ -347,8 +384,7 @@ export class CatalogService {
     if (!row) throw ApiException.notFound('Experience');
 
     const images = await this.db.execute<{ url: string; alt: string | null }>(sql`
-      SELECT em.url,
-             CASE WHEN ${lang} = 'en' THEN coalesce(em.alt_en, em.alt_fr) ELSE em.alt_fr END AS alt
+      SELECT em.url, ${altColumn(lang)} AS alt
       FROM experience_media em
       WHERE em.experience_id = ${row.id} AND em.review_status = 'APPROVED'
       ORDER BY em.position
@@ -452,6 +488,180 @@ export class CatalogService {
         },
       ];
     });
+  }
+
+  /**
+   * What else a traveller looking at this might book (EF-145).
+   *
+   * Ranked by what they can actually take, in this order: the same city, then a
+   * shared category, then rating. City first and deliberately — a traveller
+   * reading about a hammam in Marrakech is in Marrakech, and the finest camel
+   * trek in Merzouga is nine hours away and therefore not a recommendation, it
+   * is a distraction.
+   *
+   * The experience itself is excluded, and so is every listing with no bookable
+   * departure. Recommending something unbookable is worse than recommending
+   * nothing: it costs the click and returns an empty calendar.
+   */
+  async related(slug: string, lang: TravellerLanguage, limit = 4): Promise<CatalogCard[]> {
+    const rows = await this.db.execute<{
+      slug: string;
+      title: string;
+      summary: string;
+      city: string;
+      duration_minutes: number;
+      difficulty: string | null;
+      wheelchair_access: boolean;
+      hotel_pickup: boolean;
+      image_url: string | null;
+      image_alt: string | null;
+      from_cents: string;
+      price_basis: PriceBasis;
+      rating_average: string | null;
+      rating_count: string;
+      next_departure_at: string | null;
+    }>(sql`
+      WITH seed AS (
+        SELECT id, city, category_id, operator_id
+        FROM experiences
+        WHERE slug = ${slug} AND status = 'ACTIVE' AND deleted_at IS NULL
+      ),
+      bookable AS (
+        SELECT s.experience_id, min(s.starts_at) AS next_departure_at
+        FROM availability_slots s
+        WHERE s.status = 'OPEN' AND s.starts_at > now()
+          AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) > 0
+        GROUP BY s.experience_id
+      )
+      SELECT
+        e.slug, e.city, e.duration_minutes, e.difficulty::text AS difficulty,
+        e.wheelchair_access, e.hotel_pickup, i.title, i.summary,
+        price.from_cents, price.price_basis,
+        rating.average AS rating_average, rating.count AS rating_count,
+        media.url AS image_url, media.alt AS image_alt,
+        b.next_departure_at
+      FROM experiences e
+      CROSS JOIN seed
+      JOIN bookable b ON b.experience_id = e.id
+      JOIN LATERAL (
+        SELECT t.title, t.summary FROM experience_i18n t
+        WHERE t.experience_id = e.id AND t.lang IN (${lang}::language, 'fr')
+        ORDER BY (t.lang = ${lang}::language) DESC LIMIT 1
+      ) i ON true
+      JOIN LATERAL (
+        SELECT
+          CASE pr.pricing_mode
+            WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
+            WHEN 'TIERED' THEN coalesce(
+              (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
+              pr.price_adult_cents)
+            ELSE pr.price_adult_cents
+          END AS from_cents,
+          CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
+            AS price_basis
+        FROM pricing_rules pr
+        WHERE pr.experience_id = e.id AND pr.audience = 'STANDARD'
+          AND (pr.valid_from IS NULL OR pr.valid_from <= current_date)
+          AND (pr.valid_to   IS NULL OR pr.valid_to   >= current_date)
+        ORDER BY pr.priority DESC LIMIT 1
+      ) price ON true
+      LEFT JOIN LATERAL (
+        SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
+        FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
+      ) rating ON true
+      LEFT JOIN LATERAL (
+        SELECT em.url, ${altColumn(lang)} AS alt
+        FROM experience_media em
+        WHERE em.experience_id = e.id
+          AND em.review_status = 'APPROVED' AND em.type = 'PHOTO'
+        ORDER BY em.position LIMIT 1
+      ) media ON true
+      WHERE e.status = 'ACTIVE' AND e.deleted_at IS NULL
+        AND e.id <> seed.id
+      ORDER BY
+        (e.city = seed.city) DESC,
+        (e.category_id IS NOT DISTINCT FROM seed.category_id) DESC,
+        rating.average DESC NULLS LAST,
+        e.slug
+      LIMIT ${limit}
+    `);
+
+    return rows.map((row) => this.toCard(row));
+  }
+
+  /**
+   * Meeting points inside a viewport (EF-146).
+   *
+   * Bounded by the map's own rectangle and answered by PostGIS against the GIST
+   * index, because the alternative — fetching a city and filtering in the
+   * browser — sends every experience in Marrakech to a phone in order to draw
+   * the eleven pins that are on screen.
+   *
+   * A hard cap on top of the bounding box. A viewport zoomed out to the whole
+   * country is a legitimate gesture and an illegitimate query, and the cap is
+   * what keeps the two apart without refusing the gesture.
+   */
+  async mapPins(input: {
+    west: number;
+    south: number;
+    east: number;
+    north: number;
+    lang: TravellerLanguage;
+  }): Promise<
+    { slug: string; title: string; longitude: number; latitude: number; fromPriceCents: number }[]
+  > {
+    const rows = await this.db.execute<{
+      slug: string;
+      title: string;
+      longitude: number;
+      latitude: number;
+      from_cents: string;
+    }>(sql`
+      SELECT e.slug, coalesce(i.title, e.slug) AS title,
+             ST_X(e.meeting_point_geog::geometry) AS longitude,
+             ST_Y(e.meeting_point_geog::geometry) AS latitude,
+             price.from_cents
+      FROM experiences e
+      -- The requested language, falling back to French, exactly as search and
+      -- the fiche do. Matching the locale strictly would label a pin with its
+      -- slug the moment a translation is missing, and a map of slugs is worse
+      -- than a map in the wrong language.
+      LEFT JOIN LATERAL (
+        SELECT t.title FROM experience_i18n t
+        WHERE t.experience_id = e.id AND t.lang IN (${input.lang}::language, 'fr')
+        ORDER BY (t.lang = ${input.lang}::language) DESC
+        LIMIT 1
+      ) i ON true
+      JOIN LATERAL (
+        SELECT coalesce(
+          CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN pr.price_group_cents END,
+          pr.price_adult_cents) AS from_cents
+        FROM pricing_rules pr
+        WHERE pr.experience_id = e.id AND pr.audience = 'STANDARD'
+        ORDER BY pr.priority DESC LIMIT 1
+      ) price ON true
+      WHERE e.status = 'ACTIVE' AND e.deleted_at IS NULL
+        AND e.meeting_point_geog IS NOT NULL
+        AND ST_Intersects(
+              e.meeting_point_geog,
+              ST_MakeEnvelope(${input.west}, ${input.south}, ${input.east}, ${input.north}, 4326)::geography)
+        -- Only what can be booked. A pin that opens onto an empty calendar is
+        -- worse than no pin: it costs the tap and returns nothing.
+        AND EXISTS (
+          SELECT 1 FROM availability_slots s
+          WHERE s.experience_id = e.id AND s.status = 'OPEN' AND s.starts_at > now()
+            AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) > 0
+        )
+      LIMIT 300
+    `);
+
+    return rows.map((row) => ({
+      slug: row.slug,
+      title: row.title,
+      longitude: Number(row.longitude),
+      latitude: Number(row.latitude),
+      fromPriceCents: Number(row.from_cents),
+    }));
   }
 
   /**
