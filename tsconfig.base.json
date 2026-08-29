@@ -1,5 +1,6 @@
 {
-  "$schema": "https://json.schemastore.org/tsconfig",
+  "$comment": "www.schemastore.org, not json.schemastore.org: the latter now answers 301 and editors that do not follow the redirect report every tsconfig in the workspace as invalid.",
+  "$schema": "https://www.schemastore.org/tsconfig",
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

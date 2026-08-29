@@ -1,0 +1,51 @@
+{
+  // ===========================================================================
+  // Recommended editor settings.
+  //
+  //   cp .vscode/settings.recommended.json .vscode/settings.json
+  //
+  // `.vscode/settings.json` is git-ignored so that nobody's personal editor
+  // preferences are forced on the team. This file is the shared part, and it is
+  // versioned because one of the settings below fixes a real problem rather
+  // than expressing a taste.
+  // ===========================================================================
+
+  // ---------------------------------------------------------------------------
+  // TypeScript configuration files
+  //
+  // Editors match `tsconfig*.json` by filename and validate it against the
+  // SchemaStore schema. The address they have used for years,
+  // `json.schemastore.org`, now answers 301 and redirects to
+  // `www.schemastore.org`; an editor that does not follow that redirect fails to
+  // load the schema and marks *every* tsconfig in the workspace as invalid —
+  // while `tsc` itself is perfectly happy, which makes the error look like a
+  // problem with the configuration rather than with fetching a document.
+  //
+  // Pinned here to the address that answers directly, so the workspace does not
+  // depend on a third party's redirect behaviour.
+  // ---------------------------------------------------------------------------
+  "json.schemas": [
+    {
+      "fileMatch": ["tsconfig.json", "tsconfig.*.json"],
+      "url": "https://www.schemastore.org/tsconfig"
+    }
+  ],
+
+  // tsconfig files are JSON with comments — TypeScript has always parsed them
+  // that way, and the base config uses comments to explain why the compiler
+  // options are what they are. Stated explicitly so a comment is never reported
+  // as a syntax error.
+  "files.associations": {
+    "tsconfig.json": "jsonc",
+    "tsconfig.*.json": "jsonc"
+  },
+
+  // The workspace's own TypeScript, not the one bundled with the editor.
+  // A different compiler version in the editor reports errors that CI does not,
+  // and misses errors that it does.
+  "typescript.tsdk": "node_modules/typescript/lib",
+
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "eslint.workingDirectories": [{ "mode": "auto" }]
+}
