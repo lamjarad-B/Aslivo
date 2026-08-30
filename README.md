@@ -62,28 +62,44 @@ Les ports publiés sur l'hôte sont volontairement décalés des ports standards
 d'autres piles Docker. À l'intérieur du réseau Docker, les ports restent standards. Ils sont
 configurables via les variables `*_HOST_PORT` du fichier `.env`.
 
-### Peupler la base
+### Voir le site rempli
 
-Une base fraîche ne contient que les dix catégories de la taxonomie : le catalogue est vide, et le
-site voyageur affiche « aucune expérience » sans que rien ne soit cassé. Le seed s'arrête
-délibérément là — des opérateurs et des avis fabriqués donneraient une fausse impression d'état
-prêt.
+Une base fraîche ne contient que les dix catégories de la taxonomie : le catalogue est vide et le
+site affiche « aucune expérience » sans que rien ne soit cassé.
 
-Pour obtenir du contenu réel, lancer les recettes : elles écrivent de vraies données par les vraies
-routes, et sont conçues pour être rejouées.
+```bash
+pnpm run db:seed      # les dix catégories — d'abord
+pnpm run seed:demo    # douze expériences, neuf villes, photographies réelles
+```
+
+`seed:demo` écrit dix opérateurs vérifiés, douze expériences rédigées **en trois langues**, six
+semaines de départs, et va chercher les photographies sur Wikimedia Commons — de vraies images du
+Maroc, sous licence libre, dont l'auteur est affiché sous la galerie.
+
+Trois choses à en savoir :
+
+- **Aucun avis n'est fabriqué.** Un avis appartient à une réservation scannée (RG-250) ; en inventer
+  un demanderait d'inventer une réservation, et une réservation sans écriture comptable laisse la
+  journée en écart du montant exact. Le catalogue affiche « pas encore d'avis », ce qui est la
+  vérité d'une place de marché neuve.
+- **Rien ne désigne une entreprise réelle**, et le pied de page le dit sur chaque page.
+- **Commons limite le débit.** Le script est donc lent, poli, et **reprenable** : relancez-le et il
+  ne retéléchargera que ce qui manque. Un `--no-photos` donne la structure seule en deux secondes.
+
+Les recettes, elles, écrivent leurs données par les **vraies routes** et servent à prouver, pas à
+peupler :
 
 ```bash
 export DATABASE_MIGRATION_URL="postgresql://aslivo_migration:<mdp>@localhost:5433/aslivo"
-pnpm run db:seed          # les dix catégories
-pnpm run test:publish     # un opérateur publie une expérience → visible dans le catalogue
-pnpm run test:funnel      # un panier deux opérateurs, payé, avec bons d'échange
-pnpm run test:acceptance  # un hôtel, un comptoir, 50 réservations réparties sur 3 modes
+pnpm run test:publish     # critère 1 — du brouillon vide à l'annonce publiée
+pnpm run test:funnel      # critère 2 — panier deux opérateurs, payé, avec bons
+pnpm run test:acceptance  # critère 12 — 50 réservations sur trois modes de règlement
 ```
 
 Le mot de passe se lit dans `DATABASE_MIGRATION_URL` du fichier `.env` ; le port hôte y est 5433 et
 non 5432, car ces scripts tournent **hors** du réseau Docker.
 
-Accès aux quatre interfaces une fois les recettes passées :
+Accès aux quatre interfaces :
 
 | Interface        | Accès                                                                         |
 | ---------------- | ----------------------------------------------------------------------------- |
@@ -129,6 +145,7 @@ fourni comme simple alias pour les utilisateurs Unix.
 | `pnpm run dev`                           | Démarre la pile Docker                                    |
 | `pnpm run db:setup`                      | Applique les migrations — **requis au premier démarrage** |
 | `pnpm run db:seed`                       | Les dix catégories de la taxonomie                        |
+| `pnpm run seed:demo`                     | Catalogue de démonstration — 12 expériences, photos       |
 | `pnpm run down`                          | Arrête la pile                                            |
 | `pnpm run build`                         | Compile tous les paquets                                  |
 | `pnpm run test`                          | Tests unitaires                                           |

@@ -1,0 +1,624 @@
+#!/usr/bin/env node
+/**
+ * Fills a local database with a catalogue worth looking at.
+ *
+ * Twelve experiences across nine cities, an operator behind each, real
+ * photographs from Wikimedia Commons, and enough departures to book. Written so
+ * the site can be *seen* — an empty catalogue tells you nothing about whether
+ * the design works.
+ *
+ * Three things this deliberately does **not** do:
+ *
+ *   1. **No reviews.** A review belongs to a booking that was scanned
+ *      (RG-250). Inventing one means inventing a booking, and a booking with no
+ *      ledger entries leaves the day's reconciliation short by exactly its own
+ *      amount — the failure the acceptance document warns about. The catalogue
+ *      shows "no reviews yet", which is the truth about a new marketplace.
+ *
+ *   2. **No production.** It refuses to run with NODE_ENV=production, and it
+ *      writes operators and experiences that name no real business.
+ *
+ *   3. **No pretending the photographs are ours.** Each one carries its
+ *      author and licence, stored on the row and shown under the gallery.
+ *
+ * Operators get compliance documents valid for two years, and that matters more
+ * than it looks: the nightly sweep delists any experience whose operator's
+ * insurance has lapsed (criteria 7 and 8). Seed data without valid documents
+ * disappears from the site overnight — which is exactly what happened to the
+ * acceptance fixtures, and looks like a bug in the catalogue rather than the
+ * compliance rule working.
+ *
+ * Usage:
+ *   pnpm run seed:demo
+ *   pnpm run seed:demo --no-photos    structure only, much faster
+ */
+
+import { randomUUID, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import postgres from 'postgres';
+import { Queue } from 'bullmq';
+import IORedis from 'ioredis';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { EXPERIENCES, OPERATORS } from './demo-data.mjs';
+
+const WITH_PHOTOS = !process.argv.includes('--no-photos');
+
+/**
+ * Four photographs per listing.
+ *
+ * The charter asks operators for five (RG-103), and a real listing must have
+ * them. This is a demonstration set fetched from a third party that rate-limits
+ * us, and four fills the gallery layout — one large, three small — while
+ * cutting a fifth of the requests. The rule is not being relaxed; the fixture
+ * is simply not pretending to be an operator's submission.
+ */
+const PHOTOS_PER_EXPERIENCE = 4;
+
+if (process.env['NODE_ENV'] === 'production') {
+  console.error('Refusing to seed demonstration data into production.');
+  process.exit(1);
+}
+
+const env = Object.fromEntries(
+  readFileSync('.env', 'utf8')
+    .split('\n')
+    .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
+    .map((line) => {
+      const index = line.indexOf('=');
+      return [line.slice(0, index), line.slice(index + 1).replace(/^"|"$/g, '')];
+    }),
+);
+
+// Every connection string in .env names a Docker-internal host. This runs on
+// the host, where none of them resolve.
+const toHost = (url, from, to) => (url ?? '').replace(from, to);
+const databaseUrl = toHost(
+  env['DATABASE_MIGRATION_URL'],
+  '@postgres:5432',
+  `@localhost:${env['POSTGRES_HOST_PORT'] ?? '5433'}`,
+);
+const redisUrl = toHost(
+  env['REDIS_URL'] ?? 'redis://redis:6379',
+  '//redis:6379',
+  `//localhost:${env['REDIS_HOST_PORT'] ?? '6380'}`,
+);
+const s3Endpoint = toHost(
+  env['S3_ENDPOINT'] ?? 'http://minio:9000',
+  'minio:9000',
+  `localhost:${env['MINIO_HOST_PORT'] ?? '9002'}`,
+);
+const publicBase = (env['S3_PUBLIC_URL'] ?? 'http://localhost:9002').replace(/\/+$/, '');
+const bucket = env['S3_BUCKET'] ?? 'aslivo-media';
+
+if (!databaseUrl) {
+  console.error('DATABASE_MIGRATION_URL is missing from .env.');
+  process.exit(1);
+}
+
+const sql = postgres(databaseUrl, { max: 1, onnotice: () => undefined });
+
+const s3 = new S3Client({
+  endpoint: s3Endpoint,
+  region: env['S3_REGION'] ?? 'eu-west-1',
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: env['S3_ACCESS_KEY'],
+    secretAccessKey: env['S3_SECRET_KEY'],
+  },
+});
+
+/** Where each city's meeting point sits, so distance search has something real. */
+const COORDS = {
+  Marrakech: [-7.9811, 31.6295],
+  Fès: [-5.0003, 34.0331],
+  Chefchaouen: [-5.2636, 35.1688],
+  Merzouga: [-4.0134, 31.0997],
+  Essaouira: [-9.7595, 31.5085],
+  Agadir: [-9.5981, 30.4278],
+  Ouarzazate: [-6.937, 30.9335],
+  Rabat: [-6.8416, 34.0209],
+  Tanger: [-5.834, 35.7595],
+};
+
+// -----------------------------------------------------------------------------
+// Photographs
+// -----------------------------------------------------------------------------
+
+/**
+ * A deliberately slow, sequential fetch against Wikimedia.
+ *
+ * The first version of this script fired twelve searches and sixty downloads as
+ * fast as Node could issue them, and Commons answered "You are making too many
+ * requests" — in plain text, so the JSON parse failed and the run reported
+ * *zero photographs found* rather than "we were throttled". A rate limit that
+ * surfaces as an empty result is the kind of failure that gets misdiagnosed as
+ * a bad search query.
+ *
+ * So: one request at a time, spaced, with a real User-Agent naming the tool,
+ * and an explicit backoff when the answer is 429. Their etiquette asks for
+ * exactly this, and we are the guest here.
+ */
+const AGENT = 'Aslivo-demo-seed/1.0 (local development dataset; contact via repository)';
+const GAP_MS = 2500;
+
+let lastCall = 0;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function politeFetch(url, attempt = 0) {
+  const since = Date.now() - lastCall;
+  if (since < GAP_MS) await sleep(GAP_MS - since);
+  lastCall = Date.now();
+
+  let response;
+
+  try {
+    response = await fetch(url, { headers: { 'User-Agent': AGENT } });
+  } catch (error) {
+    // A thrown fetch is a *network* failure — DNS, a reset, a dropped Wi-Fi —
+    // and it used to end the whole run. One transient lookup failure after a
+    // ten-minute backoff killed a script that had already done most of its
+    // work. Retried like any other transient answer, and given up on quietly
+    // afterwards: this is resumable, so the next run picks up what is missing.
+    if (attempt >= 4) {
+      console.warn(`    réseau indisponible, abandon de cette image (${error.message ?? error})`);
+      return null;
+    }
+    await sleep(2000 * (attempt + 1));
+    return politeFetch(url, attempt + 1);
+  }
+
+  if (response.status === 429 || response.status === 503) {
+    if (attempt >= 4) return null;
+    // Their Retry-After when they send one, otherwise widening backoff.
+    const wait = Number(response.headers.get('retry-after') ?? 0) * 1000 || 2500 * (attempt + 1);
+    process.stderr.write(`    (throttlé, nouvelle tentative dans ${Math.round(wait / 1000)} s)
+`);
+    await sleep(wait);
+    return politeFetch(url, attempt + 1);
+  }
+
+  return response.ok ? response : null;
+}
+
+/**
+ * Freely licensed photographs, searched on Wikimedia Commons.
+ *
+ * Commons rather than a random-placeholder service, for two reasons that both
+ * matter to a demonstration: the pictures are actually of Morocco, and each one
+ * carries an author and a licence that can be shown. CC BY and CC BY-SA oblige
+ * whoever publishes to attribute, and a site displaying them is publishing.
+ */
+async function findPhotos(query, count) {
+  const url =
+    'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search' +
+    `&gsrsearch=${encodeURIComponent(`filetype:bitmap ${query}`)}` +
+    '&gsrnamespace=6&gsrlimit=24&prop=imageinfo&iiprop=url|extmetadata|size&iiurlwidth=1600';
+
+  const response = await politeFetch(url);
+  if (!response) return [];
+
+  const body = await response.json();
+  const pages = Object.values(body?.query?.pages ?? {});
+
+  const usable = [];
+
+  for (const page of pages) {
+    const info = page.imageinfo?.[0];
+    if (!info?.thumburl) continue;
+
+    const width = info.thumbwidth ?? 0;
+    const height = info.thumbheight ?? 0;
+    const long = Math.max(width, height);
+    const short = Math.min(width, height);
+
+    // The same rules the photographic charter applies (RG-103), checked here so
+    // the demonstration set could survive the real upload path rather than only
+    // the direct insert this script uses.
+    if (long < 1600 || short < 900) continue;
+    if (long / short > 2.2) continue;
+
+    const meta = info.extmetadata ?? {};
+
+    /**
+     * The author's name, out of whatever Commons stored.
+     *
+     * The field is free-form HTML and often carries the boilerplate
+     * "No machine-readable author provided. Lviatour assumed (based on
+     * copyright claims)." — which is a note to editors, not a credit. Printing
+     * it verbatim under a photograph is worse than useless: it is longer than
+     * the caption and it hides the one word that discharges the licence.
+     */
+    const strip = (value) => {
+      const text = (value ?? '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const assumed = text.match(
+        /No machine-readable author provided\.\s*(.+?)\s+assumed \(based on copyright claims\)/i,
+      );
+      if (assumed) return assumed[1].trim();
+
+      // Long attributions are usually a licence statement pasted into the
+      // author field. Keep the head of it rather than a paragraph.
+      return text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text;
+    };
+
+    usable.push({
+      url: info.thumburl,
+      width,
+      height,
+      portrait: height > width,
+      credit: [
+        strip(meta.Artist?.value) || 'Wikimedia Commons',
+        strip(meta.LicenseShortName?.value),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      source: info.descriptionurl,
+    });
+  }
+
+  // The charter wants at least one portrait and two landscape in every set, so
+  // a listing has something usable in whatever shape a layout needs. Ordering
+  // the pick rather than taking the first five is what makes that likely.
+  const portrait = usable.filter((photo) => photo.portrait);
+  const landscape = usable.filter((photo) => !photo.portrait);
+  const chosen = [...landscape.slice(0, 3), ...portrait.slice(0, 2)];
+
+  for (const photo of [...landscape.slice(3), ...portrait.slice(2)]) {
+    if (chosen.length >= count) break;
+    chosen.push(photo);
+  }
+
+  return chosen.slice(0, count);
+}
+
+async function storePhoto(experienceId, photo) {
+  const response = await politeFetch(photo.url);
+  if (!response) return null;
+
+  const body = Buffer.from(await response.arrayBuffer());
+  const key = `experiences/${experienceId}/${randomUUID()}.jpg`;
+
+  await s3.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'image/jpeg' }),
+  );
+
+  return { key, url: `${publicBase}/${bucket}/${key}`, bytes: body.byteLength };
+}
+
+// -----------------------------------------------------------------------------
+// Rows
+// -----------------------------------------------------------------------------
+
+/** A stable placeholder, marked as one. Documents are files we do not have. */
+const documentPlaceholder = (operatorKey, docType) => ({
+  file_url: `demo://compliance/${operatorKey}/${docType}.pdf`,
+  file_hash_sha256: createHash('sha256').update(`${operatorKey}:${docType}`).digest('hex'),
+});
+
+async function upsertOperator(operator) {
+  // Looked up rather than upserted: `operators` carries no unique constraint on
+  // the legal name, so ON CONFLICT has no arbiter to name and the statement
+  // would simply fail. The email is the stable key this script owns.
+  const email = `${operator.key}@demo.invalid`;
+  const [existing] = await sql`SELECT id FROM operators WHERE email = ${email}`;
+
+  const [row] = existing
+    ? await sql`
+        UPDATE operators
+        SET status = 'VERIFIED', legal_name = ${operator.legalName},
+            trade_name = ${operator.tradeName}, city = ${operator.city},
+            contact_name = ${operator.contactName}, phone = ${operator.phone},
+            verified_at = now(), updated_at = now()
+        WHERE id = ${existing.id}
+        RETURNING id
+      `
+    : await sql`
+        INSERT INTO operators (
+          legal_name, trade_name, legal_form, status, contact_name, phone, email, city,
+          commission_rate_bps, payout_cycle_days, baseline_fill_rate_pct, verified_at
+        )
+        VALUES (
+          ${operator.legalName}, ${operator.tradeName},
+          ${operator.legalName.includes('Coopérative') ? 'COOPERATIVE' : 'SARL'},
+          'VERIFIED', ${operator.contactName}, ${operator.phone},
+          ${email}, ${operator.city},
+          2000, 15, 45, now()
+        )
+        RETURNING id
+      `;
+
+  // Two years out. The sweep runs nightly and delists anything expired, so a
+  // demonstration seeded with short-dated documents empties itself overnight.
+  // Replaced rather than added to. Neither table carries a unique constraint
+  // this script could arbitrate on, so a second run would otherwise leave two
+  // insurance certificates and two licences per operator.
+  await sql`DELETE FROM operator_documents WHERE operator_id = ${row.id}`;
+
+  for (const docType of ['RC', 'RCP_INSURANCE']) {
+    const file = documentPlaceholder(operator.key, docType);
+    await sql`
+      INSERT INTO operator_documents (
+        operator_id, doc_type, file_url, file_hash_sha256, issued_at, expires_at, status, verified_at
+      )
+      VALUES (
+        ${row.id}, ${docType}, ${file.file_url}, ${file.file_hash_sha256},
+        current_date - 30, current_date + 730, 'VALID', now()
+      )
+    `;
+  }
+
+  if (operator.guide) {
+    await sql`DELETE FROM guides WHERE operator_id = ${row.id}`;
+    await sql`
+      INSERT INTO guides (
+        operator_id, full_name, license_number, license_category,
+        license_expires_at, languages, status
+      )
+      VALUES (
+        ${row.id}, ${operator.guide.fullName}, ${operator.guide.licenseNumber},
+        ${operator.guide.category}, current_date + 730,
+        ARRAY['fr','en','es']::language[], 'ACTIVE'
+      )
+    `;
+  }
+
+  return row.id;
+}
+
+async function upsertExperience(experience, operatorId, categories) {
+  const [longitude, latitude] = COORDS[experience.city] ?? COORDS.Marrakech;
+
+  const [row] = await sql`
+    INSERT INTO experiences (
+      operator_id, slug, status, category_id, city, duration_minutes,
+      min_pax, max_pax, difficulty, wheelchair_access, hotel_pickup, languages,
+      requires_guide_license, meeting_point_geog, cancellation_hours,
+      min_pax_to_confirm, published_at
+    )
+    VALUES (
+      ${operatorId}, ${experience.slug}, 'ACTIVE',
+      ${categories.get(experience.category) ?? null}, ${experience.city},
+      ${experience.durationMinutes}, ${experience.minPax}, ${experience.maxPax},
+      ${experience.difficulty}, ${experience.wheelchairAccess}, ${experience.hotelPickup},
+      ${experience.languages}::language[], ${experience.requiresGuideLicense},
+      ST_SetSRID(ST_MakePoint(${longitude}, ${latitude}), 4326)::geography,
+      ${experience.cancellationHours}, ${experience.minPax}, now()
+    )
+    ON CONFLICT (slug) DO UPDATE
+      SET status = 'ACTIVE', published_at = now(), updated_at = now()
+    RETURNING id
+  `;
+
+  for (const lang of ['fr', 'en', 'es']) {
+    const copy = experience[lang];
+    await sql`
+      INSERT INTO experience_i18n (
+        experience_id, lang, title, summary, description,
+        highlights, included, not_included, to_bring, meeting_instructions
+      )
+      VALUES (
+        ${row.id}, ${lang}, ${copy.title}, ${copy.summary}, ${copy.description},
+        ${copy.highlights}, ${copy.included},
+        ${copy.notIncluded}, ${copy.toBring},
+        ${copy.meetingInstructions}
+      )
+      ON CONFLICT (experience_id, lang) DO UPDATE SET
+        title = EXCLUDED.title, summary = EXCLUDED.summary,
+        description = EXCLUDED.description, highlights = EXCLUDED.highlights,
+        included = EXCLUDED.included, not_included = EXCLUDED.not_included,
+        to_bring = EXCLUDED.to_bring, meeting_instructions = EXCLUDED.meeting_instructions,
+        updated_at = now()
+    `;
+  }
+
+  // Rewritten rather than accumulated: running the seed twice must not leave
+  // two overlapping price rules, which the resolver would have to arbitrate.
+  await sql`DELETE FROM pricing_rules WHERE experience_id = ${row.id}`;
+  await sql`
+    INSERT INTO pricing_rules (
+      experience_id, pricing_mode, audience, priority,
+      price_adult_cents, price_child_cents, valid_from
+    )
+    VALUES (
+      ${row.id}, 'PER_PERSON', 'STANDARD', 0,
+      ${experience.priceAdultCents}, ${experience.priceChildCents ?? null}, current_date - 1
+    )
+  `;
+
+  return row.id;
+}
+
+/**
+ * Departures for the next six weeks.
+ *
+ * Only future slots, and none in the next twelve hours: a catalogue whose
+ * soonest departure is already past its cut-off shows listings that cannot be
+ * booked, which is the failure that costs the booking.
+ */
+async function seedSlots(experienceId, experience) {
+  await sql`
+    DELETE FROM availability_slots
+    WHERE experience_id = ${experienceId} AND starts_at > now() AND capacity_booked = 0
+  `;
+
+  const rows = [];
+  const startHour = experience.durationMinutes > 8 * 60 ? 16 : 9;
+
+  for (let day = 1; day <= 42; day += 1) {
+    // Not every experience runs every day. A calendar that is uniformly full
+    // looks generated, and it hides the "last seats" state entirely.
+    if (day % 7 === 0) continue;
+
+    const date = new Date();
+    date.setDate(date.getDate() + day);
+    date.setHours(startHour, 0, 0, 0);
+    rows.push({ at: new Date(date), capacity: experience.maxPax });
+
+    if (experience.durationMinutes <= 4 * 60 && day % 2 === 1) {
+      const second = new Date(date);
+      second.setHours(startHour + 5, 0, 0, 0);
+      rows.push({ at: second, capacity: experience.maxPax });
+    }
+  }
+
+  for (const slot of rows) {
+    // A handful of nearly-full departures, so the interface has the state it
+    // is designed to show rather than only the happy one.
+    const booked = Math.random() < 0.18 ? Math.max(0, slot.capacity - 2) : 0;
+
+    await sql`
+      INSERT INTO availability_slots (
+        experience_id, starts_at, capacity_total, capacity_booked, status
+      )
+      VALUES (${experienceId}, ${slot.at}, ${slot.capacity}, ${booked}, 'OPEN')
+      ON CONFLICT DO NOTHING
+    `;
+  }
+
+  return rows.length;
+}
+
+async function seedPhotos(experienceId, experience) {
+  // Resumable, and that is not a convenience.
+  //
+  // Wikimedia throttles, politely and correctly, and a run that takes minutes
+  // will sometimes be interrupted. A seed that starts from zero each time can
+  // never finish under a rate limit — it spends its whole budget re-fetching
+  // what it already has. Skipping listings that are already furnished means
+  // running it twice finishes the job.
+  const [already] = await sql`
+    SELECT count(*)::int AS n
+    FROM experience_media
+    WHERE experience_id = ${experienceId} AND credit IS NOT NULL
+  `;
+
+  if (already.n >= PHOTOS_PER_EXPERIENCE) {
+    process.stderr.write(`    déjà ${already.n} photo(s), passé\n`);
+    return already.n;
+  }
+
+  const photos = await findPhotos(experience.photoQuery, PHOTOS_PER_EXPERIENCE);
+
+  if (photos.length === 0) {
+    // Said plainly. Silence here is what turned a rate limit into "no results".
+    process.stderr.write(`    aucune photo utilisable pour « ${experience.photoQuery} »
+`);
+    return 0;
+  }
+
+  await sql`DELETE FROM experience_media WHERE experience_id = ${experienceId}`;
+
+  let position = 0;
+
+  for (const photo of photos) {
+    // Individually guarded. A listing with three photographs is worth having;
+    // losing all four because the fourth timed out is not.
+    const stored = await storePhoto(experienceId, photo).catch(() => null);
+    if (!stored) continue;
+
+    // Alt text on the first photograph only. It is the one the catalogue card
+    // uses and the one that carries meaning; a screen reader announcing five
+    // near-identical descriptions of the same listing is worse than silence.
+    const first = position === 0;
+
+    await sql`
+      INSERT INTO experience_media (
+        experience_id, url, storage_key, type, position,
+        alt_fr, alt_en, alt_es, width, height, is_portrait,
+        review_status, reviewed_at, credit
+      )
+      VALUES (
+        ${experienceId}, ${stored.url}, ${stored.key}, 'PHOTO', ${position},
+        ${first ? experience.fr.title : null},
+        ${first ? experience.en.title : null},
+        ${first ? experience.es.title : null},
+        ${photo.width}, ${photo.height}, ${photo.portrait},
+        'APPROVED', now(), ${photo.credit}
+      )
+    `;
+
+    position += 1;
+  }
+
+  return position;
+}
+
+// -----------------------------------------------------------------------------
+
+async function main() {
+  console.warn('\nJeu de démonstration — Aslivo\n');
+
+  const categoryRows = await sql`SELECT id, slug FROM categories`;
+  const categories = new Map(categoryRows.map((row) => [row.slug, row.id]));
+
+  if (categories.size === 0) {
+    console.error('Aucune catégorie en base. Lancez d’abord : pnpm run db:seed');
+    process.exitCode = 1;
+    return;
+  }
+
+  const operatorIds = new Map();
+  for (const operator of OPERATORS) {
+    operatorIds.set(operator.key, await upsertOperator(operator));
+  }
+  console.warn(`  ${OPERATORS.length} opérateurs vérifiés, agréments valides 2 ans`);
+
+  const mediaIds = [];
+  let slotCount = 0;
+  let photoCount = 0;
+
+  for (const experience of EXPERIENCES) {
+    const operatorId = operatorIds.get(experience.operator);
+    const experienceId = await upsertExperience(experience, operatorId, categories);
+
+    slotCount += await seedSlots(experienceId, experience);
+
+    if (WITH_PHOTOS) {
+      const added = await seedPhotos(experienceId, experience);
+      photoCount += added;
+      process.stderr.write(`  ${experience.slug} — ${added} photo(s)\n`);
+    }
+  }
+
+  console.warn(`\n  ${EXPERIENCES.length} expériences publiées, trilingues`);
+  console.warn(`  ${slotCount} départs sur six semaines`);
+
+  if (WITH_PHOTOS && photoCount > 0) {
+    console.warn(`  ${photoCount} photographies, créditées`);
+
+    const pending = await sql`
+      SELECT id FROM experience_media WHERE variants_generated_at IS NULL AND storage_key IS NOT NULL
+    `;
+    mediaIds.push(...pending.map((row) => row.id));
+  }
+
+  if (mediaIds.length > 0) {
+    const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+    const queue = new Queue('media', { connection });
+
+    try {
+      for (const id of mediaIds) {
+        const jobId = `media-${id}`;
+        await queue.remove(jobId).catch(() => undefined);
+        await queue.add('generate-media-variants', { mediaId: id }, { jobId });
+      }
+      console.warn(`  ${mediaIds.length} encodages en file — le worker les traite en arrière-plan`);
+    } finally {
+      await queue.close();
+      await connection.quit().catch(() => undefined);
+    }
+  }
+
+  console.warn('\n  Ouvrez http://localhost:3100/fr/\n');
+}
+
+main()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => sql.end({ timeout: 5 }));

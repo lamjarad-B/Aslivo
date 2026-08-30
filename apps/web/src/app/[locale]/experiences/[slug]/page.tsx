@@ -21,6 +21,7 @@ import {
 } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { CatalogueImage } from '@/components/catalogue-image';
+import { ExperienceCard } from '@/components/experience-card';
 
 /**
  * One experience.
@@ -198,20 +199,36 @@ export default async function ExperiencePage({
     { name: experience.title, url },
   ]);
 
+  // Deduplicated: five photographs by the same author should credit them once,
+  // not five times.
+  const credits = [
+    ...new Set(experience.images.map((image) => image.credit).filter(Boolean)),
+  ] as string[];
+
   return (
     <>
-      <a href="#contenu" className="skip-link">
-        {ui['skipToContent']}
-      </a>
-
-      <main id="contenu">
-        <p className="breadcrumb">
-          <Link href={`/${locale}/experiences/`}>{experience.city}</Link>
+      <main id="contenu" className="wide">
+        <p className="muted">
+          <Link href={`/${locale}/experiences/?city=${encodeURIComponent(experience.city)}`}>
+            {experience.city}
+          </Link>
         </p>
 
         <h1>{experience.title}</h1>
 
         <p className="meta">
+          {experience.ratingCount > 0 ? (
+            <span className="rating">
+              <span className="star" aria-hidden="true">
+                ★
+              </span>
+              {experience.ratingAverage?.toFixed(1)}
+              <span className="muted">
+                ({experience.ratingCount} {copy['reviews']})
+              </span>
+              {' · '}
+            </span>
+          ) : null}
           {experience.city} · {formatDuration(experience.durationMinutes, locale)} ·{' '}
           {copy['party']!.replace('{min}', String(experience.minPax)).replace(
             '{max}',
@@ -219,116 +236,175 @@ export default async function ExperiencePage({
           )}
         </p>
 
-        {experience.ratingCount > 0 ? (
-          <p className="rating">
-            {experience.ratingAverage?.toFixed(1)} / 5 — {experience.ratingCount} {copy['reviews']}
-          </p>
-        ) : (
-          <p className="rating muted">{copy['noReviews']}</p>
-        )}
-
         {experience.images.length > 0 ? (
-          <ul className="gallery" aria-label={copy['gallery']}>
-            {experience.images.map((image, index) => (
-              <li key={image.url}>
-                <CatalogueImage
-                  src={image.url}
-                  // Empty alt on the decorative ones: a screen reader announcing
-                  // twelve near-identical descriptions is worse than silence.
-                  // The first carries the description that matters.
-                  alt={index === 0 ? (image.alt ?? experience.title) : ''}
-                  sources={image.sources}
-                  width={960}
-                  height={640}
-                  // The gallery is `minmax(12rem, 1fr)` inside a 42 rem column,
-                  // so three tracks of about 12 rem above that width and one
-                  // full-width track below it.
-                  sizes="(min-width: 43rem) 12rem, calc(100vw - 3rem)"
-                  loading={index === 0 ? 'eager' : 'lazy'}
-                  // The first image is the Largest Contentful Paint on this
-                  // page — the element criterion 4 is actually measuring.
-                  priority={index === 0}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        <p className="price">
-          {copy['from']} <strong>{formatMoney(experience.fromPriceCents, locale)}</strong>{' '}
-          {experience.priceBasis === 'PER_GROUP' ? copy['forGroup'] : copy['perPerson']}
-        </p>
-
-        <p>{experience.description}</p>
-
-        <Section title={copy['highlights']!} items={experience.highlights} />
-        <Section title={copy['included']!} items={experience.included} />
-        <Section title={copy['notIncluded']!} items={experience.notIncluded} />
-        <Section title={copy['toBring']!} items={experience.toBring} />
-
-        {experience.meetingInstructions ? (
           <>
-            <h2>{copy['meeting']}</h2>
-            <p>{experience.meetingInstructions}</p>
-          </>
-        ) : null}
-
-        <ul className="badges">
-          {experience.wheelchairAccess ? <li>{copy['accessible']}</li> : null}
-          {experience.hotelPickup ? <li>{copy['pickup']}</li> : null}
-          <li>
-            {copy['cancellation']} {experience.cancellationHours} {copy['hoursBefore']}
-          </li>
-        </ul>
-
-        <h2 id="departs">{copy['departures']}</h2>
-
-        {departures.length === 0 ? (
-          <p>{copy['noDepartures']}</p>
-        ) : (
-          <ul className="departures">
-            {departures.slice(0, 12).map((departure) => (
-              <li key={departure.slotId}>
-                <span>{formatDeparture(departure.startsAt, locale)}</span>
-                <span>{formatMoney(departure.totalCents, locale)}</span>
-                <span className="muted">
-                  {departure.seatsRemaining} {copy['seats']}
-                </span>
-                <Link
-                  href={`/${locale}/reserver/?slot=${departure.slotId}`}
-                  className="book"
-                  // Names what is being booked, so a screen-reader user hearing
-                  // a list of twelve "Book" links knows which is which
-                  // (WCAG 2.4.4).
-                  aria-label={`${copy['book']} — ${formatDeparture(departure.startsAt, locale)}`}
-                >
-                  {copy['book']}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <p className="operator">
-          {copy['operator']} <strong>{experience.operatorName}</strong>
-        </p>
-
-        {related.length > 0 ? (
-          <>
-            <h2>{copy['related']}</h2>
-            <ul className="cards">
-              {related.map((card) => (
-                <li key={card.slug} className="card">
-                  <Link href={`/${locale}/experiences/${card.slug}/`}>
-                    <h3>{card.title}</h3>
-                  </Link>
-                  <p className="meta">
-                    {card.city} · {formatMoney(card.fromPriceCents, locale)}
-                  </p>
+            <ul className="gallery" aria-label={copy['gallery']}>
+              {experience.images.slice(0, 5).map((image, index) => (
+                <li key={image.url}>
+                  <CatalogueImage
+                    src={image.url}
+                    // Empty alt on the decorative ones: a screen reader
+                    // announcing five near-identical descriptions of the same
+                    // listing is worse than silence. The first carries the one
+                    // that matters.
+                    alt={index === 0 ? (image.alt ?? experience.title) : ''}
+                    sources={image.sources}
+                    width={960}
+                    height={640}
+                    // The left column is about 47rem beside the booking panel;
+                    // the first photograph spans two of four tracks, the rest
+                    // one each.
+                    sizes={
+                      index === 0
+                        ? '(min-width: 60rem) 23rem, (min-width: 45rem) 45vw, calc(100vw - 3rem)'
+                        : '(min-width: 60rem) 11rem, (min-width: 45rem) 22vw, 45vw'
+                    }
+                    loading={index === 0 ? 'eager' : 'lazy'}
+                    // The first image is the Largest Contentful Paint on this
+                    // page — the element criterion 4 actually measures.
+                    priority={index === 0}
+                  />
                 </li>
               ))}
             </ul>
+
+            {/*
+              Attribution, shown rather than filed away. These photographs are
+              licensed CC BY or CC BY-SA, which obliges whoever publishes them
+              to credit the author — and a site displaying them is publishing.
+            */}
+            {credits.length > 0 ? (
+              <p className="credits">
+                {ui['photoCredits']} {credits.join(' · ')}
+              </p>
+            ) : null}
           </>
+        ) : null}
+
+        <div className="detail-grid">
+          <div className="prose">
+            <dl className="facts">
+              <div>
+                <dt>{ui['duration']}</dt>
+                <dd>{formatDuration(experience.durationMinutes, locale)}</dd>
+              </div>
+              <div>
+                <dt>{ui['groupSize']}</dt>
+                <dd>
+                  {experience.minPax}–{experience.maxPax}
+                </dd>
+              </div>
+              <div>
+                <dt>{ui['languages']}</dt>
+                <dd>{experience.languages.join(', ').toUpperCase()}</dd>
+              </div>
+              <div>
+                <dt>{ui['cancellation']}</dt>
+                <dd>
+                  {experience.cancellationHours} {copy['hoursBefore']}
+                </dd>
+              </div>
+            </dl>
+
+            {/*
+              Paragraph breaks survive. The description is written with them,
+              and rendering it as one block collapses an operator's structure
+              into a wall of text.
+            */}
+            {experience.description.split('\n\n').map((paragraph) => (
+              <p key={paragraph.slice(0, 40)}>{paragraph}</p>
+            ))}
+
+            <Section title={copy['highlights']!} items={experience.highlights} />
+            <Section title={copy['included']!} items={experience.included} />
+            <Section title={copy['notIncluded']!} items={experience.notIncluded} />
+            <Section title={copy['toBring']!} items={experience.toBring} />
+
+            {experience.meetingInstructions ? (
+              <>
+                <h2>{copy['meeting']}</h2>
+                <p>{experience.meetingInstructions}</p>
+              </>
+            ) : null}
+
+            <ul className="badges">
+              {experience.wheelchairAccess ? <li className="badge">{copy['accessible']}</li> : null}
+              {experience.hotelPickup ? <li className="badge">{copy['pickup']}</li> : null}
+              <li className="badge">
+                {copy['cancellation']} {experience.cancellationHours} {copy['hoursBefore']}
+              </li>
+            </ul>
+
+            <p className="muted">
+              {copy['operator']} <strong>{experience.operatorName}</strong>
+            </p>
+          </div>
+
+          <aside className="booking-panel" aria-labelledby="departs">
+            <p className="price">
+              <span className="from">{copy['from']} </span>
+              <strong>{formatMoney(experience.fromPriceCents, locale)}</strong>
+              <span className="from">
+                {' '}
+                {experience.priceBasis === 'PER_GROUP' ? copy['forGroup'] : copy['perPerson']}
+              </span>
+            </p>
+
+            <h2 id="departs">{copy['departures']}</h2>
+
+            {departures.length === 0 ? (
+              <p className="muted">{copy['noDepartures']}</p>
+            ) : (
+              <ul className="departures">
+                {departures.slice(0, 8).map((departure) => (
+                  <li key={departure.slotId}>
+                    <span>
+                      {formatDeparture(departure.startsAt, locale)}
+                      <br />
+                      {/*
+                        Said in words, not by colour: a reader who cannot
+                        distinguish the hue still learns the departure is
+                        nearly full (WCAG 1.4.1).
+                      */}
+                      <span className={departure.seatsRemaining <= 3 ? 'seats-low' : 'muted'}>
+                        {departure.seatsRemaining <= 3
+                          ? `${ui['lastSeats']} — ${departure.seatsRemaining}`
+                          : `${departure.seatsRemaining} ${ui['seatsLeft']}`}
+                      </span>
+                    </span>
+
+                    <span>
+                      <span className="price">
+                        <strong>{formatMoney(departure.totalCents, locale)}</strong>
+                      </span>
+                      <br />
+                      <Link
+                        href={`/${locale}/reserver/?slot=${departure.slotId}`}
+                        className="btn"
+                        // Names what is being booked, so a screen-reader user
+                        // hearing eight identical "Book" links knows which is
+                        // which (WCAG 2.4.4).
+                        aria-label={`${copy['book']} — ${formatDeparture(departure.startsAt, locale)}`}
+                      >
+                        {copy['book']}
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </aside>
+        </div>
+
+        {related.length > 0 ? (
+          <section className="section">
+            <h2>{copy['related']}</h2>
+            <ul className="cards">
+              {related.map((card) => (
+                <ExperienceCard key={card.slug} card={card} locale={locale} />
+              ))}
+            </ul>
+          </section>
         ) : null}
       </main>
 

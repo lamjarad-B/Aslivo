@@ -45,6 +45,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # every call the deployment actually makes.
 ARG NEXT_PUBLIC_API_URL=http://localhost:3001
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+
+# Where the browser fetches photographs. A build argument, not a runtime
+# variable, for the same reason as the API origin above: it is compiled into
+# the Content-Security-Policy. Supplied only at runtime, the image would ship a
+# policy naming the wrong bucket and every photograph would be blocked by the
+# browser with nothing in any server log to say why.
+ARG NEXT_PUBLIC_MEDIA_URL=http://localhost:9002
+ENV NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL}
 RUN pnpm turbo run build --filter=@aslivo/web
 
 # -----------------------------------------------------------------------------

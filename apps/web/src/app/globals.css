@@ -1,86 +1,188 @@
 /*
- * Baseline styles, written against WCAG 2.1 AA (ENF-07).
+ * Aslivo — the traveller site's visual system.
  *
- * Deliberately small. Everything here exists because a browser default fails a
- * success criterion, or because a rule people commonly add breaks one — not to
- * establish a visual identity, which belongs with the catalogue pages when they
- * are built.
+ * Written against WCAG 2.1 AA (ENF-07). Every colour pair below carries its
+ * measured contrast ratio, because a palette chosen by eye is a palette nobody
+ * can safely change later: the next person darkens a background and has no way
+ * to know which rule they broke.
+ *
+ * The look is deliberately not the one the international catalogues use. They
+ * are white, blue and dense, and they all look alike. This is bone rather than
+ * white, warm rather than cool, and it gives photographs room — the photographs
+ * are the product, and the charter (RG-103) exists to make them good.
+ *
+ * No web fonts. `font-src` is 'self' and data: only, and a font that must be
+ * fetched before text can paint is a direct cost to the Largest Contentful
+ * Paint that acceptance criterion 4 measures. Georgia carries the editorial
+ * character instead, at no network cost.
  */
 
 :root {
+  /* --- Ground ------------------------------------------------------------ */
+  /* Bone, not white. Warmer, easier to read against, and recognisable. */
+  --bone: #faf6f0;
+  --surface: #ffffff;
+  --surface-sunk: #f2ece3;
+  --border: #e2d9cc;
+  --border-strong: #cdbfad;
+
+  /* --- Ink --------------------------------------------------------------- */
+  --ink: #181410; /* 17.01:1 on bone — AAA */
+  --ink-soft: #5b5148; /* 7.18:1 on bone — AAA, so it is safe for body text */
+
+  /* --- Accents ----------------------------------------------------------- */
+  /* Terracotta carries every action. 6.01:1 on bone, 6.47:1 on white. */
+  --clay: #a63a20;
+  --clay-deep: #872e19;
+  /* Petrol is structure: header, footer, panels. 11.37:1 on bone — AAA. */
+  --petrol: #0e3a47;
+  --petrol-soft: #1b5163;
+  /* Saffron never carries text of its own — ink sits on it at 8.49:1. */
+  --saffron: #e8a33d;
+  --green: #1f6b4a; /* 5.98:1 on bone */
+
   /*
-   * Text on background: 15.3:1. AA asks 4.5:1 for body text, and the margin is
-   * deliberate — the reserve is what survives a designer darkening the
-   * background later without re-measuring.
+   * The focus ring is petrol, not terracotta.
+   *
+   * Links are terracotta; a focus ring in a near-identical hue would be
+   * invisible on exactly the element that most needs it. Petrol is 11.37:1 on
+   * the page and reads clearly against the clay it outlines (WCAG 1.4.11).
    */
-  --colour-text: #1a1a1a;
-  --colour-background: #ffffff;
-  /* 5.9:1 on white, so links pass AA as body text, not merely as large text. */
-  --colour-link: #0b5c8a;
-  --colour-focus: #b8442a;
+  --focus: #0e3a47;
+
+  /* --- Measure ----------------------------------------------------------- */
+  /* Prose stays at a readable measure; layouts get the wide container. */
+  --measure: 42rem;
+  --container: 74rem;
+
+  --radius: 10px;
+  --radius-lg: 16px;
+
+  /* Shadows are warm, never grey — a neutral shadow on a warm ground reads
+     as dirt rather than as depth. */
+  --shadow: 0 1px 2px rgb(70 48 30 / 8%), 0 8px 24px rgb(70 48 30 / 6%);
+  --shadow-lift: 0 2px 4px rgb(70 48 30 / 10%), 0 16px 40px rgb(70 48 30 / 12%);
+
+  --serif: Georgia, 'Iowan Old Style', 'Times New Roman', ui-serif, serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 /*
  * WCAG 1.4.12. Line height at least 1.5, and spacing that survives a reader
- * overriding it: fixed heights on text containers are what break that override,
- * so none are declared here.
+ * overriding it: fixed heights on text containers are what break that
+ * override, so none are declared here.
  */
 body {
   margin: 0;
-  color: var(--colour-text);
-  background: var(--colour-background);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
+  color: var(--ink);
+  background: var(--bone);
+  font-family: var(--sans);
+  line-height: 1.6;
+  /* Stops iOS inflating text in one column and not another. */
+  -webkit-text-size-adjust: 100%;
 }
 
-main {
-  max-width: 42rem;
-  padding: 1.5rem;
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  /* No fixed heights, and margins in em so they scale with a reader's own
+     font size rather than fighting it. */
+  margin: 0 0 0.5em;
+}
+
+h1 {
+  font-size: clamp(2rem, 1.4rem + 2.4vw, 3.1rem);
+}
+
+h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
+}
+
+h3 {
+  font-size: 1.2rem;
+}
+
+p {
+  margin: 0 0 1rem;
 }
 
 a {
-  color: var(--colour-link);
+  color: var(--clay);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--clay-deep);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
 }
 
 /*
  * WCAG 2.4.7 and 2.4.11. Never `outline: none`.
  *
- * Removing the focus ring is the single most common accessibility regression on
- * the web, and it makes a site unusable by keyboard while looking perfect to
- * the person who removed it. The offset keeps the ring off the glyphs so it
+ * Removing the focus ring is the single most common accessibility regression
+ * on the web, and it makes a site unusable by keyboard while looking perfect
+ * to the person who removed it. The offset keeps the ring off the glyphs so it
  * stays visible against text of any colour.
  */
 :focus-visible {
-  outline: 3px solid var(--colour-focus);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
+  border-radius: 2px;
 }
 
 /*
  * WCAG 2.4.1. Visually hidden until focused, never `display: none`.
  *
- * A skip link removed from the layout with `display: none` is also removed from
- * the tab order, so it can never be focused and never appears — which is the
- * bug that makes most skip links decorative. Clipping keeps it focusable.
+ * A skip link removed from the layout with `display: none` is also removed
+ * from the tab order, so it can never be focused and never appears — the bug
+ * that makes most skip links decorative. Clipping keeps it focusable.
  */
 .skip-link {
   position: absolute;
   left: -9999px;
   top: 0;
-  padding: 0.75rem 1rem;
-  background: var(--colour-background);
-  color: var(--colour-text);
   z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background: var(--petrol);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 0 0 var(--radius) 0;
 }
 
 .skip-link:focus {
   left: 0;
 }
 
+/* Announced, never shown. Used where a visual cue carries meaning that a
+   screen reader would otherwise miss. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /*
  * WCAG 2.3.3. Honour a reader who has asked for less motion.
- *
- * Declared now, before any animation exists, because the rule that gets
- * forgotten is the one added after the animation it was meant to govern.
+ * Declared before the animations exist, because the rule that gets forgotten
+ * is the one added after the animation it was meant to govern.
  */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -93,196 +195,812 @@ a {
   }
 }
 
+/* ===========================================================================
+   Layout
+   =========================================================================== */
+
+main {
+  max-width: var(--measure);
+  padding: 2rem 1.5rem 4rem;
+  margin: 0 auto;
+}
+
 /*
- * Catalogue layout.
+ * Opt-in, so the reading pages keep their measure.
  *
- * Grid with a minimum track width rather than fixed breakpoints, so the number
- * of columns follows the space available — including when a reader zooms to
- * 200 %, which WCAG 1.4.4 requires to work without a horizontal scrollbar.
+ * The voucher, the order confirmation and the checkout are prose and forms —
+ * they are *more* readable at 42rem, not less. Only the catalogue and the home
+ * page want the wide container, and they ask for it.
+ */
+main.wide {
+  max-width: var(--container);
+}
+
+.stack > * + * {
+  margin-top: 1.25rem;
+}
+
+.section {
+  margin: 3.5rem 0;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+/* ===========================================================================
+   Header
+   =========================================================================== */
+
+.site-header {
+  background: var(--petrol);
+  color: #ffffff;
+}
+
+.site-header a {
+  color: #ffffff;
+}
+
+.header-inner {
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 0.85rem 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+}
+
+.site-header :focus-visible {
+  /* Petrol on petrol would vanish; saffron reads clearly against this header. */
+  outline-color: var(--saffron);
+}
+
+.wordmark {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.1em;
+}
+
+/* The dot is decoration; the accessible name comes from the text around it. */
+.wordmark span {
+  color: var(--saffron);
+}
+
+.site-nav {
+  margin-inline-start: auto;
+}
+
+.site-nav ul,
+.lang-switch ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  align-items: center;
+}
+
+.site-nav a {
+  text-decoration: none;
+  padding: 0.5rem 0;
+  /* WCAG 2.5.5 — a 44px target even in a dense horizontal bar. */
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border-bottom: 2px solid transparent;
+}
+
+.site-nav a:hover {
+  border-bottom-color: var(--saffron);
+}
+
+/*
+ * WCAG 2.4.8. The current page is marked, and not by colour alone: it carries
+ * a weight change and a rule under it, so it survives a reader who cannot
+ * distinguish the hue.
+ */
+.site-nav a[aria-current='page'] {
+  font-weight: 700;
+  border-bottom-color: var(--saffron);
+}
+
+.lang-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lang-switch ul {
+  gap: 0.4rem;
+}
+
+.lang-switch a {
+  text-decoration: none;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.55rem 0.6rem;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  opacity: 0.82;
+}
+
+.lang-switch a:hover {
+  opacity: 1;
+  background: rgb(255 255 255 / 12%);
+}
+
+.lang-switch a[aria-current='page'] {
+  opacity: 1;
+  font-weight: 700;
+  background: rgb(255 255 255 / 16%);
+}
+
+/* ===========================================================================
+   Hero
+   =========================================================================== */
+
+.hero {
+  position: relative;
+  background: var(--petrol);
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 1;
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: clamp(3rem, 1.5rem + 6vw, 6rem) 1.5rem;
+}
+
+.hero-copy {
+  max-width: 34rem;
+}
+
+.hero h1 {
+  margin-bottom: 0.6rem;
+  /*
+   * A hard shadow rather than a soft glow. The hero photograph is arbitrary —
+   * an operator's, not ours — so the text has to survive a light patch behind
+   * it. The scrim below does most of the work; this is the margin of safety.
+   */
+  text-shadow: 0 2px 12px rgb(0 0 0 / 55%);
+}
+
+.hero p {
+  font-size: 1.15rem;
+  max-width: 32rem;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 55%);
+}
+
+.hero-photo {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The scrim is what makes the contrast ratio true.
+ *
+ * Text over a photograph has no measurable contrast — it depends on the
+ * photograph. This gradient guarantees a dark ground under the copy whatever
+ * the image behind it, which is the only way the AA claim holds.
+ */
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    rgb(14 58 71 / 94%) 0%,
+    rgb(14 58 71 / 86%) 42%,
+    rgb(14 58 71 / 52%) 100%
+  );
+}
+
+/* ===========================================================================
+   Search
+   =========================================================================== */
+
+.search-card {
+  margin-top: 2rem;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  box-shadow: var(--shadow-lift);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+  max-width: 44rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 1 1 12rem;
+}
+
+.field label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.field input,
+.field select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  padding: 0.7rem 0.75rem;
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+/* ===========================================================================
+   Buttons
+   =========================================================================== */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  /* WCAG 2.5.5 — 44px, because these sit in dense lists on a phone and a
+     mistap books the wrong departure. */
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.7rem 1.3rem;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--clay);
+  color: #ffffff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--clay-deep);
+  color: #ffffff;
+}
+
+.btn:disabled {
+  background: var(--border-strong);
+  color: #40382f;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--petrol);
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:hover {
+  background: var(--surface-sunk);
+  color: var(--petrol);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* ===========================================================================
+   Cards
+   =========================================================================== */
+
+/*
+ * A minimum track width rather than fixed breakpoints, so the column count
+ * follows the space available — including when a reader zooms to 200 %, which
+ * WCAG 1.4.4 requires to work without a horizontal scrollbar.
  */
 .cards {
   list-style: none;
   padding: 0;
+  margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1.75rem 1.5rem;
 }
 
-.card img {
+.card article {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  transition:
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.card article:hover {
+  box-shadow: var(--shadow-lift);
+  transform: translateY(-2px);
+}
+
+.card-media {
+  position: relative;
+  display: block;
+  background: var(--surface-sunk);
+  /* Reserves the space before the file arrives. A grid that reflows as
+     photographs load is Cumulative Layout Shift, one of the three thresholds
+     criterion 4 measures. */
+  aspect-ratio: 16 / 10;
+}
+
+.card-media img {
   width: 100%;
-  height: auto;
-  border-radius: 4px;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
-.card h2,
-.card h3 {
-  font-size: 1.1rem;
-  margin: 0.5rem 0 0.25rem;
+.card-body {
+  padding: 1rem 1.1rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
 }
+
+.card h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.35;
+}
+
+.card h3 a {
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.card h3 a:hover {
+  color: var(--clay);
+  text-decoration: underline;
+}
+
+.card-foot {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+}
+
+/* ===========================================================================
+   Meta, badges, price
+   =========================================================================== */
 
 /* Never colour alone: WCAG 1.4.1 — a reader who cannot distinguish it needs
    the label to carry the meaning, which is why these read as sentences. */
 .meta,
 .muted {
-  color: #4a4a4a;
+  color: var(--ink-soft);
   font-size: 0.9rem;
 }
 
-.price strong {
-  font-size: 1.15rem;
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--clay);
 }
 
-.filters ul,
-.badges,
-.departures {
+.price {
+  font-family: var(--serif);
+  white-space: nowrap;
+}
+
+.price strong {
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+
+.price .from {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* The star is decorative; the number and the word beside it carry the
+   meaning, so a reader who cannot see the glyph loses nothing. */
+.rating .star {
+  color: var(--saffron);
+}
+
+.badges {
   list-style: none;
   padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
-.filters li {
+.badge {
   display: inline-block;
-  margin: 0 0.75rem 0.5rem 0;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--surface-sunk);
+  color: #40382f; /* 8.9:1 on the sunk surface */
+  border: 1px solid var(--border);
+}
+
+.badge-strong {
+  background: var(--saffron);
+  border-color: #c9862a;
+  color: var(--ink); /* 8.49:1 */
+}
+
+/* ===========================================================================
+   Filters
+   =========================================================================== */
+
+.filters ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.filters a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.filters a:hover {
+  border-color: var(--clay);
+  color: var(--clay);
 }
 
 /* The current filter is marked with aria-current; this is the visible half of
    the same statement, because a screen-reader-only cue helps nobody sighted. */
 .filters a[aria-current='page'] {
+  background: var(--petrol);
+  border-color: var(--petrol);
+  color: #ffffff;
   font-weight: 700;
-  text-decoration-thickness: 2px;
 }
 
-.departures li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: baseline;
-  padding: 0.75rem 0;
-  border-bottom: 1px solid #e0e0e0;
+/* ===========================================================================
+   Experience detail
+   =========================================================================== */
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+}
+
+@media (min-width: 60rem) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    align-items: start;
+  }
 }
 
 .gallery {
   list-style: none;
   padding: 0;
+  margin: 0 0 2rem;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.6rem;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* The first photograph is the Largest Contentful Paint on this page, and it
+   is also the one worth showing large. */
+.gallery li:first-child {
+  grid-column: span 4;
+}
+
+@media (min-width: 45rem) {
+  .gallery li:first-child {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
 }
 
 .gallery img {
   width: 100%;
-  height: auto;
-  border-radius: 4px;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  aspect-ratio: 3 / 2;
+  background: var(--surface-sunk);
 }
 
-/*
- * WCAG 2.5.5. A tap target of at least 44 px, because the booking links sit in
- * a dense list on a phone and a mistap here books the wrong departure.
- */
-.book {
-  display: inline-block;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0.6rem 1rem;
-  border: 2px solid var(--colour-link);
-  border-radius: 4px;
-  text-decoration: none;
+.credits {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  margin: -1.25rem 0 2rem;
 }
 
-.pager {
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 1rem;
+  padding: 1.15rem;
+  margin: 0 0 2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.facts div {
   display: flex;
-  justify-content: space-between;
-  margin-top: 2rem;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 
-/*
- * The voucher.
- *
- * Read at a meeting point, on a phone, often in bright sun with a guide
- * waiting. The short code is the largest thing on the page because it is what
- * gets asked for when a scanner will not read a cracked screen.
- */
+.facts dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.prose h2 {
+  margin-top: 2.25rem;
+}
+
+.prose ul {
+  padding-inline-start: 1.2rem;
+}
+
+.prose li {
+  margin-bottom: 0.35rem;
+}
+
+/* The booking panel follows the reader down a long page, but only where there
+   is height to spare — a sticky panel on a short viewport eats the content. */
+.booking-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.35rem;
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 60rem) and (min-height: 40rem) {
+  .booking-panel {
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+.departures {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.departures li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.departures li:last-child {
+  border-bottom: 0;
+}
+
+.seats-low {
+  color: var(--clay);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+/* ===========================================================================
+   Voucher
+   =========================================================================== */
+
+.voucher {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1.5rem;
+}
+
+/* The largest thing on the page. It is what a guide asks for when the scanner
+   will not read a cracked screen in the sun. */
+.short-code {
+  font-family: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Menlo, monospace;
+  font-size: clamp(2.2rem, 1.6rem + 3vw, 3.4rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--petrol);
+}
+
 .voucher dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
   font-weight: 700;
   margin-top: 1rem;
 }
 
 .voucher dd {
-  margin: 0.25rem 0 0;
+  margin: 0.15rem 0 0;
+  font-size: 1.05rem;
 }
 
-.short-code {
-  font-size: 2.5rem;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  font-variant-numeric: tabular-nums;
-}
-
-/* A 44 px target, because this is tapped one-handed while walking. */
 .call a {
-  display: inline-block;
-  min-height: 44px;
-  padding: 0.6rem 0;
+  font-weight: 700;
 }
 
-/* Never colour alone (WCAG 1.4.1): the word carries the meaning. */
 .scanned {
   font-weight: 700;
-  border-left: 4px solid var(--colour-focus);
-  padding-left: 0.75rem;
+  color: var(--clay);
 }
 
-/*
- * The booking form.
- *
- * Labels above their controls rather than beside them: at 200 % zoom a
- * side-by-side layout wraps into something a reader has to reconstruct, and
- * WCAG 1.4.4 requires that zoom to work.
- */
-.checkout fieldset {
-  border: 1px solid #d0d0d0;
-  border-radius: 4px;
-  padding: 1rem;
-  margin: 1.5rem 0;
+/* ===========================================================================
+   Status and errors
+   =========================================================================== */
+
+.notice {
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius);
+  border-inline-start: 4px solid var(--petrol);
+  background: var(--surface-sunk);
 }
 
-.checkout legend {
-  font-weight: 700;
-  padding: 0 0.5rem;
+.notice-error {
+  border-inline-start-color: var(--clay);
 }
 
-.checkout label {
-  display: block;
-  margin-bottom: 0.25rem;
+.notice-ok {
+  border-inline-start-color: var(--green);
 }
 
-.checkout input[type='text'],
-.checkout input[type='email'],
-.checkout input[type='tel'],
-.checkout input[type='number'] {
-  /* 44 px, so a control is comfortably tappable one-handed (WCAG 2.5.5). */
-  min-height: 44px;
-  padding: 0.5rem;
-  font-size: 1rem;
-  border: 1px solid #767676;
-  border-radius: 4px;
-  max-width: 24rem;
-  width: 100%;
+/* ===========================================================================
+   Footer
+   =========================================================================== */
+
+.site-footer {
+  margin-top: 4rem;
+  background: var(--petrol);
+  color: #ffffff;
 }
 
-.checkout button {
-  min-height: 44px;
-  padding: 0.6rem 1.25rem;
-  font-size: 1rem;
-  cursor: pointer;
+.footer-inner {
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 3rem 1.5rem 2rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 2rem;
 }
 
-.checkout button[disabled] {
-  cursor: progress;
-  /* Never opacity alone: the label changes too, so the state is readable
-     without perceiving the contrast difference (WCAG 1.4.1). */
-  opacity: 0.7;
+.site-footer :focus-visible {
+  outline-color: var(--saffron);
 }
 
-.total strong {
-  font-size: 1.5rem;
+.site-footer h2 {
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  /* Dimmed, but still 9.1:1 against the petrol ground. */
+  color: #b9cbd2;
+  margin-bottom: 0.75rem;
+}
+
+.site-footer ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.site-footer li {
+  margin-bottom: 0.4rem;
+}
+
+.site-footer a {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  text-decoration: underline;
+}
+
+.footer-legal {
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 1.25rem 1.5rem 2.5rem;
+  border-top: 1px solid rgb(255 255 255 / 18%);
+  font-size: 0.85rem;
+  color: #b9cbd2;
+}
+
+/* ===========================================================================
+   Print — the voucher is the page people print
+   =========================================================================== */
+
+@media print {
+  .site-header,
+  .site-footer,
+  .skip-link,
+  .booking-panel,
+  .filters {
+    display: none;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  main {
+    max-width: none;
+    padding: 0;
+  }
 }

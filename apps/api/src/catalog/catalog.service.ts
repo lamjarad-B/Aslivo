@@ -87,7 +87,13 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   languages: string[];
   cancellationHours: number;
   operatorName: string;
-  images: { url: string; alt: string | null; sources: { format: string; srcset: string }[] }[];
+  images: {
+    url: string;
+    alt: string | null;
+    sources: { format: string; srcset: string }[];
+    /** Attribution to show beside the photograph. Null when the operator owns it. */
+    credit: string | null;
+  }[];
 }
 
 /**
@@ -399,9 +405,10 @@ export class CatalogService {
     const images = await this.db.execute<{
       url: string;
       alt: string | null;
+      credit: string | null;
       variants: { format: string; width: number; url: string }[] | null;
     }>(sql`
-      SELECT em.url, em.variants, ${altColumn(lang)} AS alt
+      SELECT em.url, em.variants, em.credit, ${altColumn(lang)} AS alt
       FROM experience_media em
       WHERE em.experience_id = ${row.id} AND em.review_status = 'APPROVED'
       ORDER BY em.position
@@ -436,6 +443,7 @@ export class CatalogService {
       images: images.map((image) => ({
         url: image.url,
         alt: image.alt,
+        credit: image.credit,
         sources: buildImageSources(image.variants ?? []),
       })),
       fromPriceCents: Number(row.from_cents),

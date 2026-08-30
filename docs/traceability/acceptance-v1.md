@@ -311,10 +311,16 @@ chronométrage réel. Protocole minimal :
 4. Répéter après tout changement touchant images ou polices — les deux causes qui dégradent ces
    indicateurs sans qu'aucun test ne rougisse.
 
-Cette mesure tranchera aussi une question laissée ouverte : **AVIF est servi avant WebP sans preuve**.
-Il gagne d'ordinaire sur du contenu photographique, mais sur l'image de synthèse ayant servi à
-vérifier le pipeline, WebP est sorti plus petit. Si les vraies photographies disent l'inverse, la
-correction est d'inverser un tableau de deux éléments.
+**La question laissée ouverte est tranchée.** J'avais écrit qu'AVIF passait avant WebP sans preuve,
+parce que sur l'image de synthèse ayant servi à vérifier le pipeline, WebP sortait plus petit. Le
+catalogue de démonstration a répondu, sur trente-huit photographies réelles : AVIF gagne à **toutes**
+les largeurs — 14,0 Kio contre 15,2 en 320 px, 49,0 contre 52,6 en 640, 182,7 contre 200,8 en 1280.
+L'image de synthèse était du bruit flouté, à peu près le pire cas pour la prédiction intra d'AVIF et
+rien qui ressemble à une photographie. L'ordre reste donc celui-là, désormais pour une raison plutôt
+que par présomption.
+
+Gain mesuré sur les originaux réellement déposés : **−94 %** à la largeur qu'une carte de catalogue
+affiche (1728 Kio → 109 Kio ; 889 → 53 ; 990 → 61).
 
 ---
 

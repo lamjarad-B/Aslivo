@@ -3,10 +3,10 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import type { TravellerLocale } from '@aslivo/seo';
 import { buildAlternates, buildCanonical, isTravellerLocale } from '@aslivo/seo';
-import { messages, site } from '@/lib/site';
-import { formatDuration, formatMoney, searchCatalog } from '@/lib/api';
+import { CITIES, messages, site } from '@/lib/site';
+import { searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
-import { CatalogueImage } from '@/components/catalogue-image';
+import { ExperienceCard } from '@/components/experience-card';
 
 /**
  * The catalogue.
@@ -65,9 +65,6 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
   },
 };
 
-/** The destinations the catalogue is built around. */
-const CITIES = ['Marrakech', 'Agadir', 'Fès', 'Tanger', 'Essaouira', 'Chefchaouen'];
-
 export async function generateMetadata({
   params,
 }: {
@@ -125,13 +122,13 @@ export default async function CatalogPage({
 
   return (
     <>
-      <a href="#contenu" className="skip-link">
-        {ui['skipToContent']}
-      </a>
-
-      <main id="contenu">
-        <h1>{copy['title']}</h1>
-        <p>{copy['intro']}</p>
+      <main id="contenu" className="wide">
+        <div className="section-head">
+          <div>
+            <h1>{copy['title']}</h1>
+            <p className="muted">{copy['intro']}</p>
+          </div>
+        </div>
 
         {/*
           Filters as links, not a form. Each city is a URL a crawler can follow
@@ -170,63 +167,26 @@ export default async function CatalogPage({
         </p>
 
         {results.items.length === 0 ? (
-          <p>{copy['empty']}</p>
+          <div className="notice">
+            <h2>{ui['emptyTitle']}</h2>
+            <p>{ui['emptyBody']}</p>
+            <p>
+              <Link href={`/${locale}/experiences/`} className="btn btn-secondary">
+                {copy['all']}
+              </Link>
+            </p>
+          </div>
         ) : (
           <ul className="cards">
-            {results.items.map((card) => (
-              <li key={card.slug} className="card">
-                <article>
-                  <Link href={`/${locale}/experiences/${card.slug}/`}>
-                    {/*
-                      `sizes` describes this grid, and it has to: the browser
-                      chooses its rendition from this attribute before any
-                      stylesheet is applied.
-
-                      `main` is 42 rem wide with 1.5 rem of padding, and the
-                      grid is `minmax(16rem, 1fr)` — so above about 43 rem there
-                      are two tracks of roughly 19 rem each, and below it one
-                      track spanning the content column.
-                    */}
-                    {card.imageUrl ? (
-                      <CatalogueImage
-                        src={card.imageUrl}
-                        alt={card.imageAlt ?? ''}
-                        sources={card.imageSources}
-                        width={640}
-                        height={360}
-                        sizes="(min-width: 43rem) 19rem, calc(100vw - 3rem)"
-                        loading="lazy"
-                      />
-                    ) : null}
-
-                    <h2>{card.title}</h2>
-                  </Link>
-
-                  <p className="meta">
-                    {card.city} · {formatDuration(card.durationMinutes, locale)}
-                  </p>
-
-                  <p>{card.summary}</p>
-
-                  <p className="price">
-                    {copy['from']} <strong>{formatMoney(card.fromPriceCents, locale)}</strong>{' '}
-                    {card.priceBasis === 'PER_GROUP' ? copy['forGroup'] : copy['perPerson']}
-                  </p>
-
-                  {/*
-                    A rating only where reviews exist. A placeholder score is
-                    markup that does not match the page, and search engines act
-                    on that.
-                  */}
-                  {card.ratingCount > 0 ? (
-                    <p className="rating">
-                      {card.ratingAverage?.toFixed(1)} / 5 — {card.ratingCount} {copy['reviews']}
-                    </p>
-                  ) : (
-                    <p className="rating muted">{copy['noReviews']}</p>
-                  )}
-                </article>
-              </li>
+            {results.items.map((card, index) => (
+              <ExperienceCard
+                key={card.slug}
+                card={card}
+                locale={locale}
+                // Only the first card is above the fold. Eager-loading the grid
+                // downloads a screenful of photographs nobody has reached.
+                priority={index === 0}
+              />
             ))}
           </ul>
         )}

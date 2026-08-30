@@ -87,7 +87,7 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   languages: string[];
   cancellationHours: number;
   operatorName: string;
-  images: { url: string; alt: string | null; sources: ImageSource[] }[];
+  images: { url: string; alt: string | null; sources: ImageSource[]; credit: string | null }[];
 }
 
 export interface Departure {

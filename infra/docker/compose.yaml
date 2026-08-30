@@ -248,6 +248,7 @@ services:
         # Dockerfile. Supplying it only under `environment` would leave the
         # image carrying the default origin and the policy blocking the real one.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
+        NEXT_PUBLIC_MEDIA_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
     restart: unless-stopped
     depends_on:
       - api
@@ -255,6 +256,7 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
+      NEXT_PUBLIC_MEDIA_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
       # Where the *server* reaches the API, which is not where the browser does.
       #
       # Catalogue pages are rendered server-side, inside this container: for it,

@@ -68,8 +68,10 @@ enqueue failures, so an unreachable Redis costs a heavier photograph, never a re
 - The bucket's `experiences/` prefix must allow anonymous reads — and the `vouchers/` prefix must
   not. See the production runbook; a bucket-wide policy would expose vouchers whose references come
   from a sequence.
-- **Which of AVIF or WebP wins is not yet settled by measurement.** AVIF leads because it usually
-  wins on photographic content, but on the synthetic image used to verify the pipeline it lost to
-  WebP. Real operator photographs will settle it, and if WebP wins the fix is to swap one array.
+- **The AVIF-before-WebP ordering is now settled by measurement**, on the demonstration set of real
+  Wikimedia photographs rather than the synthetic image that first suggested otherwise. AVIF wins at
+  every width — 14.0 KiB against 15.2 at 320px, 49.0 against 52.6 at 640, 182.7 against 200.8 at 1280. The synthetic image was blurred noise, which is close to the worst case for AVIF's intra
+  prediction and nothing like a photograph. Measured reduction against the originals served before:
+  **94 %** at the width a catalogue card actually renders.
 - Criterion 4 is still not proven. This removes the defect that would have guaranteed its failure;
   it does not substitute for measuring on a real device with real content.

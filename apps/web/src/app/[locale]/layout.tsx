@@ -9,8 +9,10 @@ import {
   organisationJsonLd,
   webSiteJsonLd,
 } from '@aslivo/seo';
-import { site } from '@/lib/site';
+import { messages, site } from '@/lib/site';
 import { ServiceWorkerRegistration } from '@/components/service-worker';
+import { SiteHeader } from '@/components/site-header';
+import { SiteFooter } from '@/components/site-footer';
 
 /**
  * Locale segment layout.
@@ -65,7 +67,23 @@ export default async function LocaleLayout({
   return (
     <html lang={locale}>
       <body>
+        {/*
+          WCAG 2.4.1, and declared here rather than per page so it cannot be
+          forgotten on a new one. It is the first focusable thing on every
+          page, letting a keyboard or screen-reader user reach the content
+          without walking the whole header each time. Visually hidden until
+          focused — hiding it with `display: none` would take it out of the tab
+          order and defeat the point.
+        */}
+        <a href="#contenu" className="skip-link">
+          {messages[locale]['skipToContent']}
+        </a>
+
+        <SiteHeader locale={locale} />
+
         {children}
+
+        <SiteFooter locale={locale} />
 
         {/* Renders nothing; runs after hydration so it cannot affect what a
             crawler sees or delay the first paint. */}

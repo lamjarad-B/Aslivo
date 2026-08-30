@@ -23,6 +23,30 @@ function apiOrigin() {
 }
 
 /**
+ * Where photographs actually come from.
+ *
+ * Catalogue images are served straight from object storage, not from this
+ * origin — that is the whole point of uploading directly to a bucket. So
+ * `img-src 'self'` blocks every photograph on the site, and it does it the
+ * worst possible way: the request is refused by the browser, nothing appears in
+ * any server log, and the page renders perfectly with holes where the pictures
+ * should be.
+ *
+ * Derived from the same variable the pages build their URLs from, so the policy
+ * cannot drift away from the bucket it is meant to allow.
+ */
+function mediaOrigin() {
+  const configured = process.env.NEXT_PUBLIC_MEDIA_URL;
+  if (!configured) return '';
+
+  try {
+    return new URL(configured).origin;
+  } catch {
+    return '';
+  }
+}
+
+/**
  * Content Security Policy.
  *
  * `script-src` carries `'unsafe-inline'`, and that is a deliberate trade rather
@@ -40,13 +64,14 @@ function apiOrigin() {
  */
 function contentSecurityPolicy() {
   const api = apiOrigin();
+  const media = mediaOrigin();
 
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     // Next injects critical CSS inline; the same nonce argument applies.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${media ? ` ${media}` : ''}`,
     "font-src 'self' data:",
     `connect-src 'self' ${api}`,
     "object-src 'none'",

@@ -40,7 +40,8 @@
     "admin:create": "node scripts/create-admin.mjs",
     "media:variants": "node scripts/backfill-media-variants.mjs",
     "backup": "node scripts/backup.mjs",
-    "restore": "node scripts/restore.mjs"
+    "restore": "node scripts/restore.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs"
   },
   "pnpm": {
     "overrides": {
@@ -62,6 +63,7 @@
     "rimraf": "^6.0.1",
     "turbo": "^2.3.4",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.21.0"
+    "typescript-eslint": "^8.21.0",
+    "@aws-sdk/client-s3": "^3.716.0"
   }
 }
