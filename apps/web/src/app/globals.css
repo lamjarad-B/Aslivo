@@ -758,6 +758,23 @@ main.wide {
   }
 }
 
+/*
+ * A gallery of one.
+ *
+ * The rule above gives the first photograph two of four tracks, which is right
+ * when others sit beside it and wrong when none do — half a row of image and
+ * half a row of nothing. The charter asks operators for five, so this is rare,
+ * but "rare" is not "never": a demonstration set drawn from a third party hit
+ * it on the first try.
+ */
+.gallery li:only-child {
+  grid-column: 1 / -1;
+}
+
+.gallery li:only-child img {
+  aspect-ratio: 21 / 9;
+}
+
 .gallery img {
   width: 100%;
   height: 100%;

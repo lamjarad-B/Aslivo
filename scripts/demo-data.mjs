@@ -964,7 +964,8 @@ export const EXPERIENCES = [
     wheelchairAccess: false,
     hotelPickup: false,
     cancellationHours: 24,
-    photoQuery: 'Moroccan hammam interior',
+    photoQuery: 'Moroccan hammam',
+    photoQueryFallback: 'Moroccan riad courtyard architecture',
     fr: {
       title: 'Hammam et gommage au savon noir',
       summary:

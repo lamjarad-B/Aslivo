@@ -501,7 +501,20 @@ async function seedPhotos(experienceId, experience) {
     return already.n;
   }
 
-  const photos = await findPhotos(experience.photoQuery, PHOTOS_PER_EXPERIENCE);
+  let photos = await findPhotos(experience.photoQuery, PHOTOS_PER_EXPERIENCE);
+
+  // Some subjects are simply not well covered. Commons has very little of a
+  // hammam interior, and reasonably so — it is a place people undress. Rather
+  // than publish a listing with one photograph, fall back to a broader term
+  // that is still honestly about the same experience.
+  if (photos.length < 2 && experience.photoQueryFallback) {
+    const extra = await findPhotos(experience.photoQueryFallback, PHOTOS_PER_EXPERIENCE);
+    const seen = new Set(photos.map((photo) => photo.url));
+    photos = [...photos, ...extra.filter((photo) => !seen.has(photo.url))].slice(
+      0,
+      PHOTOS_PER_EXPERIENCE,
+    );
+  }
 
   if (photos.length === 0) {
     // Said plainly. Silence here is what turned a rate limit into "no results".
