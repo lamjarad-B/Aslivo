@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import type { CatalogDepartures, CatalogSearch, TravellerLanguage } from '@aslivo/contracts';
 import { quote, type PriceBreakdown, type PricingRule } from '@aslivo/domain';
+import { buildImageSources } from '@aslivo/integrations';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
 
@@ -36,6 +37,15 @@ export interface CatalogCard {
   hotelPickup: boolean;
   imageUrl: string | null;
   imageAlt: string | null;
+  /**
+   * Ready-made `srcset` strings, most-preferred format first.
+   *
+   * Empty until the worker has encoded the renditions, and the page then serves
+   * `imageUrl` alone. That fallback is the point: a photograph is live the
+   * moment it is approved and gets lighter a minute later, rather than leaving
+   * a hole in the grid while an encoder catches up.
+   */
+  imageSources: { format: string; srcset: string }[];
   /** Per person, or the group price when the experience is sold whole. */
   fromPriceCents: number;
   priceBasis: PriceBasis;
@@ -77,7 +87,7 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   languages: string[];
   cancellationHours: number;
   operatorName: string;
-  images: { url: string; alt: string | null }[];
+  images: { url: string; alt: string | null; sources: { format: string; srcset: string }[] }[];
 }
 
 /**
@@ -107,6 +117,7 @@ interface CardRow {
   hotel_pickup: boolean;
   image_url: string | null;
   image_alt: string | null;
+  image_variants: { format: string; width: number; url: string }[] | null;
   from_cents: string;
   price_basis: PriceBasis;
   rating_average: string | null;
@@ -131,6 +142,7 @@ export class CatalogService {
       hotelPickup: row.hotel_pickup,
       imageUrl: row.image_url,
       imageAlt: row.image_alt,
+      imageSources: buildImageSources(row.image_variants ?? []),
       fromPriceCents: Number(row.from_cents),
       priceBasis: row.price_basis,
       currency: 'MAD' as const,
@@ -197,6 +209,7 @@ export class CatalogService {
       hotel_pickup: boolean;
       image_url: string | null;
       image_alt: string | null;
+      image_variants: { format: string; width: number; url: string }[] | null;
       from_cents: string;
       price_basis: PriceBasis;
       rating_average: string | null;
@@ -220,7 +233,7 @@ export class CatalogService {
           i.title, i.summary,
           price.from_cents, price.price_basis,
           rating.average AS rating_average, rating.count AS rating_count,
-          media.url AS image_url, media.alt AS image_alt,
+          media.url AS image_url, media.alt AS image_alt, media.variants AS image_variants,
           b.next_departure_at
         FROM experiences e
         JOIN bookable b ON b.experience_id = e.id
@@ -268,7 +281,7 @@ export class CatalogService {
         -- Only an approved photo. The charter is enforceable precisely because
         -- a refused image never reaches the catalogue (RG-103).
         LEFT JOIN LATERAL (
-          SELECT em.url, ${altColumn(input.lang)} AS alt
+          SELECT em.url, em.variants, ${altColumn(input.lang)} AS alt
           FROM experience_media em
           WHERE em.experience_id = e.id
             AND em.review_status = 'APPROVED' AND em.type = 'PHOTO'
@@ -383,8 +396,12 @@ export class CatalogService {
     // hidden, which is an operator's compliance state.
     if (!row) throw ApiException.notFound('Experience');
 
-    const images = await this.db.execute<{ url: string; alt: string | null }>(sql`
-      SELECT em.url, ${altColumn(lang)} AS alt
+    const images = await this.db.execute<{
+      url: string;
+      alt: string | null;
+      variants: { format: string; width: number; url: string }[] | null;
+    }>(sql`
+      SELECT em.url, em.variants, ${altColumn(lang)} AS alt
       FROM experience_media em
       WHERE em.experience_id = ${row.id} AND em.review_status = 'APPROVED'
       ORDER BY em.position
@@ -415,7 +432,12 @@ export class CatalogService {
       operatorName: row.operator_name,
       imageUrl: images[0]?.url ?? null,
       imageAlt: images[0]?.alt ?? null,
-      images: images.map((image) => ({ url: image.url, alt: image.alt })),
+      imageSources: buildImageSources(images[0]?.variants ?? []),
+      images: images.map((image) => ({
+        url: image.url,
+        alt: image.alt,
+        sources: buildImageSources(image.variants ?? []),
+      })),
       fromPriceCents: Number(row.from_cents),
       priceBasis: row.price_basis,
       currency: 'MAD' as const,
@@ -515,6 +537,7 @@ export class CatalogService {
       hotel_pickup: boolean;
       image_url: string | null;
       image_alt: string | null;
+      image_variants: { format: string; width: number; url: string }[] | null;
       from_cents: string;
       price_basis: PriceBasis;
       rating_average: string | null;
@@ -538,7 +561,7 @@ export class CatalogService {
         e.wheelchair_access, e.hotel_pickup, i.title, i.summary,
         price.from_cents, price.price_basis,
         rating.average AS rating_average, rating.count AS rating_count,
-        media.url AS image_url, media.alt AS image_alt,
+        media.url AS image_url, media.alt AS image_alt, media.variants AS image_variants,
         b.next_departure_at
       FROM experiences e
       CROSS JOIN seed
@@ -570,7 +593,7 @@ export class CatalogService {
         FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
       ) rating ON true
       LEFT JOIN LATERAL (
-        SELECT em.url, ${altColumn(lang)} AS alt
+        SELECT em.url, em.variants, ${altColumn(lang)} AS alt
         FROM experience_media em
         WHERE em.experience_id = e.id
           AND em.review_status = 'APPROVED' AND em.type = 'PHOTO'

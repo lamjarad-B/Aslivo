@@ -33,6 +33,19 @@ function callerHeaders(visitorIp?: string): Record<string, string> {
 const INTERNAL_API =
   process.env['INTERNAL_API_URL'] ?? process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101';
 
+/**
+ * One `<source>` of a `<picture>`: a MIME type and a ready-made `srcset`.
+ *
+ * Assembled by the API so the format preference has a single definition. An
+ * empty list means the renditions have not been encoded yet, and the page
+ * serves the original — which is why every consumer must treat it as optional
+ * rather than assuming it is populated.
+ */
+export interface ImageSource {
+  format: string;
+  srcset: string;
+}
+
 export interface CatalogCard {
   slug: string;
   title: string;
@@ -44,6 +57,7 @@ export interface CatalogCard {
   hotelPickup: boolean;
   imageUrl: string | null;
   imageAlt: string | null;
+  imageSources: ImageSource[];
   fromPriceCents: number;
   priceBasis: 'PER_PERSON' | 'PER_GROUP';
   currency: string;
@@ -73,7 +87,7 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   languages: string[];
   cancellationHours: number;
   operatorName: string;
-  images: { url: string; alt: string | null }[];
+  images: { url: string; alt: string | null; sources: ImageSource[] }[];
 }
 
 export interface Departure {

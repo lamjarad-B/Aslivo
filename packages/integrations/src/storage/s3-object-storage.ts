@@ -8,6 +8,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import {
   IMAGE_HEADER_BYTES,
+  MAX_OBJECT_READ_BYTES,
   type ObjectStorage,
   type PresignedUpload,
   type StoredObject,
@@ -161,6 +162,32 @@ export class S3ObjectStorage implements ObjectStorage {
           Key: key,
           Range: `bytes=0-${bytes - 1}`,
         }),
+      );
+
+      const body = result.Body;
+      if (!body) return null;
+
+      return Buffer.from(await body.transformToByteArray());
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A whole object.
+   *
+   * Only the variant encoder calls this, and only in the worker. The ceiling is
+   * checked against the stored length **before** the body is fetched: reading
+   * first and measuring afterwards would already have paid the cost the ceiling
+   * exists to prevent.
+   */
+  async get(key: string, maxBytes: number = MAX_OBJECT_READ_BYTES): Promise<Buffer | null> {
+    const stored = await this.head(key);
+    if (!stored || stored.size > maxBytes) return null;
+
+    try {
+      const result = await this.client.send(
+        new GetObjectCommand({ Bucket: this.config.bucket, Key: key }),
       );
 
       const body = result.Body;

@@ -11,6 +11,16 @@ export const QUEUE_NAMES = {
   notifications: 'notifications',
   /** Voucher PDF rendering, kept off the request path. */
   documents: 'documents',
+  /**
+   * Responsive image renditions.
+   *
+   * Its own queue rather than sharing `documents`, because the two have
+   * opposite urgencies and the worker runs one job at a time per queue.
+   * Encoding five widths in two formats takes seconds of CPU; a voucher is
+   * what a traveller who has just paid is waiting for. Sharing a queue would
+   * put the second behind the first.
+   */
+  media: 'media',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -23,6 +33,7 @@ export const JOB_NAMES = {
   prearrivalMessages: 'prearrival-messages',
   prearrivalPurge: 'prearrival-purge',
   cashReconciliation: 'cash-reconciliation',
+  generateMediaVariants: 'generate-media-variants',
 } as const;
 
 /**

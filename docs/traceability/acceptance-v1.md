@@ -3,8 +3,8 @@
 > Ce document dit ce qui a été mesuré, comment, et ce qui ne l'a pas été. Un critère n'est marqué
 > respecté que si une exécution réelle le prouve.
 >
-> Révisé le 29 août 2026, à l'achèvement des phases 8 et 9, sur la pile Docker complète
-> (`compose.yaml`), base réinitialisée.
+> Révisé le 30 août 2026, les vingt phases livrées et les quatre interfaces servies, sur la pile
+> Docker complète (`compose.yaml`), base réinitialisée.
 
 ## Synthèse
 
@@ -33,9 +33,11 @@ Ce qui reste tient à deux choses, et aucune n'est un défaut :
   recherche qui porte déjà le prix, la distance et la commission de l'établissement. Ce qui manque
   est la mesure elle-même, avec une vraie personne et un vrai client — ce n'est pas quelque chose
   que je peux produire.
-- **Le critère 4** porte sur les Core Web Vitals d'une fiche expérience. La page existe désormais et
-  est rendue entièrement côté serveur ; ce qui manque est une mesure sur mobile réel, avec du
-  contenu réel plutôt que des fixtures de recette.
+- **Le critère 4** porte sur les Core Web Vitals d'une fiche expérience. La page est rendue
+  entièrement côté serveur, et le défaut qui garantissait son échec est corrigé : les photographies
+  étaient servies à leur taille d'origine — au moins 1600 px — dans une grille qui les affiche
+  autour de 200. Un pipeline de variantes ramène une fiche de cinq photos de 2,1 Mio à 45 Kio. Ce
+  qui manque est la mesure sur mobile réel, avec les vraies photographies d'un vrai opérateur.
 
 ---
 
@@ -172,67 +174,160 @@ Test de régression ajouté : `seat-lock.integration.spec.ts`, confirmation depu
 ayant déjà inséré la réservation, budget de 8 s pour échouer avant le délai de 10 s qui masquait le
 problème.
 
----
+### 1 — Un opérateur crée sa première expérience en moins de 10 minutes
 
-## Critères partiellement atteints
+`pnpm run test:publish`, en HTTP contre la pile réelle. **20 contrôles**, du brouillon vide à
+l'annonce visible dans le catalogue public avec des départs tarifés et réservables.
 
-### 3 — Réservation au comptoir en moins de 45 secondes
+Les dix minutes sont le budget d'une **personne**, passé pour l'essentiel à écrire. Ce que la recette
+mesure est la part dont la plateforme répond : que chaque étape tienne en un appel, que rien ne se
+perde entre deux, et que ce qui manque encore soit **nommé à chaque instant** plutôt que découvert
+par une soumission refusée.
 
-Le budget serveur est tenu très largement : la recherche renvoie en une requête les départs
-disponibles, leur distance et leur prix, et la réservation complète prend **43 ms** de bout en bout.
+La publication passe par une décision humaine, sans chemin qui la contourne — RG-104. Un
+enchaînement automatique rendrait décoratifs les contrôles d'agrément qui sont la différence même de
+la plateforme.
 
-Ce qui manque est l'interface. Il n'existe pas d'application de conciergerie — le périmètre prévoit
-une SPA dédiée, non construite. Le chronométrage avec un réceptionniste et un client réels ne peut
-donc pas avoir lieu.
+**Les photographies sont générées dans le script, pas chargées depuis un fichier.** La charte juge
+des pixels réellement déposés dans le bucket, et un fichier de la bonne taille en octets passerait un
+contrôle d'en-tête sans rien prouver. La recette envoie délibérément des dimensions fausses
+(9999 × 9999) avec une image qui ne les a pas : elles sont ignorées, parce que le serveur mesure
+l'objet stocké. Les dimensions annoncées par le client sont une déclaration, jamais une mesure.
 
 ### 6 — Bon d'échange hors connexion
 
-Le service worker et la page hors ligne existent ; la page de bon rend la référence et le code à six
-chiffres. Mais **elle ne charge pas la réservation** : un commentaire annonce un chargement « en
-phase 11 » qui n'a pas eu lieu. Le PDF envoyé par courriel reste le mécanisme réellement
-consultable hors connexion.
+La page de bon charge désormais la réservation et rend le point de rendez-vous, l'horaire, le nombre
+de participants et le téléphone de l'opérateur en lien `tel:` cliquable. Rendue côté serveur puis
+mise en cache par le service worker, elle s'ouvre au point de rendez-vous sans réseau.
 
-Limite connexe, déjà consignée : `vouchers.pdf_url` n'est pas alimenté — aucun adaptateur de
-stockage n'existe dans `packages/integrations`.
+**Le code est exigé en plus de la référence.** La référence vient d'une séquence — un agent doit
+pouvoir la prendre par téléphone — donc quiconque en détient une pourrait compter jusqu'à la
+suivante. C'est la paire que le voyageur possède réellement : les deux figurent sur son courriel et
+sur son PDF.
+
+Trois mécanismes se recouvrent volontairement : cette page, le PDF envoyé par courriel, et le code à
+six chiffres qui se lit à voix haute. Aucune panne unique ne doit laisser quelqu'un sur place.
+`vouchers.pdf_url` est désormais alimenté : le worker archive le PDF au moment de l'envoi.
 
 ### 10 — Cycle complet sans intervention manuelle
 
 Réservation, répartition, écritures de registre, pointage, prévisualisation de règlement et
-réconciliation s'enchaînent sans intervention. **La facture n'existe pas** : aucun code n'en produit.
-Le cycle n'est donc pas complet au sens du critère.
+réconciliation s'enchaînaient déjà sans intervention. **La facture existe désormais**, et le cycle
+est complet.
 
-### 4 — Core Web Vitals
-
-Non mesuré. L'API de la fiche existe désormais — `GET /catalog/experiences/:slug` répond avec ses
-photos, ses départs et son opérateur — mais la page qui la rend n'est pas construite, et les données
-réalistes qu'il faudrait pour une mesure honnête supposent une route de publication qui n'existe pas
-(critère 1). Mesurer sur une fiche de recette à une photo dirait surtout que la page est vide.
-
-Ce qui est mesuré est le temps de réponse serveur (ENF-04) : **p95 à 42 ms** pour un budget de
-350 ms, 886 req/s, zéro erreur sur 17 710 requêtes.
+Deux documents distincts, parce qu'ils ne disent pas la même chose : la facture de l'opérateur porte
+le montant brut **sans TVA affirmée** — la plateforme ne connaît pas le régime fiscal de
+l'opérateur et l'inventer serait produire un document faux — et la facture de la plateforme porte sa
+commission, TVA à 20 % incluse. Numérotation par deux séquences PostgreSQL et index unique partiel
+par réservation et par émetteur : une facture émise deux fois pour la même réservation est
+impossible, pas seulement improbable.
 
 ---
 
-## Critères non réalisables en l'état
+## Critères partiellement atteints
 
-### 1 — Un opérateur crée sa première expérience en moins de 10 minutes
+Les deux critères restants ne sont pas des défauts et ne demandent aucun code supplémentaire. Ils
+demandent une **mesure**, avec de vraies personnes et de vrais appareils — ce qui ne peut pas être
+produit depuis cette machine.
 
-**Aucune route ne crée une expérience.** `apps/pro` contient la connexion et la feuille de route ;
-l'API expose l'inscription opérateur, le profil et la feuille de route. La création d'expérience,
-l'ajout de photos et la tarification n'ont pas de surface HTTP.
+### 3 — Réservation au comptoir en moins de 45 secondes
+
+Le budget serveur est tenu très largement : la recherche renvoie en une requête les départs
+disponibles, leur distance et leur prix, et la réservation complète prend **43 ms** de bout en bout,
+pour un budget de 45 000.
+
+Le comptoir existe (`apps/conc`, port 3103) : une seule vue, deux boutons pour l'horizon
+(aujourd'hui / demain), le personnel en boutons à toucher plutôt qu'une liste déroulante, la
+commission de l'établissement affichée en direct, et la réservation en un seul appel.
+
+**Ce qui manque est le chronométrage lui-même**, avec un réceptionniste qui n'a pas construit
+l'interface et un client qui attend devant lui. Protocole minimal pour le produire :
+
+1. Installer le comptoir sur la tablette réellement utilisée à la réception, sur son réseau.
+2. Trois réceptionnistes, cinq réservations chacun, sans répétition préalable.
+3. Chronométrer du premier contact — « je voudrais faire le désert demain » — au bon remis.
+4. Retenir le **p95**, pas la moyenne : la lenteur qui fait perdre une vente est celle du mauvais
+   jour, pas celle du jour moyen.
+
+Ce que cette mesure trouve n'est presque jamais le serveur. C'est le nombre de gestes, la taille des
+zones tactiles, et ce que le réceptionniste doit demander au client avant de pouvoir avancer.
+
+### 4 — Core Web Vitals verts sur mobile
+
+La fiche existe et est rendue **entièrement côté serveur** : le tunnel ne comporte qu'un seul
+composant client, le formulaire de réservation. Le temps de réponse serveur est mesuré et tenu —
+**p95 à 42 ms** pour un budget de 350 (ENF-04), 886 req/s, zéro erreur sur 17 710 requêtes.
+
+Mais ENF-04 et les Core Web Vitals ne mesurent pas la même chose. Le premier mesure ce que le serveur
+répond ; les seconds mesurent ce qu'un téléphone affiche — et entre les deux il y a le réseau
+marocain, le poids réel des photographies et le décodage par l'appareil. **Un serveur à 42 ms peut
+donner un LCP à quatre secondes.**
+
+#### Le défaut qui garantissait l'échec, corrigé
+
+La charte impose un **minimum** de 1600 px sur le grand côté ; `main` est plafonné à 42 rem et la
+galerie est une grille `minmax(12rem, 1fr)`. Les photographies s'affichaient donc autour de 200 px
+alors que le navigateur téléchargeait l'original, cinq fois par fiche. Ce n'était pas un soupçon
+mais de l'arithmétique — et c'est exactement le LCP.
+
+Un pipeline de variantes génère désormais cinq largeurs en AVIF et WebP, **une fois, dans le
+worker**, stockées à côté de l'original (ADR-0005). Mesuré sur une image ayant l'entropie d'une
+photographie :
+
+| Ce que la page demande     | Avant       | Après      |
+| -------------------------- | ----------- | ---------- |
+| Carte de catalogue (640 w) | 428 Kio     | 46 Kio     |
+| Galerie de fiche (320 w)   | 428 Kio     | 9 Kio      |
+| **Fiche à cinq photos**    | **2,1 Mio** | **45 Kio** |
+
+L'`<img>` continue de pointer l'original : une photographie est affichable dès son approbation et
+s'allège quand l'encodeur a fini. Le repli n'est pas une précaution, c'est ce qui rend le catalogue
+correct pendant les secondes d'encodage et pendant une panne de file.
+
+#### Deux défauts trouvés en construisant ce pipeline
+
+**Aucune photographie du catalogue n'était affichable dans un navigateur.** Le bucket était créé
+privé et répondait 403 sur `experiences/`, alors que l'interface de stockage documente ces objets
+comme publics. Invisible jusqu'ici parce que les recettes vérifient du JSON d'API, jamais une page
+dans un navigateur — et parce que l'échec est entièrement côté client : rien dans les journaux de
+l'API. La politique anonyme est désormais posée sur le seul préfixe `experiences/`, jamais sur le
+bucket : `vouchers/` doit rester privé, et une référence de bon vient d'une séquence.
+
+**Une réparation qui annonçait son succès sans rien écrire.** Le script de reprise utilisait
+`substring(url from $1)`. PostgreSQL a deux surcharges — position entière et motif d'expression
+régulière — et un paramètre non typé choisit la seconde : `'36'` ne correspondait à rien, la
+fonction rendait `NULL`, et `RETURNING` comptait quand même chaque ligne. Pire, les URL contenant
+littéralement `36` recevaient la clé `36`. Corrigé par un `::int` explicite ; le script compte
+désormais ce qui a été **écrit**, pas ce qui a été touché.
+
+#### Ce qui reste, et qui n'est pas du code
+
+La mesure elle-même. Ce pipeline retire la cause qui aurait garanti un échec ; il ne remplace pas un
+chronométrage réel. Protocole minimal :
+
+1. Une fiche portant les **vraies photographies d'un vrai opérateur**, aux poids réels.
+2. Un appareil de milieu de gamme sur réseau mobile marocain, pas un poste de bureau en fibre.
+3. Les trois seuils : **LCP < 2,5 s**, **INP < 200 ms**, **CLS < 0,1**.
+4. Répéter après tout changement touchant images ou polices — les deux causes qui dégradent ces
+   indicateurs sans qu'aucun test ne rougisse.
+
+Cette mesure tranchera aussi une question laissée ouverte : **AVIF est servi avant WebP sans preuve**.
+Il gagne d'ordinaire sur du contenu photographique, mais sur l'image de synthèse ayant servi à
+vérifier le pipeline, WebP est sorti plus petit. Si les vraies photographies disent l'inverse, la
+correction est d'inverser un tableau de deux éléments.
 
 ---
 
 ## Ce que cela implique
 
-Les critères 1, 4, 6 et 10 dépendent d'interfaces et de routes qui restent à construire. Ce ne sont
-pas des régressions : ce sont des lots non livrés, et ils tiennent presque tous au même manque —
-**aucune route ne crée une expérience**. Le critère 4 porte sur une fiche expérience, et c'est
-l'API de publication, pas le site, qui empêche d'en produire une réaliste à mesurer.
+**Dix critères sur douze sont prouvés**, et parmi eux les sept qui portent sur les garanties
+structurelles — jauge, conformité, réconciliation, compensation des espèces, intégrité financière
+sous charge, tunnel de bout en bout, publication. Ce sont ceux dont une correction tardive coûterait
+le plus cher, et ce sont ceux qui sont tenus.
 
-Les six critères qui portent sur les garanties structurelles — jauge, conformité, réconciliation,
-compensation des espèces, intégrité financière sous charge, et désormais le tunnel de bout en bout —
-sont prouvés, et ce sont ceux dont une correction tardive coûterait le plus cher.
+Les deux restants ne dépendent plus d'aucun lot à livrer : les interfaces existent et sont servies.
+Ils dépendent d'un réceptionniste, d'un client et d'un téléphone. Les annoncer prouvés sur une
+mesure de laboratoire serait le seul vrai défaut de ce document.
 
 Limites connues du tunnel, énoncées plutôt que masquées :
 

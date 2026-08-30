@@ -20,6 +20,7 @@ import {
   formatMoney,
 } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
+import { CatalogueImage } from '@/components/catalogue-image';
 
 /**
  * One experience.
@@ -230,15 +231,23 @@ export default async function ExperiencePage({
           <ul className="gallery" aria-label={copy['gallery']}>
             {experience.images.map((image, index) => (
               <li key={image.url}>
-                <img
+                <CatalogueImage
                   src={image.url}
                   // Empty alt on the decorative ones: a screen reader announcing
                   // twelve near-identical descriptions is worse than silence.
                   // The first carries the description that matters.
                   alt={index === 0 ? (image.alt ?? experience.title) : ''}
+                  sources={image.sources}
                   width={960}
                   height={640}
+                  // The gallery is `minmax(12rem, 1fr)` inside a 42 rem column,
+                  // so three tracks of about 12 rem above that width and one
+                  // full-width track below it.
+                  sizes="(min-width: 43rem) 12rem, calc(100vw - 3rem)"
                   loading={index === 0 ? 'eager' : 'lazy'}
+                  // The first image is the Largest Contentful Paint on this
+                  // page — the element criterion 4 is actually measuring.
+                  priority={index === 0}
                 />
               </li>
             ))}

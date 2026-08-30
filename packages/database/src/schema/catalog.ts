@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   smallint,
@@ -165,6 +166,27 @@ export const experienceMedia = pgTable(
     height: integer('height'),
     /** Charter checks need the orientation; both are required per experience. */
     isPortrait: boolean('is_portrait'),
+    /**
+     * The storage key, kept rather than derived from `url`.
+     *
+     * Deriving it means parsing the public URL back through whatever origin was
+     * configured at upload time. Move to a CDN — the expected end state — and
+     * every derivation quietly points at objects that are not there.
+     */
+    storageKey: text('storage_key'),
+    /**
+     * Generated renditions: `{ format, width, url, bytes }[]`.
+     *
+     * Empty means *not generated yet*, not "none wanted" — the catalogue falls
+     * back to the original. Keeping the two states apart is what lets a
+     * photograph go live at once and get lighter a minute later, instead of
+     * being invisible until the encoder catches up.
+     */
+    variants: jsonb('variants')
+      .$type<{ format: string; width: number; url: string; bytes: number }[]>()
+      .notNull()
+      .default([]),
+    variantsGeneratedAt: timestamp('variants_generated_at', { withTimezone: true }),
     reviewStatus: mediaReviewStatus('review_status').notNull().default('PENDING'),
     rejectionReason: text('rejection_reason'),
     reviewedBy: uuid('reviewed_by'),

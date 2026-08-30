@@ -5,26 +5,36 @@ Plateforme marocaine de réservation d'expériences et d'activités touristiques
 Quatre produits sur un socle commun : le site voyageur, l'espace opérateur, le module de
 conciergerie hôtelière et le back-office.
 
-> **Statut : phase 16 terminée.** Phases 1 à 14 (V1), 15 (avis) et 16 (litiges) livrées. L'état
-> vérifié des douze critères d'acceptation figure dans
-> [`docs/traceability/acceptance-v1.md`](docs/traceability/acceptance-v1.md) — cinq sont prouvés, et
-> le document dit sans détour pourquoi les autres ne le sont pas.
+> **Statut : les vingt phases sont livrées, rien n'est en production.** Les quatre interfaces
+> existent et sont servies. L'état vérifié des douze critères d'acceptation figure dans
+> [`docs/traceability/acceptance-v1.md`](docs/traceability/acceptance-v1.md) — **dix sont prouvés**,
+> et le document dit sans détour pourquoi les deux autres ne le sont pas : ils demandent une mesure
+> avec de vraies personnes et un vrai téléphone, pas du code supplémentaire.
 
 ## Démarrage
 
-Prérequis : **Node ≥ 22**, **pnpm 9** (via corepack) et **Docker**.
+Prérequis : **Node ≥ 22**, **pnpm 9** et **Docker**.
 
 ```bash
-corepack enable
+corepack enable     # inutile si pnpm est déjà installé — voir ci-dessous
 pnpm run setup      # installe les dépendances et génère un .env local avec des secrets aléatoires
 pnpm run dev        # construit et démarre la pile Docker
 pnpm run db:setup   # applique les migrations — obligatoire au premier démarrage
 ```
 
+Sous Windows, `corepack enable` échoue souvent en
+`EPERM: operation not permitted, open 'C:\Program Files\nodejs\yarn'` : corepack écrit ses raccourcis
+dans le répertoire d'installation de Node, protégé en écriture. **Si `pnpm --version` répond déjà
+9.x, sautez cette ligne** — elle ne sert qu'à installer pnpm. Sinon : `npm i -g pnpm@9.15.4`, ou un
+terminal ouvert en administrateur.
+
 **Les quatre étapes sont nécessaires, dans cet ordre.** `pnpm run dev` démarre les conteneurs mais
 ne crée pas le schéma : sans `db:setup`, l'API répond à ses sondes de santé et échoue sur la
 première requête métier, ce qui ressemble à un bug applicatif alors que la base est simplement
 vide. `db:setup` doit venir après `dev` puisqu'il lui faut un PostgreSQL joignable.
+
+`dev` reste au premier plan et affiche les journaux — **lancer `db:setup` dans un second terminal**.
+Le premier démarrage compile cinq images et prend plusieurs minutes.
 
 Vérifier que la pile est prête :
 
@@ -52,6 +62,48 @@ Les ports publiés sur l'hôte sont volontairement décalés des ports standards
 d'autres piles Docker. À l'intérieur du réseau Docker, les ports restent standards. Ils sont
 configurables via les variables `*_HOST_PORT` du fichier `.env`.
 
+### Peupler la base
+
+Une base fraîche ne contient que les dix catégories de la taxonomie : le catalogue est vide, et le
+site voyageur affiche « aucune expérience » sans que rien ne soit cassé. Le seed s'arrête
+délibérément là — des opérateurs et des avis fabriqués donneraient une fausse impression d'état
+prêt.
+
+Pour obtenir du contenu réel, lancer les recettes : elles écrivent de vraies données par les vraies
+routes, et sont conçues pour être rejouées.
+
+```bash
+export DATABASE_MIGRATION_URL="postgresql://aslivo_migration:<mdp>@localhost:5433/aslivo"
+pnpm run db:seed          # les dix catégories
+pnpm run test:publish     # un opérateur publie une expérience → visible dans le catalogue
+pnpm run test:funnel      # un panier deux opérateurs, payé, avec bons d'échange
+pnpm run test:acceptance  # un hôtel, un comptoir, 50 réservations réparties sur 3 modes
+```
+
+Le mot de passe se lit dans `DATABASE_MIGRATION_URL` du fichier `.env` ; le port hôte y est 5433 et
+non 5432, car ces scripts tournent **hors** du réseau Docker.
+
+Accès aux quatre interfaces une fois les recettes passées :
+
+| Interface        | Accès                                                                         |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Site voyageur    | aucune connexion — le catalogue est public                                    |
+| Espace opérateur | code à usage unique par courriel, à lire dans Mailpit (http://localhost:8026) |
+| Conciergerie     | le comptoir créé par `test:acceptance`, PIN `4726`                            |
+| Back-office      | `pnpm run admin:create`, puis mot de passe **et** second facteur              |
+
+`admin:create` lit ses paramètres dans l'environnement, jamais en argument — un argument atterrit
+dans l'historique du shell et dans la liste des processus :
+
+```bash
+ADMIN_EMAIL=vous@example.com ADMIN_PASSWORD='au moins douze caractères' \
+ADMIN_ROLE=ADMIN pnpm run admin:create
+```
+
+Le script affiche une URI `otpauth://` **une seule fois** : à coller dans une application
+d'authentification immédiatement. Le secret n'est pas relisible ensuite, et le compte ne peut pas se
+connecter sans son second facteur.
+
 L'espace opérateur relaie `/api` vers l'API **sur sa propre origine**, et ce n'est pas un confort :
 le cookie de rafraîchissement est `SameSite=Strict` et ne serait jamais transmis depuis une autre
 origine. Servir le bundle et l'API sur deux domaines ferait expirer chaque session au bout de
@@ -76,12 +128,17 @@ fourni comme simple alias pour les utilisateurs Unix.
 | `pnpm run setup`                         | Installe les dépendances et crée `.env`                   |
 | `pnpm run dev`                           | Démarre la pile Docker                                    |
 | `pnpm run db:setup`                      | Applique les migrations — **requis au premier démarrage** |
+| `pnpm run db:seed`                       | Les dix catégories de la taxonomie                        |
 | `pnpm run down`                          | Arrête la pile                                            |
 | `pnpm run build`                         | Compile tous les paquets                                  |
 | `pnpm run test`                          | Tests unitaires                                           |
 | `pnpm run test:integration`              | Tests d'intégration contre un vrai PostgreSQL             |
 | `pnpm run test:load`                     | ENF-04 — sort en code non nul si le p95 dépasse 350 ms    |
+| `pnpm run test:publish`                  | Critère 1 — du brouillon vide à l'annonce publiée         |
+| `pnpm run test:funnel`                   | Critère 2 — recherche, panier, paiement, bon, annulation  |
 | `pnpm run test:acceptance`               | Critère 12 — 50 réservations de bout en bout              |
+| `pnpm run admin:create`                  | Crée un compte interne — jamais une route HTTP            |
+| `pnpm run media:variants`                | Encode les photos sans variantes (`--dry-run` disponible) |
 | `pnpm run backup` · `restore`            | Sauvegarde, et vérification de la restauration (ENF-11)   |
 | `pnpm run lint` · `typecheck` · `format` | Qualité                                                   |
 | `pnpm run docker:logs` · `docker:ps`     | Exploitation de la pile                                   |
@@ -97,6 +154,8 @@ apps/
   api/            API NestJS + Fastify, et l'entrypoint du worker BullMQ
   web/            Site voyageur (Next.js 15, rendu serveur)
   pro/            Espace opérateur (Vite + React, servi par nginx)
+  conc/           Comptoir de conciergerie hôtelière — origine séparée
+  adm/            Back-office — origine séparée
 packages/
   contracts/      Schémas Zod — définition unique partagée par l'API et les clients
   domain/         Règles métier pures : tarification, jauge, registre, avis, litiges
@@ -110,8 +169,9 @@ scripts/          Recette, charge, sauvegarde, initialisation
 docs/             Périmètre, architecture, traçabilité, feuille de route, runbooks
 ```
 
-Les interfaces de conciergerie et de back-office n'existent pas encore : leurs API sont livrées,
-mais aucune SPA ne les consomme.
+Les trois espaces privés sont des bundles séparés sur des origines séparées, et ce n'est pas de
+l'organisation : une session capable de rembourser un paiement ne doit être atteignable depuis
+aucune page qu'un voyageur peut ouvrir.
 
 Les règles qui décident de l'argent vivent dans `packages/domain`, sans dépendance à la base ni au
 réseau — c'est ce qui permet de les tester à leurs bornes exactes plutôt qu'aux alentours. Celles

@@ -11,6 +11,7 @@ import { ReminderJob } from './notifications/reminder.job';
 import { PrearrivalService } from './hotel-network/prearrival.service';
 import { CashReconciliationJob } from './admin/cash-reconciliation.job';
 import { VoucherDeliveryJob } from './voucher/voucher-delivery.job';
+import { MediaVariantsJob } from './media/media-variants.job';
 import { DEFAULT_JOB_OPTIONS, JOB_NAMES, QUEUE_NAMES, SCHEDULES } from './queue/queues';
 
 /**
@@ -48,6 +49,7 @@ async function bootstrap(): Promise<void> {
   const voucherDelivery = app.get(VoucherDeliveryJob);
   const prearrival = app.get(PrearrivalService);
   const cash = app.get(CashReconciliationJob);
+  const mediaVariants = app.get(MediaVariantsJob);
 
   const connection = new IORedis(env.REDIS_URL, {
     // BullMQ requires this to be null: it blocks on commands by design.
@@ -69,6 +71,11 @@ async function bootstrap(): Promise<void> {
     // and the traveller is waiting for it.
     [JOB_NAMES.renderVoucherPdf]: (job) =>
       voucherDelivery.run((job.data as { bookingId: string }).bookingId),
+    // Enqueued when a photograph is registered. On its own queue, because
+    // encoding five widths in two formats takes seconds and a voucher is what
+    // somebody who has just paid is waiting for.
+    [JOB_NAMES.generateMediaVariants]: (job) =>
+      mediaVariants.run((job.data as { mediaId: string }).mediaId),
   };
 
   const queues = new Map<string, Queue>();

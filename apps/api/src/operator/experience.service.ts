@@ -17,6 +17,7 @@ import {
 } from '@aslivo/domain';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
+import { JobDispatcher } from '../queue/job-dispatcher.service';
 
 /**
  * Publishing an experience (EF-120 to EF-127).
@@ -55,7 +56,10 @@ export interface ExperienceSummary {
 export class ExperienceService {
   private readonly logger = new Logger(ExperienceService.name);
 
-  constructor(@Inject(DATABASE) private readonly db: Db) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly jobs: JobDispatcher,
+  ) {}
 
   // ---------------------------------------------------------------------------
   // Creation and editing
@@ -265,11 +269,11 @@ export class ExperienceService {
 
     const rows = await this.db.execute<{ id: string }>(sql`
       INSERT INTO experience_media (
-        experience_id, url, type, position, alt_fr, alt_en, alt_es,
+        experience_id, url, storage_key, type, position, alt_fr, alt_en, alt_es,
         width, height, is_portrait, review_status
       )
       VALUES (
-        ${id}, ${publicUrl}, 'PHOTO', ${media.position}, ${media.altFr},
+        ${id}, ${publicUrl}, ${media.storageKey}, 'PHOTO', ${media.position}, ${media.altFr},
         ${media.altEn ?? null}, ${media.altEs ?? null},
         ${media.width}, ${media.height}, ${verdict.orientation === 'PORTRAIT'},
         'PENDING'
@@ -277,7 +281,20 @@ export class ExperienceService {
       RETURNING id
     `);
 
-    return { id: rows[0]!.id, accepted: true, violations: [] };
+    const mediaId = rows[0]!.id;
+
+    // Queued, not awaited. Encoding five widths in two formats takes seconds,
+    // and the operator is waiting to be told their photograph was accepted —
+    // which it already is. The catalogue serves the original until the
+    // renditions land, so the page works throughout.
+    //
+    // A failure to enqueue is swallowed by the dispatcher, deliberately. The
+    // row then sits in the backlog index that migration 0015 creates, and
+    // `pnpm run media:variants` picks it up: an unreachable Redis should cost a
+    // heavier photograph for a while, never a refused upload.
+    await this.jobs.generateMediaVariants(mediaId);
+
+    return { id: mediaId, accepted: true, violations: [] };
   }
 
   async removeMedia(operatorId: string, id: string, mediaId: string): Promise<void> {

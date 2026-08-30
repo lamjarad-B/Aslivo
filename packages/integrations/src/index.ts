@@ -6,3 +6,4 @@ export * from './messaging/fake-whatsapp-sender';
 export * from './storage/object-storage';
 export * from './storage/s3-object-storage';
 export * from './storage/measure-image';
+export * from './storage/image-variants';

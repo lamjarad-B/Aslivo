@@ -41,8 +41,14 @@ COPY --from=pruner /app/tsconfig.base.json ./
 RUN pnpm turbo run build --filter=@aslivo/api
 
 # Drop development dependencies from the tree that ships.
+#
+# `--no-optional` is deliberately **not** passed. sharp ships its libvips
+# binaries as optional dependencies, one package per platform, and pruning them
+# leaves an image whose worker throws "Could not load the sharp module" the
+# first time an operator uploads a photograph — at runtime, in production, with
+# a build that looked perfectly green.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm prune --prod --no-optional
+    pnpm prune --prod
 
 # -----------------------------------------------------------------------------
 # Runtime

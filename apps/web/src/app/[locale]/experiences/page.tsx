@@ -6,6 +6,7 @@ import { buildAlternates, buildCanonical, isTravellerLocale } from '@aslivo/seo'
 import { messages, site } from '@/lib/site';
 import { formatDuration, formatMoney, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
+import { CatalogueImage } from '@/components/catalogue-image';
 
 /**
  * The catalogue.
@@ -177,23 +178,23 @@ export default async function CatalogPage({
                 <article>
                   <Link href={`/${locale}/experiences/${card.slug}/`}>
                     {/*
-                      A plain img, deliberately, rather than the framework's
-                      optimiser: the photographs already sit on object storage
-                      behind a CDN, and routing every one through the Next
-                      server to resize it would put the whole catalogue's image
-                      traffic on the application.
+                      `sizes` describes this grid, and it has to: the browser
+                      chooses its rendition from this attribute before any
+                      stylesheet is applied.
 
-                      Dimensions are declared so the browser reserves the space
-                      before the file arrives — a card that reflows as images
-                      load is what wrecks Cumulative Layout Shift, which is the
-                      metric acceptance criterion 4 measures.
+                      `main` is 42 rem wide with 1.5 rem of padding, and the
+                      grid is `minmax(16rem, 1fr)` — so above about 43 rem there
+                      are two tracks of roughly 19 rem each, and below it one
+                      track spanning the content column.
                     */}
                     {card.imageUrl ? (
-                      <img
+                      <CatalogueImage
                         src={card.imageUrl}
                         alt={card.imageAlt ?? ''}
+                        sources={card.imageSources}
                         width={640}
                         height={360}
+                        sizes="(min-width: 43rem) 19rem, calc(100vw - 3rem)"
                         loading="lazy"
                       />
                     ) : null}

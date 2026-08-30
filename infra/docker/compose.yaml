@@ -79,7 +79,8 @@ services:
       start_period: 10s
     networks: [aslivo]
 
-  # Creates the media bucket once MinIO is ready, then exits.
+  # Creates the media bucket once MinIO is ready, opens the photograph prefix to
+  # anonymous reads, then exits.
   minio-init:
     image: minio/mc:RELEASE.2024-11-21T17-21-54Z
     depends_on:
@@ -89,10 +90,23 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       S3_BUCKET: ${S3_BUCKET:-aslivo-media}
+    # The anonymous policy is scoped to `experiences/` and must stay that way.
+    #
+    # A bucket-wide download policy would also expose `vouchers/`, and a voucher
+    # carries a traveller's name, meeting point and headcount — under a
+    # reference that comes from a **sequence**, so anyone holding one could
+    # count to the next. Catalogue photographs are the opposite: they have to be
+    # fetchable by every visitor and every crawler, and serving them through
+    # signed URLs would make them uncacheable and invisible to search.
+    #
+    # Without this the bucket is created private, every <img> in the catalogue
+    # answers 403, and nothing in the API logs says so — the failure is entirely
+    # in the browser.
     entrypoint: >
       /bin/sh -c "
       mc alias set local http://minio:9000 $${S3_ACCESS_KEY} $${S3_SECRET_KEY} &&
       mc mb --ignore-existing local/$${S3_BUCKET} &&
+      mc anonymous set download local/$${S3_BUCKET}/experiences &&
       echo 'bucket ready'
       "
     networks: [aslivo]

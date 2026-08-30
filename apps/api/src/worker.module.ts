@@ -8,6 +8,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { VoucherModule } from './voucher/voucher.module';
 import { PrearrivalModule } from './hotel-network/prearrival.module';
 import { CashModule } from './admin/cash.module';
+import { MediaModule } from './media/media.module';
 
 /**
  * What the worker needs, and nothing more.
@@ -33,6 +34,8 @@ import { CashModule } from './admin/cash.module';
     VoucherModule,
     PrearrivalModule,
     CashModule,
+    // Responsive image renditions. Worker-only: the API enqueues, nothing more.
+    MediaModule,
   ],
 })
 export class WorkerModule {}

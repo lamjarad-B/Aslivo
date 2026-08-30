@@ -51,6 +51,25 @@ export class JobDispatcher implements OnApplicationShutdown {
     );
   }
 
+  /**
+   * Queues a photograph for its responsive renditions.
+   *
+   * Deduplicated on the media row, so re-registering the same photograph does
+   * not encode it twice. Enqueued *after* the row is written and outside the
+   * operator's response: the picture is already usable at its original size,
+   * and the catalogue falls back to it until the variants land. An operator
+   * should not wait several seconds of AVIF encoding to be told their upload
+   * was accepted.
+   */
+  async generateMediaVariants(mediaId: string): Promise<void> {
+    await this.enqueue(
+      QUEUE_NAMES.media,
+      JOB_NAMES.generateMediaVariants,
+      { mediaId },
+      `media-${mediaId}`,
+    );
+  }
+
   private async enqueue(
     queueName: string,
     jobName: string,

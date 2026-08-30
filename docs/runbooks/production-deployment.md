@@ -88,6 +88,37 @@ orchestrateur ne doit pas casser au changement de version d'API.
 rafraîchissement est `SameSite=Strict` et ne serait jamais transmis depuis une autre origine. Servir
 le bundle et l'API sur deux domaines ferait expirer chaque session au bout de quinze minutes.
 
+## Stockage objet — à configurer à la main
+
+`minio-init` est désactivé en production (`profiles: ['never']`) : le bucket est créé sur le magasin
+objet réellement retenu, donc **sa politique d'accès n'est configurée par personne** si cette étape
+est oubliée.
+
+Deux règles, et elles sont opposées :
+
+| Préfixe        | Accès                     | Pourquoi                                               |
+| -------------- | ------------------------- | ------------------------------------------------------ |
+| `experiences/` | **lecture anonyme**       | servi à chaque visiteur et à chaque robot d'indexation |
+| `vouchers/`    | **privé, sans exception** | nom, point de rendez-vous et effectif d'un client      |
+
+```bash
+mc anonymous set download <alias>/<bucket>/experiences
+mc anonymous get  <alias>/<bucket>/vouchers   # doit répondre : private
+```
+
+**Ne jamais ouvrir le bucket entier.** Une politique appliquée à la racine expose aussi
+`vouchers/`, et une référence de bon vient d'une **séquence** : quiconque en détient une peut
+compter jusqu'à la suivante.
+
+Le symptôme d'un préfixe `experiences/` resté privé est trompeur : chaque `<img>` du catalogue
+répond 403, et **rien n'apparaît dans les journaux de l'API** — l'échec est entièrement dans le
+navigateur. Vérification après déploiement :
+
+```bash
+curl -fsSI "$(curl -fsS https://<api>/api/v1/catalog/experiences?lang=fr | \
+  sed -n 's/.*"imageUrl":"\([^"]*\)".*/\1/p' | head -1)" | head -1   # attendu : 200
+```
+
 ## Après déploiement
 
 ```bash
@@ -100,8 +131,15 @@ pnpm run test:acceptance    # critère 12 — écrit des données de recette, ja
 
 ## Ce qui manque avant l'ouverture commerciale
 
-- Aucune route ne crée un compte interne. Le back-office exige un principal `ADMIN` avec TOTP, et
-  rien ne permet d'en créer un. La réconciliation n'est donc pas appelable par HTTP.
-- Aucun tunnel de réservation voyageur. Voir
+Les trois manques consignés ici — création de compte interne, tunnel voyageur, `vouchers.pdf_url`
+non alimenté — sont livrés. Le compte interne se crée par `pnpm run admin:create`, jamais par une
+route : un point d'entrée qui fabrique des administrateurs est un point d'entrée d'élévation de
+privilèges, quelle que soit sa protection.
+
+Reste, et ce ne sont pas des lots de code :
+
+- **Deux critères d'acceptation sur douze ne sont pas prouvés** (3 et 4). Ils demandent une mesure
+  avec de vraies personnes et un vrai téléphone. Voir
   [`../traceability/acceptance-v1.md`](../traceability/acceptance-v1.md).
-- `vouchers.pdf_url` n'est pas alimenté : le PDF part en pièce jointe, il n'est pas stocké.
+- **La politique du magasin objet ci-dessus.** C'est la seule étape de ce runbook dont l'oubli ne
+  produit aucune erreur côté serveur.

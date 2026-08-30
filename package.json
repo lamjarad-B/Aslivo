@@ -38,19 +38,23 @@
     "test:funnel": "node scripts/acceptance-funnel.mjs",
     "test:publish": "node scripts/acceptance-publish.mjs",
     "admin:create": "node scripts/create-admin.mjs",
+    "media:variants": "node scripts/backfill-media-variants.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs"
   },
   "pnpm": {
     "overrides": {
-      "postcss@<8.5.18": ">=8.5.18"
+      "postcss@<8.5.18": ">=8.5.18",
+      "sharp@<0.35.0": ">=0.35.0"
     }
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
     "@types/node": "^22.10.7",
     "argon2": "^0.41.1",
+    "bullmq": "^5.34.6",
     "eslint": "^9.18.0",
+    "ioredis": "^5.4.2",
     "eslint-config-prettier": "^10.0.1",
     "otplib": "^12.0.1",
     "postgres": "^3.4.5",

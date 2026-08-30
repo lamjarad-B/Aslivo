@@ -59,6 +59,20 @@ export interface ObjectStorage {
   /** `bytes` defaults to `IMAGE_HEADER_BYTES`, which every caller wants. */
   readPrefix(key: string, bytes?: number): Promise<Buffer | null>;
 
+  /**
+   * Reads a whole object into memory.
+   *
+   * Deliberately distinct from `readPrefix`, and deliberately rare: this is the
+   * call that pulls a fifteen-megabyte photograph through the process. Only the
+   * variant encoder needs it, in the worker, where a slow job costs nobody a
+   * response. Nothing on the request path may call it.
+   *
+   * `maxBytes` is a hard ceiling, not a hint — an object larger than it comes
+   * back `null` rather than being truncated, because half a JPEG decodes into a
+   * plausible-looking image rather than an error.
+   */
+  get(key: string, maxBytes?: number): Promise<Buffer | null>;
+
   /** A stable public URL. Only ever called for objects that are public. */
   publicUrl(key: string): string;
 
@@ -79,3 +93,13 @@ export const OBJECT_STORAGE = Symbol('OBJECT_STORAGE');
  * that presigned uploads exist to avoid.
  */
 export const IMAGE_HEADER_BYTES = 64 * 1024;
+
+/**
+ * The ceiling on a whole-object read.
+ *
+ * Set to the charter's own maximum photograph size, deliberately: an object
+ * larger than that either predates the rule or was not written by the upload
+ * path, and in both cases the encoder should decline rather than pull an
+ * unbounded body into the worker's heap.
+ */
+export const MAX_OBJECT_READ_BYTES = 15 * 1024 * 1024;

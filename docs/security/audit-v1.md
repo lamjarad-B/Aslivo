@@ -149,6 +149,36 @@ Fastify plafonne par défaut à 1 Mio. Le plafond est désormais explicite
 (`API_BODY_LIMIT_BYTES`, 512 Kio) parce que c'est un contrôle de sécurité et non un réglage de
 performance : toutes les écritures sont de petits documents JSON.
 
+## 9. Le bucket refusait toute lecture anonyme sur les photographies — **corrigé**
+
+Trouvé le 30 août 2026, en construisant le pipeline de variantes d'images.
+
+`ObjectStorage` documente deux régimes opposés : les photographies d'expérience sont **publiques**,
+servies à chaque visiteur et à chaque robot ; les bons d'échange sont **privés**, lus par lien
+signé. Le bucket, lui, était créé par `mc mb` sans politique — donc privé. Chaque `<img>` du
+catalogue répondait **403**.
+
+Deux raisons pour lesquelles c'est resté invisible :
+
+- Les recettes vérifient du JSON d'API. Aucune ne charge une page dans un navigateur, et l'API
+  renvoyait des URL parfaitement bien formées.
+- L'échec est entièrement côté client. Rien n'apparaît dans les journaux de l'API ni du worker.
+
+Corrigé dans `minio-init`, **sur le seul préfixe `experiences/`** :
+
+```
+mc anonymous set download local/$S3_BUCKET/experiences
+```
+
+Jamais sur le bucket entier. Une politique posée à la racine exposerait aussi `vouchers/`, où
+chaque objet porte le nom d'un client, son point de rendez-vous et son effectif — sous une
+référence issue d'une **séquence**, donc devinable de proche en proche. Vérifié après correction :
+photographies 200, `vouchers/` toujours 403.
+
+La production désactive `minio-init` (`profiles: ['never']`) : la règle y devient une étape de
+déploiement manuelle, désormais écrite dans le runbook de mise en production avec sa commande de
+vérification.
+
 ---
 
 ## Constats non corrigés
