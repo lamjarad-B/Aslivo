@@ -1,6 +1,13 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "stream",
+  // Every workspace tsconfig extends the base, but Turborepo hashes each
+  // package's own files — a root file it is never told about is invisible to
+  // the cache. Changing `strict` or `target` there would then replay cached
+  // green results for packages that were never rechecked against it, in CI as
+  // readily as locally. Observed: editing the base left `typecheck` reporting
+  // FULL TURBO.
+  "globalDependencies": ["tsconfig.base.json"],
   "globalEnv": ["NODE_ENV"],
   "globalPassThroughEnv": ["CI"],
   "tasks": {

@@ -13,23 +13,28 @@
   // ---------------------------------------------------------------------------
   // TypeScript configuration files
   //
-  // Editors match `tsconfig*.json` by filename and validate it against the
-  // SchemaStore schema. The address they have used for years,
-  // `json.schemastore.org`, now answers 301 and redirects to
-  // `www.schemastore.org`; an editor that does not follow that redirect fails to
-  // load the schema and marks *every* tsconfig in the workspace as invalid —
-  // while `tsc` itself is perfectly happy, which makes the error look like a
-  // problem with the configuration rather than with fetching a document.
+  // No `json.schemas` entry here, deliberately. VS Code's own TypeScript
+  // extension already validates tsconfig files against a schema **bundled with
+  // the editor**, needing no network at all.
   //
-  // Pinned here to the address that answers directly, so the workspace does not
-  // depend on a third party's redirect behaviour.
+  // This workspace previously pinned a SchemaStore URL, to work around
+  // `json.schemastore.org` answering 301 and editors failing to follow it. That
+  // fix traded one network dependency for another: whenever the schema cannot
+  // be fetched — a redirect, a proxy, an antivirus intercepting the request,
+  // simply being offline — the editor marks *every* tsconfig in the workspace
+  // as invalid while `tsc` is perfectly happy, which reads as a broken
+  // configuration rather than a failed download.
+  //
+  // The built-in schema cannot fail that way. Validation of `tsconfig.json` is
+  // unchanged; `tsconfig.base.json` and the `tsconfig.build.json` files may go
+  // unvalidated by the editor, which is a fair price — `pnpm run typecheck` is
+  // what actually judges them, and it judges them the same way CI does.
   // ---------------------------------------------------------------------------
-  "json.schemas": [
-    {
-      "fileMatch": ["tsconfig.json", "tsconfig.*.json"],
-      "url": "https://www.schemastore.org/tsconfig"
-    }
-  ],
+
+  // Never fetch a schema this workspace did not ask for. Editor validation is a
+  // convenience; it must not depend on reaching a third party, and it must
+  // never report an unreachable document as a fault in the file.
+  "json.schemaDownload.enable": false,
 
   // tsconfig files are JSON with comments — TypeScript has always parsed them
   // that way, and the base config uses comments to explain why the compiler

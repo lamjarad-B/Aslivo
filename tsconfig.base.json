@@ -1,6 +1,5 @@
 {
-  "$comment": "www.schemastore.org, not json.schemastore.org: the latter now answers 301 and editors that do not follow the redirect report every tsconfig in the workspace as invalid.",
-  "$schema": "https://www.schemastore.org/tsconfig",
+  "$comment": "No $schema on purpose. A remote schema reference makes the editor's view of this file depend on reaching a third party: when the fetch fails — a redirect, a proxy, an antivirus, being offline — every tsconfig in the workspace is marked invalid while tsc is perfectly happy. The editor's bundled schema validates tsconfig.json without a network; `pnpm run typecheck` is what actually judges this file.",
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],
