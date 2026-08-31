@@ -81,6 +81,9 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   notIncluded: string[];
   toBring: string[];
   meetingInstructions: string | null;
+  /** Meeting point, WGS 84 (EF-107). Null until the operator has placed one. */
+  latitude: number | null;
+  longitude: number | null;
   minPax: number;
   maxPax: number;
   minAge: number | null;
@@ -365,6 +368,10 @@ export interface VoucherView {
   operatorName: string;
   operatorPhone: string;
   scannedAt: string | null;
+  /** The listing, so the page can ask for its other departures (EF-167). */
+  experienceSlug: string;
+  /** Whether a self-service date change is still on the table, and why not. */
+  change: { offered: true } | { offered: false; reason: string };
 }
 
 /**

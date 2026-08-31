@@ -1,6 +1,7 @@
 import { Controller, Get, Header, Inject, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { sql } from 'drizzle-orm';
+import { selfServiceRescheduleOffer } from '@aslivo/domain';
 import { ApiException, ClientIp } from '../common';
 import { Public } from '../auth/decorators/public.decorator';
 import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
@@ -66,6 +67,8 @@ export class VoucherController {
       city: string;
       duration_minutes: number;
       scanned_at: string | null;
+      slug: string;
+      moves_used: number;
     }>(sql`
       SELECT b.reference, v.short_code, b.status::text AS status, s.starts_at,
              b.pax_adult, b.pax_child, b.pax_infant,
@@ -74,7 +77,10 @@ export class VoucherController {
              i.meeting_instructions,
              o.legal_name AS operator_name, o.phone AS operator_phone,
              e.city, e.duration_minutes,
-             v.scanned_at
+             v.scanned_at,
+             -- What the date-change control needs: which listing to ask for
+             -- departures, and whether the one free move is still unspent.
+             e.slug, b.moves_used
       FROM vouchers v
       JOIN bookings b ON b.id = v.booking_id
       JOIN availability_slots s ON s.id = b.slot_id
@@ -113,6 +119,24 @@ export class VoucherController {
       // actually read.
       operatorPhone: voucher.operator_phone,
       scannedAt: voucher.scanned_at,
+      experienceSlug: voucher.slug,
+      /**
+       * Whether the traveller may still move this booking themselves (EF-167).
+       *
+       * Decided here, by the domain, rather than left to the page: a screen
+       * that offers a control and then refuses the choice it collected is the
+       * shape of every booking flow travellers complain about. The move itself
+       * is re-evaluated against the chosen departure when it is submitted —
+       * this answers only whether to show the option.
+       */
+      change: selfServiceRescheduleOffer(
+        {
+          status: voucher.status as 'CONFIRMED',
+          movesUsed: Number(voucher.moves_used),
+          currentStartsAt: new Date(voucher.starts_at),
+        },
+        new Date(),
+      ),
     };
   }
 }

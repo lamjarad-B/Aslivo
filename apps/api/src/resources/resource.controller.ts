@@ -162,6 +162,6 @@ export class TravellerChangeController {
     // Unbudgeted, it is a way to churn an operator's week.
     await this.rateLimit.consume('reschedule', clientIp, RATE_LIMITS.reschedule);
 
-    return this.resources.reschedule(body.bookingReference, body.targetSlotId);
+    return this.resources.reschedule(body.bookingReference, body.shortCode, body.targetSlotId);
   }
 }

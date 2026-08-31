@@ -348,7 +348,12 @@ export class ResourceService {
    * new seat is taken before the old is released, so a traveller never ends up
    * with neither.
    */
-  async reschedule(bookingReference: string, targetSlotId: string, now = new Date()) {
+  async reschedule(
+    bookingReference: string,
+    shortCode: string,
+    targetSlotId: string,
+    now = new Date(),
+  ) {
     const [row] = await this.db.execute<{
       booking_id: string;
       status: string;
@@ -387,7 +392,11 @@ export class ResourceService {
       JOIN availability_slots cur ON cur.id = b.slot_id
       JOIN experiences e ON e.id = b.experience_id
       LEFT JOIN availability_slots tgt ON tgt.id = ${targetSlotId}
-      WHERE b.reference = ${bookingReference.toUpperCase()}
+      JOIN vouchers v ON v.booking_id = b.id
+      -- Reference *and* code, exactly as the voucher endpoint demands them.
+      -- The reference alone comes from a sequence; the pair is the capability
+      -- the traveller was actually given.
+      WHERE b.reference = ${bookingReference.toUpperCase()} AND v.short_code = ${shortCode}
     `);
 
     if (!row) throw ApiException.notFound('Booking');

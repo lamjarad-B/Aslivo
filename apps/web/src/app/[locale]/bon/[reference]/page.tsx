@@ -5,6 +5,8 @@ import { isTravellerLocale } from '@aslivo/seo';
 import { fetchVoucher, formatDeparture, formatDuration } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { ReviewForm } from '@/components/review-form';
+import { ChangeDate } from '@/components/change-date';
+import { PrintButton } from '@/components/print-button';
 
 /**
  * The voucher.
@@ -41,6 +43,7 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
       'Ouvrez le lien reçu par courriel : il contient le code qui accompagne la référence.',
     notFound: 'Bon introuvable.',
     notFoundHint: 'Vérifiez la référence et le code, tels qu’ils figurent sur votre courriel.',
+    changeClosed: 'Le changement de date en ligne n’est plus possible pour cette réservation. Appelez l’opérateur.',
   },
   en: {
     title: 'Voucher',
@@ -57,6 +60,7 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     missingHint: 'Open the link from your email: it carries the code that goes with the reference.',
     notFound: 'Voucher not found.',
     notFoundHint: 'Check the reference and the code exactly as they appear in your email.',
+    changeClosed: 'Changing the date online is no longer possible for this booking. Call the operator.',
   },
   es: {
     title: 'Bono de canje',
@@ -73,6 +77,7 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     missingHint: 'Abra el enlace de su correo: contiene el código que acompaña a la referencia.',
     notFound: 'Bono no encontrado.',
     notFoundHint: 'Compruebe la referencia y el código tal como aparecen en su correo.',
+    changeClosed: 'Ya no es posible cambiar la fecha en línea para esta reserva. Llame al operador.',
   },
 };
 
@@ -126,6 +131,12 @@ export default async function VoucherPage({
   }
 
   const pax = voucher.pax.adults + voucher.pax.children;
+
+  // A scanned voucher has been used: the trip happened, and there is nothing
+  // left to move. Everything else the API already decided.
+  const canChange = !voucher.scannedAt && voucher.change.offered;
+  const changeSpent =
+    !voucher.scannedAt && !voucher.change.offered && voucher.change.reason === 'LIMIT_REACHED';
 
   return (
     <main id="contenu" className="voucher">
@@ -182,6 +193,32 @@ export default async function VoucherPage({
       {voucher.scannedAt ? <p className="scanned">{copy['scanned']}</p> : null}
 
       <p className="muted">{copy['offline']}</p>
+
+      {/*
+        Paper, for whoever wants it (EF-189). The PDF already reaches the
+        traveller by email and WhatsApp; this is for the reception desk that
+        asks for a copy, on a page that is already in front of them.
+      */}
+      <PrintButton locale={locale} />
+
+      {/*
+        A date change (EF-167), offered only when the API says it is still
+        available — the domain decides on moves used and the two-hour cutoff,
+        not this page. A scanned voucher has been used, so the option goes.
+      */}
+      {canChange ? (
+        <ChangeDate
+          apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+          bookingReference={voucher.reference}
+          shortCode={voucher.shortCode}
+          experienceSlug={voucher.experienceSlug}
+          currentStartsAt={voucher.startsAt}
+          pax={pax}
+          locale={locale}
+        />
+      ) : changeSpent ? (
+        <p className="muted print-hide">{copy['changeClosed']}</p>
+      ) : null}
 
       {/*
         Scanning is exactly `canReview`'s eligibility rule server-side, so a

@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import type { TravellerLocale } from '@aslivo/seo';
@@ -7,6 +7,7 @@ import {
   breadcrumbJsonLd,
   buildAlternates,
   buildCanonical,
+  buildPath,
   experienceJsonLd,
   isTravellerLocale,
 } from '@aslivo/seo';
@@ -23,6 +24,7 @@ import {
 import { visitorIp } from '@/lib/visitor';
 import { CatalogueImage } from '@/components/catalogue-image';
 import { ExperienceCard } from '@/components/experience-card';
+import { MeetingMap } from '@/components/meeting-map';
 
 /**
  * One experience.
@@ -189,6 +191,15 @@ export default async function ExperiencePage({
   // Distinguishing them would tell an anonymous reader about an operator's
   // compliance state.
   if (!experience) notFound();
+
+  // The listing answered, under a slug it no longer uses (RG-141). Renaming a
+  // title changes the slug, and every link into the old one — indexed, printed
+  // on a flyer, pasted into a hotel welcome book — would otherwise 404. A 301
+  // moves the reader and hands the ranking to the new URL rather than losing
+  // it.
+  if (experience.slug !== slug) {
+    permanentRedirect(buildPath({ locale, destination: 'experiences', experience: experience.slug }));
+  }
 
   const [departures, related, reviews] = await Promise.all([
     fetchDepartures(slug, 2, forFor),
@@ -384,10 +395,24 @@ export default async function ExperiencePage({
             <Section title={copy['notIncluded']!} items={experience.notIncluded} />
             <Section title={copy['toBring']!} items={experience.toBring} />
 
-            {experience.meetingInstructions ? (
+            {experience.meetingInstructions || experience.latitude !== null ? (
               <>
                 <h2>{copy['meeting']}</h2>
-                <p>{experience.meetingInstructions}</p>
+                {experience.meetingInstructions ? <p>{experience.meetingInstructions}</p> : null}
+                {/*
+                  Written instructions and a picture answer different halves of
+                  the same question. "The blue door beside the spice stall" is
+                  what gets somebody the last thirty metres; the map is what
+                  tells them which quarter to be in an hour earlier.
+                */}
+                {experience.latitude !== null && experience.longitude !== null ? (
+                  <MeetingMap
+                    latitude={experience.latitude}
+                    longitude={experience.longitude}
+                    locale={locale}
+                    title={experience.title}
+                  />
+                ) : null}
               </>
             ) : null}
 

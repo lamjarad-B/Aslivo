@@ -3,6 +3,7 @@ import {
   MAX_SELF_SERVICE_MOVES,
   RESCHEDULE_CUTOFF_HOURS,
   evaluateReschedule,
+  selfServiceRescheduleOffer,
   type RescheduleRequest,
 } from './reschedule';
 import { DEFAULT_POLICY } from './cancellation';
@@ -154,5 +155,82 @@ describe('self-service date change (EF-167)', () => {
       allowed: false,
       reason: 'ALREADY_EXECUTED',
     });
+  });
+});
+
+describe('offering the change at all (EF-167)', () => {
+  const booking = (overrides: Partial<Parameters<typeof selfServiceRescheduleOffer>[0]> = {}) => ({
+    status: 'CONFIRMED' as const,
+    movesUsed: 0,
+    currentStartsAt: inHours(72),
+    ...overrides,
+  });
+
+  it('offers the change on a live booking with time left', () => {
+    expect(selfServiceRescheduleOffer(booking(), NOW)).toEqual({ offered: true });
+  });
+
+  it('withholds it once the free move is spent', () => {
+    expect(selfServiceRescheduleOffer(booking({ movesUsed: MAX_SELF_SERVICE_MOVES }), NOW)).toEqual({
+      offered: false,
+      reason: 'LIMIT_REACHED',
+    });
+  });
+
+  it('withholds it inside the cutoff, and offers it just outside', () => {
+    expect(
+      selfServiceRescheduleOffer(
+        booking({ currentStartsAt: inHours(RESCHEDULE_CUTOFF_HOURS - 0.5) }),
+        NOW,
+      ),
+    ).toEqual({ offered: false, reason: 'TOO_LATE' });
+
+    expect(
+      selfServiceRescheduleOffer(booking({ currentStartsAt: inHours(RESCHEDULE_CUTOFF_HOURS) }), NOW),
+    ).toEqual({ offered: true });
+  });
+
+  it('withholds it on a booking that is not live, or already ran', () => {
+    expect(selfServiceRescheduleOffer(booking({ status: 'CANCELLED' }), NOW)).toEqual({
+      offered: false,
+      reason: 'NOT_CONFIRMED',
+    });
+    expect(selfServiceRescheduleOffer(booking({ status: 'EXECUTED' }), NOW)).toEqual({
+      offered: false,
+      reason: 'ALREADY_EXECUTED',
+    });
+  });
+
+  /**
+   * The guarantee that matters: this must never offer a change the authority
+   * would then refuse for a reason that had nothing to do with the target. A
+   * traveller shown the control and refused after choosing is worse off than
+   * one never shown it.
+   */
+  it('never offers what evaluateReschedule refuses on the booking alone', () => {
+    const cases: Partial<RescheduleRequest>[] = [
+      { status: 'CANCELLED' },
+      { status: 'EXECUTED' },
+      { status: 'NO_SHOW' },
+      { status: 'PENDING' },
+      { movesUsed: MAX_SELF_SERVICE_MOVES },
+      { currentStartsAt: inHours(1) },
+      { currentStartsAt: inHours(-1) },
+    ];
+
+    for (const overrides of cases) {
+      const full = request(overrides);
+      const offer = selfServiceRescheduleOffer(
+        {
+          status: full.status,
+          movesUsed: full.movesUsed,
+          currentStartsAt: full.currentStartsAt,
+        },
+        NOW,
+      );
+
+      expect(offer.offered, JSON.stringify(overrides)).toBe(false);
+      expect(evaluateReschedule(full, NOW).allowed).toBe(false);
+    }
   });
 });

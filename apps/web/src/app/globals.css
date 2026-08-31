@@ -1077,22 +1077,64 @@ main.wide {
    Print — the voucher is the page people print
    =========================================================================== */
 
+/* -----------------------------------------------------------------------------
+ * Print (EF-189)
+ *
+ * The voucher is the page that actually gets printed, and it is printed by
+ * somebody who needs it to work on paper at a meeting point: the code large
+ * enough to read out, the operator's number legible, and nothing that only
+ * makes sense on a screen.
+ * -------------------------------------------------------------------------- */
+
 @media print {
   .site-header,
   .site-footer,
   .skip-link,
   .booking-panel,
-  .filters {
+  .catalogue-filters,
+  .pager,
+  .breadcrumb,
+  .change-date,
+  .review-form,
+  .print-hide {
     display: none;
   }
 
   body {
     background: #ffffff;
+    color: #000000;
   }
 
   main {
     max-width: none;
     padding: 0;
+  }
+
+  /* Ink, not screen. A saffron price on bone costs a colour cartridge and
+     prints grey on a monochrome printer. */
+  .voucher {
+    font-family: var(--sans);
+  }
+
+  .voucher .short-code {
+    /* The one thing on the page a guide reads off paper, in sunlight. */
+    font-size: 2.5rem;
+    letter-spacing: 0.15em;
+  }
+
+  .voucher dl,
+  .voucher .call {
+    /* A voucher split across two sheets is a voucher with half the meeting
+       point on the page left in the printer. */
+    break-inside: avoid;
+  }
+
+  /* A printed page has no address bar, so a link is only as useful as the URL
+     beside it — except for the telephone number, which is already written out. */
+  .voucher a[href^='http']::after {
+    content: ' (' attr(href) ')';
+    font-size: 0.75em;
+    word-break: break-all;
   }
 }
 
@@ -1293,4 +1335,104 @@ main.wide {
 .editorial-index p {
   margin: 0;
   color: var(--ink-soft);
+}
+
+/* -----------------------------------------------------------------------------
+ * Meeting point map (EF-107)
+ *
+ * The frame is a fixed pixel size because tiles are 256 px squares and the
+ * marker is placed by arithmetic on that grid — scaling the frame would move
+ * the pin off the point. It scrolls horizontally on a narrow screen instead,
+ * which keeps the map readable rather than shrinking it to a thumbnail.
+ * -------------------------------------------------------------------------- */
+
+.meeting-map {
+  margin: 1.5rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.meeting-map-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-sunk);
+}
+
+.meeting-map-frame img {
+  position: absolute;
+  display: block;
+  /* A tile that fails to load must not stretch: it leaves a gap the pin still
+     sits correctly inside. */
+  width: 256px;
+  height: 256px;
+  max-width: none;
+}
+
+.meeting-map-pin {
+  position: absolute;
+  z-index: 1;
+  width: 1rem;
+  height: 1rem;
+  margin-left: -0.5rem;
+  /* The point of a pin is its bottom, not its centre. */
+  margin-top: -1rem;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--clay);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
+}
+
+.meeting-map figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+}
+
+.meeting-map-open {
+  font-weight: 600;
+}
+
+.meeting-map figcaption small {
+  color: var(--ink-soft);
+}
+
+/* -----------------------------------------------------------------------------
+ * Self-service date change (EF-167)
+ * -------------------------------------------------------------------------- */
+
+.change-date {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.departure-choices {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+
+.departure-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  width: 100%;
+  /* Two lines of text inside a control that is still comfortably tappable. */
+  min-height: 3.25rem;
+  text-align: start;
+}
+
+.departure-choices small {
+  color: var(--ink-soft);
+  font-weight: 400;
 }

@@ -281,6 +281,26 @@ export const slugRedirects = pgTable(
   (table) => [index('slug_redirects_lookup_idx').on(table.oldPath)],
 );
 
+/**
+ * Retired slugs, so a renamed experience keeps answering its old URL (RG-141).
+ *
+ * Written by a database trigger, not by application code. A slug can be
+ * changed from the operator space and from the back office, and a rule that
+ * lives in one service is a rule that holds until somebody adds a second.
+ */
+export const experienceSlugHistory = pgTable(
+  'experience_slug_history',
+  {
+    /** The retired slug is the key: one URL, one destination, newest claim wins. */
+    slug: text('slug').primaryKey(),
+    experienceId: uuid('experience_id')
+      .notNull()
+      .references(() => experiences.id, { onDelete: 'cascade' }),
+    replacedAt: timestamp('replaced_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('experience_slug_history_experience_idx').on(table.experienceId)],
+);
+
 // -----------------------------------------------------------------------------
 // Relations
 // -----------------------------------------------------------------------------

@@ -136,3 +136,50 @@ export function evaluateReschedule(request: RescheduleRequest, now: Date): Resch
     free: hoursBefore >= request.policy.freeUntilHoursBefore,
   };
 }
+
+/**
+ * Whether a booking may still be moved at all, before any target is chosen.
+ *
+ * The half of `evaluateReschedule` that does not need a destination: status,
+ * moves already used, and the cutoff against the current departure. It exists
+ * so the voucher can say "change your date" only when that is true, instead of
+ * offering a control that collects a choice and then refuses it — which is the
+ * shape of every booking flow travellers complain about.
+ *
+ * The checks are the same, in the same order, and read the same two constants.
+ * They are duplicated here rather than factored out of `evaluateReschedule`,
+ * deliberately: that function must stay the authority a move is decided by,
+ * and inverting the dependency would make the answer a screen renders and the
+ * answer the database acts on the same call, one of which runs minutes before
+ * the other.
+ */
+export function selfServiceRescheduleOffer(
+  booking: {
+    status: RescheduleRequest['status'];
+    movesUsed: number;
+    currentStartsAt: Date;
+  },
+  now: Date,
+): { offered: true } | { offered: false; reason: RescheduleRefusal } {
+  if (booking.status === 'EXECUTED' || booking.status === 'NO_SHOW') {
+    return { offered: false, reason: 'ALREADY_EXECUTED' };
+  }
+
+  if (booking.status !== 'CONFIRMED') {
+    return { offered: false, reason: 'NOT_CONFIRMED' };
+  }
+
+  if (booking.currentStartsAt.getTime() <= now.getTime()) {
+    return { offered: false, reason: 'DEPARTED' };
+  }
+
+  if ((booking.currentStartsAt.getTime() - now.getTime()) / MS_PER_HOUR < RESCHEDULE_CUTOFF_HOURS) {
+    return { offered: false, reason: 'TOO_LATE' };
+  }
+
+  if (booking.movesUsed >= MAX_SELF_SERVICE_MOVES) {
+    return { offered: false, reason: 'LIMIT_REACHED' };
+  }
+
+  return { offered: true };
+}

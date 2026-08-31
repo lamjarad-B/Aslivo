@@ -81,6 +81,9 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   notIncluded: string[];
   toBring: string[];
   meetingInstructions: string | null;
+  /** Meeting point, WGS 84 (EF-107). Null until the operator has placed one. */
+  latitude: number | null;
+  longitude: number | null;
   minPax: number;
   maxPax: number;
   minAge: number | null;
@@ -438,6 +441,8 @@ export class CatalogService {
       price_basis: PriceBasis;
       rating_average: string | null;
       rating_count: string;
+      latitude: number | null;
+      longitude: number | null;
     }>(sql`
       SELECT
         e.id, e.slug, e.city, e.duration_minutes, e.difficulty::text AS difficulty,
@@ -447,7 +452,12 @@ export class CatalogService {
         i.title, i.summary, i.description, i.highlights, i.included,
         i.not_included, i.to_bring, i.meeting_instructions,
         price.from_cents, price.price_basis,
-        rating.average AS rating_average, rating.count AS rating_count
+        rating.average AS rating_average, rating.count AS rating_count,
+        -- The meeting point as a pair of numbers (EF-107). Stored as a
+        -- geography, so it is the projection that has to be asked for; the
+        -- column is nullable and a listing without one simply shows no map.
+        ST_Y(e.meeting_point_geog::geometry) AS latitude,
+        ST_X(e.meeting_point_geog::geometry) AS longitude
       FROM experiences e
       JOIN operators o ON o.id = e.operator_id
       JOIN LATERAL (
@@ -462,7 +472,18 @@ export class CatalogService {
         SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
         FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
       ) rating ON true
-      WHERE e.slug = ${slug} AND e.status = 'ACTIVE' AND e.deleted_at IS NULL
+      WHERE e.status = 'ACTIVE' AND e.deleted_at IS NULL
+        AND (
+          e.slug = ${slug}
+          -- A slug this experience used to hold (RG-141). The row comes back
+          -- carrying its current slug, and the caller redirects.
+          OR e.id = (SELECT h.experience_id FROM experience_slug_history h WHERE h.slug = ${slug})
+        )
+      -- The live slug wins over a retired one. The trigger deletes a history
+      -- row the moment its slug goes live again, so this cannot normally
+      -- match twice — but a redirect that outranks a real page is the one
+      -- failure worth being certain about rather than merely confident.
+      ORDER BY (e.slug = ${slug}) DESC
       LIMIT 1
     `);
 
@@ -501,6 +522,8 @@ export class CatalogService {
       notIncluded: row.not_included ?? [],
       toBring: row.to_bring ?? [],
       meetingInstructions: row.meeting_instructions,
+      latitude: row.latitude === null ? null : Number(row.latitude),
+      longitude: row.longitude === null ? null : Number(row.longitude),
       minPax: Number(row.min_pax),
       maxPax: Number(row.max_pax),
       minAge: row.min_age === null ? null : Number(row.min_age),

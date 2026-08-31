@@ -126,13 +126,25 @@ export type PromotionQuote = z.infer<typeof promotionQuoteSchema>;
 // -----------------------------------------------------------------------------
 
 export const rescheduleSchema = z.object({
-  /** The voucher reference — the capability a traveller actually holds. */
+  /** The voucher reference — half of the capability a traveller actually holds. */
   bookingReference: z
     .string()
     .trim()
     .min(8)
     .max(64)
     .regex(/^[A-Z0-9-]+$/i, 'Référence de bon attendue'),
+  /**
+   * The six digits printed beside it, and the reason this endpoint is safe to
+   * leave public.
+   *
+   * A reference comes from a sequence — support has to be able to take one over
+   * the phone — so anybody holding one can count to the next. On its own it
+   * authorises nothing: the pair is what reaches a traveller by email and on
+   * their voucher, and it is the same pair the voucher endpoint demands to show
+   * a name and a meeting point. Without it, a stranger could walk the sequence
+   * and move an operator's week onto whatever dates they liked.
+   */
+  shortCode: z.string().trim().regex(/^\d{6}$/, 'Code à six chiffres attendu'),
   targetSlotId: z.string().uuid(),
 });
 export type RescheduleInput = z.infer<typeof rescheduleSchema>;

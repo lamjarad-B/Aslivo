@@ -71,12 +71,19 @@ function contentSecurityPolicy() {
     "script-src 'self' 'unsafe-inline'",
     // Next injects critical CSS inline; the same nonce argument applies.
     "style-src 'self' 'unsafe-inline'",
-    // The interactive map (EF-146) tiles from OpenStreetMap's own servers —
-    // `a`/`b`/`c`.tile.openstreetmap.org — which is the one origin this policy
-    // allows that the platform does not control the content of. A production
-    // deployment at real traffic should move to a paid tile provider under
-    // this same origin rather than raise OSM's free, best-effort usage limits.
-    `img-src 'self' data: blob: https://*.tile.openstreetmap.org${media ? ` ${media}` : ''}`,
+    // Both maps — the interactive one (EF-146) and the static meeting point on
+    // the fiche (EF-107) — tile from OpenStreetMap's own servers, the one
+    // origin this policy allows whose content the platform does not control.
+    //
+    // Two hosts, because they are genuinely two: the sharded `a`/`b`/`c`
+    // subdomains that Leaflet's default template still uses, and the bare
+    // `tile.openstreetmap.org` that OSM now asks new clients for. A wildcard
+    // does not match the bare host, and a policy that silently blocks half the
+    // tiles produces a map with holes in it and nothing in the server log.
+    //
+    // A production deployment at real traffic should move to a paid tile
+    // provider rather than raise OSM's free, best-effort usage limits.
+    `img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org${media ? ` ${media}` : ''}`,
     "font-src 'self' data:",
     `connect-src 'self' ${api}`,
     "object-src 'none'",
