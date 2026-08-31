@@ -187,6 +187,8 @@ export const experienceMedia = pgTable(
       .notNull()
       .default([]),
     variantsGeneratedAt: timestamp('variants_generated_at', { withTimezone: true }),
+    /** Attribution text, required for a photograph the operator did not shoot themselves. */
+    credit: text('credit'),
     reviewStatus: mediaReviewStatus('review_status').notNull().default('PENDING'),
     rejectionReason: text('rejection_reason'),
     reviewedBy: uuid('reviewed_by'),

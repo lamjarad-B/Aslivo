@@ -199,10 +199,18 @@ export default async function ExperiencePage({
     { name: experience.title, url },
   ]);
 
+  // Only the photographs actually shown in the gallery below (`.slice(0, 5)`) —
+  // crediting an image nobody sees on the page attributes work to a
+  // photographer whose photo the visitor never looked at.
   // Deduplicated: five photographs by the same author should credit them once,
   // not five times.
   const credits = [
-    ...new Set(experience.images.map((image) => image.credit).filter(Boolean)),
+    ...new Set(
+      experience.images
+        .slice(0, 5)
+        .map((image) => image.credit)
+        .filter(Boolean),
+    ),
   ] as string[];
 
   return (
@@ -228,7 +236,9 @@ export default async function ExperiencePage({
               </span>
               {' · '}
             </span>
-          ) : null}
+          ) : (
+            <span className="muted">{copy['noReviews']} · </span>
+          )}
           {experience.city} · {formatDuration(experience.durationMinutes, locale)} ·{' '}
           {copy['party']!.replace('{min}', String(experience.minPax)).replace(
             '{max}',

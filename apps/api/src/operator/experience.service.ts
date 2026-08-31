@@ -270,13 +270,13 @@ export class ExperienceService {
     const rows = await this.db.execute<{ id: string }>(sql`
       INSERT INTO experience_media (
         experience_id, url, storage_key, type, position, alt_fr, alt_en, alt_es,
-        width, height, is_portrait, review_status
+        width, height, is_portrait, review_status, credit
       )
       VALUES (
         ${id}, ${publicUrl}, ${media.storageKey}, 'PHOTO', ${media.position}, ${media.altFr},
         ${media.altEn ?? null}, ${media.altEs ?? null},
         ${media.width}, ${media.height}, ${verdict.orientation === 'PORTRAIT'},
-        'PENDING'
+        'PENDING', ${media.credit ?? null}
       )
       RETURNING id
     `);

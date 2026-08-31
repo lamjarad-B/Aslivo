@@ -197,6 +197,8 @@ export const mediaRegistrationSchema = z.object({
   altEn: z.string().trim().min(3).max(200).optional(),
   altEs: z.string().trim().min(3).max(200).optional(),
   position: z.number().int().min(0).max(50).default(0),
+  /** Required attribution for a photograph the operator did not shoot themselves. */
+  credit: z.string().trim().min(1).max(200).optional(),
 });
 
 export type MediaRegistration = z.infer<typeof mediaRegistrationSchema>;

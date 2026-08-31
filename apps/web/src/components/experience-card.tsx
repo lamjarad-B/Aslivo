@@ -61,6 +61,8 @@ export function ExperienceCard({
             <Link href={href}>{card.title}</Link>
           </h3>
 
+          <p className="summary">{card.summary}</p>
+
           <p className="meta">
             {formatDuration(card.durationMinutes, locale)}
             {card.hotelPickup ? ` · ${copy['freeCancel']}` : ''}
