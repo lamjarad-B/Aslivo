@@ -11,6 +11,7 @@ import { ExperienceEditorPage } from '@/pages/experience-editor';
 import { DocumentsPage } from '@/pages/documents';
 import { PayoutsPage } from '@/pages/payouts';
 import { ShareLinkPage } from '@/pages/share-link';
+import { ResourcesPage } from '@/pages/resources';
 import { LocaleContext, LOCALE_DIR, useTranslate, type ProLocale } from '@/lib/i18n';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
@@ -147,6 +148,12 @@ function Shell({
             {t('nav.payouts')}
           </NavLink>
           <NavLink
+            to="/resources"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            {t('nav.resources')}
+          </NavLink>
+          <NavLink
             to="/share-link"
             className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
           >
@@ -189,6 +196,7 @@ function Shell({
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/payouts" element={<PayoutsPage />} />
+          <Route path="/resources" element={<ResourcesPage />} />
           <Route path="/share-link" element={<ShareLinkPage />} />
           <Route path="*" element={<Navigate to="/roadsheet" replace />} />
         </Routes>

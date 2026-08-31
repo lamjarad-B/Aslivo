@@ -653,3 +653,28 @@ form > fieldset > * + * {
   font-weight: 600;
   color: var(--clay-deep, #872e19);
 }
+
+/* -----------------------------------------------------------------------------
+ * Shared resources (EF-127, EF-128, EF-212)
+ * -------------------------------------------------------------------------- */
+
+.resource-calendar {
+  list-style: none;
+  padding: 0.5rem 0 0;
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft, #5b5148);
+}
+
+.resource-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.resource-window input {
+  min-height: 44px;
+}
