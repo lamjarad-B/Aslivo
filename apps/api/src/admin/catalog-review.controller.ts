@@ -7,7 +7,7 @@ import {
   type AccessTokenClaims,
   type ReviewDecision,
 } from '@aslivo/contracts';
-import type { ExperienceStatus } from '@aslivo/domain';
+import { checkMediaSet, type ExperienceStatus } from '@aslivo/domain';
 import { ApiException } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals, RequireRoles } from '../auth/decorators/roles.decorator';
@@ -76,6 +76,116 @@ export class CatalogReviewController {
       submittedAt: new Date(row.submitted_at),
       pendingPhotos: Number(row.pending_photos),
     }));
+  }
+
+  /**
+   * One submission, with everything a reviewer has to decide on (EF-291).
+   *
+   * The queue gave a count of pending photographs and nothing to look at, so
+   * approving a listing meant approving photographs sight unseen — which makes
+   * the charter a form somebody fills in rather than a standard anybody
+   * upholds. This returns the copy, every photograph with its own status, and
+   * the mechanical shortfalls the set still has.
+   *
+   * The shortfalls are computed against what would be approved, not what is
+   * approved now: a reviewer needs to know whether the set *will* satisfy
+   * RG-103 once they have said yes to what is in front of them, not whether it
+   * did before they started.
+   */
+  @Get('experiences/:id')
+  @RequireRoles('ADMIN', 'CONTENT')
+  @ApiOperation({ summary: 'A submission, with its photographs and charter shortfalls (EF-291)' })
+  async submission(@Param('id') id: string) {
+    const experienceId = parseId(id);
+
+    const [experience] = await this.db.execute<{
+      id: string;
+      slug: string;
+      city: string;
+      status: string;
+      duration_minutes: number;
+      min_age: number | null;
+      difficulty: string | null;
+      operator_name: string;
+      title: string | null;
+      summary: string | null;
+      description: string | null;
+      meeting_instructions: string | null;
+    }>(sql`
+      SELECT e.id, e.slug, e.city, e.status::text AS status, e.duration_minutes,
+             e.min_age, e.difficulty::text AS difficulty,
+             o.legal_name AS operator_name,
+             i.title, i.summary, i.description, i.meeting_instructions
+      FROM experiences e
+      JOIN operators o ON o.id = e.operator_id
+      LEFT JOIN LATERAL (
+        SELECT t.* FROM experience_i18n t
+        WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1
+      ) i ON true
+      WHERE e.id = ${experienceId} AND e.deleted_at IS NULL
+    `);
+
+    if (!experience) throw ApiException.notFound('Experience');
+
+    const media = await this.db.execute<{
+      id: string;
+      url: string;
+      review_status: string;
+      rejection_reason: string | null;
+      width: number | null;
+      height: number | null;
+      is_portrait: boolean | null;
+      credit: string | null;
+      alt_fr: string | null;
+      position: number;
+    }>(sql`
+      SELECT id, url, review_status::text AS review_status, rejection_reason,
+             width, height, is_portrait, credit, alt_fr, position
+      FROM experience_media
+      WHERE experience_id = ${experienceId}
+      ORDER BY position
+    `);
+
+    const orientationOf = (row: { is_portrait: boolean | null; width: number | null; height: number | null }) => {
+      if (row.is_portrait === true) return 'PORTRAIT' as const;
+      if (row.width !== null && row.height !== null && row.width === row.height) {
+        return 'SQUARE' as const;
+      }
+      return 'LANDSCAPE' as const;
+    };
+
+    // What the set looks like if the reviewer approves everything still
+    // pending — the question they are actually answering.
+    const prospective = media
+      .filter((row) => row.review_status !== 'REJECTED')
+      .map((row) => ({ orientation: orientationOf(row) }));
+
+    return {
+      id: experience.id,
+      slug: experience.slug,
+      city: experience.city,
+      status: experience.status,
+      durationMinutes: Number(experience.duration_minutes),
+      minAge: experience.min_age === null ? null : Number(experience.min_age),
+      difficulty: experience.difficulty,
+      operatorName: experience.operator_name,
+      title: experience.title,
+      summary: experience.summary,
+      description: experience.description,
+      meetingInstructions: experience.meeting_instructions,
+      media: media.map((row) => ({
+        id: row.id,
+        url: row.url,
+        reviewStatus: row.review_status,
+        rejectionReason: row.rejection_reason,
+        width: row.width,
+        height: row.height,
+        orientation: orientationOf(row),
+        credit: row.credit,
+        altFr: row.alt_fr,
+      })),
+      charter: checkMediaSet(prospective),
+    };
   }
 
   @Post('experiences/:id/decision')

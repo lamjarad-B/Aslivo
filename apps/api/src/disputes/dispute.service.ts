@@ -291,6 +291,101 @@ export class DisputeService {
     );
   }
 
+  /**
+   * One dispute, with everything needed to decide it (EF-272).
+   *
+   * The overdue list surfaces and routes; this is what the decision is taken
+   * against. Settling moves money and `RESOLVED` is terminal — the ledger is
+   * append-only, so a refund already paid cannot be un-sent — which is why the
+   * evidence and the timeline have to be on the same screen as the button, not
+   * a click away from it.
+   *
+   * Internal notes come back too, marked. A moderator needs what was said to
+   * the parties and what was noted about them, in order; the marking is what
+   * keeps the second out of anything shown to either.
+   */
+  async detail(disputeId: string) {
+    const [dispute] = await this.db.execute<{
+      id: string;
+      booking_reference: string;
+      operator_id: string;
+      operator_name: string;
+      customer_name: string;
+      reason: string;
+      status: string;
+      description: string;
+      opened_at: string;
+      outcome: string | null;
+      refund_cents: number;
+      resolution_note: string | null;
+      resolved_at: string | null;
+      amount_cents: string;
+    }>(sql`
+      SELECT d.id, b.reference AS booking_reference, d.operator_id,
+             o.legal_name AS operator_name, c.full_name AS customer_name,
+             d.reason::text AS reason, d.status::text AS status, d.description,
+             d.opened_at, d.outcome::text AS outcome, d.refund_cents,
+             d.resolution_note, d.resolved_at,
+             b.gross_amount_cents::text AS amount_cents
+      FROM disputes d
+      JOIN bookings b ON b.id = d.booking_id
+      JOIN operators o ON o.id = d.operator_id
+      JOIN customers c ON c.id = b.customer_id
+      WHERE d.id = ${disputeId}
+    `);
+
+    if (!dispute) throw ApiException.notFound('Dispute');
+
+    const messages = await this.db
+      .select({
+        id: disputeMessages.id,
+        authorType: disputeMessages.authorType,
+        body: disputeMessages.body,
+        internal: disputeMessages.internal,
+        createdAt: disputeMessages.createdAt,
+      })
+      .from(disputeMessages)
+      .where(eq(disputeMessages.disputeId, disputeId))
+      .orderBy(disputeMessages.createdAt);
+
+    const evidence = await this.db
+      .select({
+        id: disputeEvidence.id,
+        uploadedBy: disputeEvidence.uploadedBy,
+        fileUrl: disputeEvidence.fileUrl,
+        // Shown so a moderator can confirm the file they are looking at is the
+        // file that was submitted. Evidence that can be swapped after the fact
+        // is not evidence.
+        fileHashSha256: disputeEvidence.fileHashSha256,
+        caption: disputeEvidence.caption,
+        createdAt: disputeEvidence.createdAt,
+      })
+      .from(disputeEvidence)
+      .where(eq(disputeEvidence.disputeId, disputeId))
+      .orderBy(disputeEvidence.createdAt);
+
+    return {
+      id: dispute.id,
+      bookingReference: dispute.booking_reference,
+      operatorId: dispute.operator_id,
+      operatorName: dispute.operator_name,
+      customerName: dispute.customer_name,
+      reason: dispute.reason,
+      status: dispute.status,
+      description: dispute.description,
+      openedAt: dispute.opened_at,
+      outcome: dispute.outcome,
+      refundCents: dispute.refund_cents,
+      resolutionNote: dispute.resolution_note,
+      resolvedAt: dispute.resolved_at,
+      // The ceiling on any refund: a dispute cannot return more than the
+      // booking took.
+      amountAtStakeCents: Number(dispute.amount_cents),
+      messages,
+      evidence,
+    };
+  }
+
   /** Open disputes past their deadline, worst first. */
   async overdue(now = new Date()) {
     const rows = await this.db

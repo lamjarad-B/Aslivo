@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { SubmissionReviewPage } from '@/pages/submission-review';
 
 /**
  * Catalogue review (RG-103, RG-104).
@@ -33,6 +34,7 @@ interface Submission {
 export function CatalogReviewPage() {
   const queryClient = useQueryClient();
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<string | null>(null);
 
   const queue = useQuery({
     queryKey: ['catalog', 'queue'],
@@ -50,6 +52,8 @@ export function CatalogReviewPage() {
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['catalog', 'queue'] }),
   });
+
+  if (open) return <SubmissionReviewPage id={open} onClose={() => setOpen(null)} />;
 
   return (
     <section>
@@ -83,10 +87,20 @@ export function CatalogReviewPage() {
             />
 
             <span className="actions">
+              {/*
+                The way in. Publishing straight from the queue stays available
+                for a listing whose photographs were already decided, but it is
+                no longer the only path — approving a set nobody has looked at
+                is what made the charter decorative.
+              */}
+              <button type="button" onClick={() => setOpen(submission.id)}>
+                Examiner
+              </button>
               <button
                 type="button"
+                className="secondary"
                 onClick={() => decide.mutate({ id: submission.id, decision: 'APPROVE' })}
-                disabled={decide.isPending}
+                disabled={decide.isPending || submission.pendingPhotos > 0}
               >
                 Publier
               </button>

@@ -971,6 +971,13 @@ export class AdminController {
     return this.disputes.overdue();
   }
 
+  @Get('disputes/:id')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'One dispute, with its evidence and timeline (EF-272)' })
+  async dispute(@Param('id') disputeId: string) {
+    return this.disputes.detail(disputeId);
+  }
+
   @Post('disputes/:id/status')
   @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
   @HttpCode(200)

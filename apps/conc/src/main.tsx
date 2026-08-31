@@ -7,6 +7,7 @@ import { DeskPage } from '@/pages/desk';
 import { DashboardPage } from '@/pages/dashboard';
 import { SelectionPage } from '@/pages/selection';
 import { WidgetSettingsPage } from '@/pages/widget-settings';
+import { PrearrivalPage } from '@/pages/prearrival';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
 
@@ -106,6 +107,9 @@ function Shell({ hotelName, onSignOut }: { hotelName: string; onSignOut: () => v
         <NavLink to="/widget" className={({ isActive }) => navClass(isActive)}>
           Widget
         </NavLink>
+        <NavLink to="/prearrival" className={({ isActive }) => navClass(isActive)}>
+          Avant l’arrivée
+        </NavLink>
         <button type="button" className="secondary" onClick={onSignOut}>
           Fermer la session
         </button>
@@ -116,6 +120,7 @@ function Shell({ hotelName, onSignOut }: { hotelName: string; onSignOut: () => v
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/selection" element={<SelectionPage />} />
         <Route path="/widget" element={<WidgetSettingsPage />} />
+        <Route path="/prearrival" element={<PrearrivalPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

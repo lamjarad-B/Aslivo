@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
+import { DisputeDetailPage } from '@/pages/dispute-detail';
 
 /**
  * Disputes past their deadline.
@@ -12,9 +14,9 @@ import { money } from '@/lib/format';
  *
  * Resolution is deliberately not one click. Settling a dispute moves money, and
  * `RESOLVED` is terminal — a refund already paid cannot be un-sent, because the
- * ledger is append-only. So this screen surfaces and routes; the decision is
- * taken on the dispute itself, with its evidence in front of the person taking
- * it.
+ * ledger is append-only. So this screen surfaces and routes, and the decision
+ * is taken on the dispute itself, with its evidence and its timeline in front
+ * of the person taking it.
  */
 
 interface Dispute {
@@ -39,10 +41,14 @@ const REASON: Record<string, string> = {
 };
 
 export function DisputesPage() {
+  const [open, setOpen] = useState<string | null>(null);
+
   const overdue = useQuery({
     queryKey: ['disputes', 'overdue'],
     queryFn: () => api<Dispute[]>('/admin/disputes/overdue'),
   });
+
+  if (open) return <DisputeDetailPage id={open} onClose={() => setOpen(null)} />;
 
   return (
     <section>
@@ -64,6 +70,11 @@ export function DisputesPage() {
             <span className="muted">
               {dispute.bookingReference} · {dispute.operatorName} · échéance{' '}
               {new Date(dispute.dueAt).toLocaleDateString('fr-FR')} · {dispute.status}
+            </span>
+            <span className="actions">
+              <button type="button" onClick={() => setOpen(dispute.id)}>
+                Instruire
+              </button>
             </span>
           </li>
         ))}
