@@ -113,3 +113,51 @@ services:
         limits:
           memory: 128M
     logging: *logging
+
+  # ---------------------------------------------------------------------------
+  # The other three bundles.
+  #
+  # They were absent from this file, which is not the same as being excluded
+  # from it: absent, they inherit the development service unchanged — host
+  # ports published straight onto the machine, `restart: unless-stopped`
+  # instead of `always`, and no memory ceiling, so one of them can take the
+  # node down with the API on it.
+  #
+  # `ports: !override []` is the important line in each. In production these sit
+  # behind the reverse proxy on the compose network; publishing 3103 and 3104 on
+  # the host puts the concierge desk and the back office on the public internet
+  # beside it, which is precisely the separation the four origins exist for.
+  # ---------------------------------------------------------------------------
+  conc:
+    restart: always
+    ports: !override []
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 128M
+    logging: *logging
+
+  adm:
+    restart: always
+    ports: !override []
+    deploy:
+      # One is enough. A handful of staff use it, and a restart that
+      # interrupts a reviewer costs a click rather than a departure.
+      replicas: 1
+      resources:
+        limits:
+          memory: 128M
+    logging: *logging
+
+  widget:
+    restart: always
+    ports: !override []
+    deploy:
+      # Loaded by every page of every establishment that embeds it, so it is
+      # read far more often than any of the others — and it is one file.
+      replicas: 2
+      resources:
+        limits:
+          memory: 128M
+    logging: *logging

@@ -329,6 +329,33 @@ services:
       - '${ADM_HOST_PORT:-3104}:8080'
     networks: [aslivo]
 
+  # ---------------------------------------------------------------------------
+  # Booking widget — the one bundle served into somebody else's page
+  #
+  # A hotel puts a script tag on their own site. Which means this is the only
+  # origin here that must allow a cross-origin fetch, and the only one with no
+  # session of its own to protect: the API authenticates each call by the
+  # browser-reported Origin against that establishment's allow-list, so the
+  # file itself carries no secret.
+  #
+  # It was missing from this file entirely — built by turbo, deployed by
+  # nothing, which is a feature that exists in CI and not in production.
+  # ---------------------------------------------------------------------------
+  widget:
+    build:
+      context: ../..
+      dockerfile: apps/widget/Dockerfile
+      args:
+        # Both are substituted into the bundle at build time; supplied only at
+        # runtime they would ship an image pointing at localhost to every hotel
+        # that embeds it.
+        VITE_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
+        VITE_WEB_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3100}
+    restart: unless-stopped
+    ports:
+      - '${WIDGET_HOST_PORT:-3105}:8080'
+    networks: [aslivo]
+
 volumes:
   postgres-data:
   redis-data:

@@ -5,6 +5,7 @@ import {
   summariseCashSweep,
   type CashCollectionState,
 } from './cash';
+import { CASH_GUARANTEE_THRESHOLD_CENTS, guaranteeRequirement } from './guarantee';
 
 /**
  * Cash on site is the settlement route international platforms do not have, and
@@ -150,5 +151,42 @@ describe('the nightly sweep', () => {
       pending: 0,
       disputed: { NOT_EXECUTED: 0, OFFSET_MISSING: 0, AMOUNT_MISMATCH: 0 },
     });
+  });
+});
+
+describe('a guarantee behind cash on site (RG-163)', () => {
+  it('asks for one only above the threshold, and only for cash', () => {
+    const above = CASH_GUARANTEE_THRESHOLD_CENTS + 1;
+
+    expect(
+      guaranteeRequirement({ paymentMethod: 'CASH_ONSITE', grossAmountCents: above }).required,
+    ).toBe(true);
+
+    // At the threshold exactly, not above it. "Plus de 1 500 MAD" is a
+    // strictly-greater rule, and a booking for exactly 1 500 is the common case
+    // a desk should not be stopped on.
+    expect(
+      guaranteeRequirement({
+        paymentMethod: 'CASH_ONSITE',
+        grossAmountCents: CASH_GUARANTEE_THRESHOLD_CENTS,
+      }).required,
+    ).toBe(false);
+  });
+
+  /**
+   * A card payment is already captured, and a room folio *is* the guarantee —
+   * the establishment carries the receivable, which is exactly what makes it
+   * recourse. Asking for a second one would be asking a desk to record
+   * something that did not happen.
+   */
+  it('asks for nothing when the money is already secured', () => {
+    const large = 500_000;
+
+    expect(
+      guaranteeRequirement({ paymentMethod: 'CARD_MA', grossAmountCents: large }).required,
+    ).toBe(false);
+    expect(
+      guaranteeRequirement({ paymentMethod: 'HOTEL_FOLIO', grossAmountCents: large }).required,
+    ).toBe(false);
   });
 });

@@ -188,6 +188,9 @@ export const paymentProvider = pgEnum('payment_provider', [
   'WALLET_MA',
 ]);
 
+/** What a concierge desk took behind a large cash booking (RG-163). */
+export const guaranteeKind = pgEnum('guarantee_kind', ['CARD_IMPRINT', 'ROOM_FOLIO', 'DEPOSIT']);
+
 export const paymentMethod = pgEnum('payment_method', [
   'CARD_INTL',
   'CARD_MA',

@@ -18,6 +18,7 @@ import {
   bookingSource,
   bookingStatus,
   currency,
+  guaranteeKind,
   language,
   orderStatus,
   paymentMethod,
@@ -198,6 +199,17 @@ export const bookings = pgTable(
      * departure it touches and lands on none of them.
      */
     movesUsed: integer('moves_used').notNull().default(0),
+
+    /**
+     * What the desk took behind a cash booking over the threshold (RG-163).
+     *
+     * Recorded, not taken: no card-imprint provider is contracted, and the
+     * recourse that actually exists is the establishment's — a folio, an
+     * imprint on their own terminal, a deposit at the desk.
+     */
+    guaranteeKind: guaranteeKind('guarantee_kind'),
+    /** The desk's own reference: a folio number, a terminal slip, a receipt. */
+    guaranteeReference: text('guarantee_reference'),
     lastMovedAt: timestamp('last_moved_at', { withTimezone: true }),
 
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),

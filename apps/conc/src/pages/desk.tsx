@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { api, ApiRequestError } from '@/lib/api';
 
 /**
  * The desk.
@@ -30,6 +30,17 @@ interface Result {
 
 type Horizon = 'TODAY' | 'TOMORROW';
 type PaymentMethod = 'CARD_MA' | 'CASH_ONSITE' | 'HOTEL_FOLIO';
+
+type GuaranteeKind = 'CARD_IMPRINT' | 'ROOM_FOLIO' | 'DEPOSIT';
+
+/** 1 500 MAD (RG-163). The API holds the authoritative copy. */
+const CASH_GUARANTEE_THRESHOLD_CENTS = 150_000;
+
+const GUARANTEE_LABEL: Record<GuaranteeKind, string> = {
+  CARD_IMPRINT: 'Empreinte de carte',
+  ROOM_FOLIO: 'Porté sur la note',
+  DEPOSIT: 'Caution encaissée',
+};
 
 const METHOD_LABEL: Record<PaymentMethod, string> = {
   HOTEL_FOLIO: 'Sur la note',
@@ -154,6 +165,14 @@ function BookingPanel({
 }) {
   const queryClient = useQueryClient();
   const [method, setMethod] = useState<PaymentMethod>('HOTEL_FOLIO');
+  const [guaranteeKind, setGuaranteeKind] = useState<GuaranteeKind>('CARD_IMPRINT');
+
+  // RG-163. The API decides for real, against the price it resolves; this is
+  // the same threshold shown at the moment the receptionist chooses, so they
+  // learn what is needed before they have taken the guest's money rather than
+  // after.
+  const needsGuarantee =
+    method === 'CASH_ONSITE' && result.totalCents > CASH_GUARANTEE_THRESHOLD_CENTS;
   const [done, setDone] = useState<{ reference: string; commission: number } | null>(null);
 
   const book = useMutation({
@@ -175,6 +194,14 @@ function BookingPanel({
             isResident: false,
           },
           paymentMethod: method,
+          ...(form.get('guaranteeReference')
+            ? {
+                guarantee: {
+                  kind: guaranteeKind,
+                  reference: String(form.get('guaranteeReference')),
+                },
+              }
+            : {}),
           // Generated here, so a receptionist whose connection drops mid-booking
           // and presses again does not sell the departure twice — the second one
           // would be discovered at the meeting point.
@@ -261,9 +288,47 @@ function BookingPanel({
           ))}
         </fieldset>
 
+        {/*
+          Above 1 500 MAD in cash, the seat is held against a promise from
+          somebody nobody has charged. A no-show costs the operator the seat,
+          the fuel and the guide's morning, and there is nothing to charge
+          afterwards — so the desk takes something first, and says here what it
+          was (RG-163).
+
+          Recorded, not taken: no card-imprint provider is contracted, and the
+          recourse that actually exists is the establishment's own.
+        */}
+        {needsGuarantee ? (
+          <fieldset>
+            <legend>Garantie exigée au-delà de 1 500 MAD</legend>
+
+            {(Object.keys(GUARANTEE_LABEL) as GuaranteeKind[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setGuaranteeKind(option)}
+                aria-pressed={guaranteeKind === option}
+              >
+                {GUARANTEE_LABEL[option]}
+              </button>
+            ))}
+
+            <label htmlFor="guaranteeReference">Référence</label>
+            <input
+              id="guaranteeReference"
+              name="guaranteeReference"
+              required
+              autoComplete="off"
+              placeholder="N° de folio, de reçu ou de ticket terminal"
+            />
+          </fieldset>
+        ) : null}
+
         {book.isError ? (
           <p role="alert" className="error">
-            La réservation n’a pas abouti. Le départ est peut-être complet.
+            {book.error instanceof ApiRequestError
+              ? book.error.detail.message
+              : 'La réservation n’a pas abouti. Le départ est peut-être complet.'}
           </p>
         ) : null}
 

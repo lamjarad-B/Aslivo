@@ -24,6 +24,7 @@ import {
   PLATFORM_ENTITY_ID,
   assertWellFormed,
   computeCommission,
+  guaranteeRequirement,
   entriesForSale,
 } from '@aslivo/domain';
 import { ApiException } from '../common';
@@ -142,6 +143,32 @@ export class ConciergeController {
 
         const grossAmountCents = Number(slot.priceAdultCents) * pax;
 
+        // RG-163, checked against the price the API resolved and never against
+        // a total the client sent. A desk that could decide for itself whether
+        // a guarantee was needed is a desk that never needs one.
+        const guarantee = guaranteeRequirement({
+          paymentMethod: body.paymentMethod,
+          grossAmountCents,
+        });
+
+        if (guarantee.required && !body.guarantee) {
+          throw new ApiException(
+            'VALIDATION_FAILED',
+            `Au-delà de ${guarantee.thresholdCents / 100} MAD en espèces, prenez une empreinte de carte, portez la course sur la note de la chambre, ou encaissez une caution — puis notez-la ici.`,
+          );
+        }
+
+        // Refused rather than ignored on a booking that is already paid or
+        // already on the folio. A guarantee recorded against a card payment is
+        // a record of something that did not happen, and it would be read later
+        // as one that did.
+        if (body.guarantee && !guarantee.required) {
+          throw new ApiException(
+            'VALIDATION_FAILED',
+            'Aucune garantie n’est requise pour ce paiement.',
+          );
+        }
+
         // The rate follows the channel, never the person who entered it. A
         // booking made for a hotel guest is a concierge booking whatever link
         // the receptionist happened to use (RG-203, RG-232).
@@ -227,6 +254,12 @@ export class ConciergeController {
             hotelCommissionCents: commission.hotelCommissionCents,
             operatorAmountCents: commission.operatorAmountCents,
             priceBreakdown: { unitAdultCents: Number(slot.priceAdultCents), pax },
+            ...(body.guarantee
+              ? {
+                  guaranteeKind: body.guarantee.kind,
+                  guaranteeReference: body.guarantee.reference,
+                }
+              : {}),
             // Room number has no column of its own — it is where the desk finds
             // the guest again, not part of the price or the trip — so it rides
             // ahead of the note rather than force a schema change for one field.

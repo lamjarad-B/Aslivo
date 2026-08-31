@@ -92,6 +92,22 @@ export const conciergeBookingSchema = z.object({
    * guest — and the second one is discovered at the meeting point.
    */
   idempotencyKey: z.string().uuid(),
+
+  /**
+   * What was taken behind the cash (RG-163).
+   *
+   * Required above 1 500 MAD on `CASH_ONSITE`, and refused otherwise — the API
+   * checks the threshold against the price it resolves, never against a total
+   * the client sent. A desk that records a guarantee on a card booking is
+   * recording something that did not happen.
+   */
+  guarantee: z
+    .object({
+      kind: z.enum(['CARD_IMPRINT', 'ROOM_FOLIO', 'DEPOSIT']),
+      /** Free text: every property numbers folios and slips differently. */
+      reference: z.string().trim().min(2).max(120),
+    })
+    .optional(),
 });
 
 export type ConciergeBooking = z.infer<typeof conciergeBookingSchema>;
