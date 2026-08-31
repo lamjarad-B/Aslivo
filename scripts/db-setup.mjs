@@ -11,22 +11,9 @@
  * Refuses to touch anything but a local database.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { loadLocalEnv } from './lib/local-env.mjs';
 
-const env = Object.fromEntries(
-  readFileSync('.env', 'utf8')
-    .split('\n')
-    .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
-    .map((line) => {
-      const index = line.indexOf('=');
-      return [line.slice(0, index), line.slice(index + 1).replace(/^"|"$/g, '')];
-    }),
-);
-
-const hostPort = env['POSTGRES_HOST_PORT'] ?? '5433';
-const toHost = (url) => url.replace('@postgres:5432', `@localhost:${hostPort}`);
-
-const migrationUrl = toHost(env['DATABASE_MIGRATION_URL'] ?? '');
+const { env, databaseUrl: migrationUrl } = loadLocalEnv();
 
 if (!/@localhost:/.test(migrationUrl)) {
   throw new Error('db:setup only ever targets a local database.');

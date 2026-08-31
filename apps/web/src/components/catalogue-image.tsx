@@ -60,6 +60,8 @@ interface CatalogueImageProps {
    * the stylesheet has resolved.
    */
   priority?: boolean;
+  /** For a caller whose layout needs the `<img>` positioned or sized by CSS, e.g. the hero. */
+  className?: string;
 }
 
 export function CatalogueImage({
@@ -71,6 +73,7 @@ export function CatalogueImage({
   sizes,
   loading,
   priority = false,
+  className,
 }: CatalogueImageProps) {
   const img = (
     <img
@@ -80,6 +83,7 @@ export function CatalogueImage({
       height={height}
       sizes={sizes}
       loading={loading}
+      className={className}
       // `async` lets the browser paint text without waiting on image decoding.
       // Except for the LCP candidate, where decoding *is* the paint being
       // measured and deferring it would only move the wait.

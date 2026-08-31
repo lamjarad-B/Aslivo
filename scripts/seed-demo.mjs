@@ -34,12 +34,13 @@
  */
 
 import { randomUUID, createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { EXPERIENCES, OPERATORS } from './demo-data.mjs';
+import { loadLocalEnv } from './lib/local-env.mjs';
+import { MEDIA_QUEUE_NAME, enqueueMediaVariants } from './lib/media-queue.mjs';
 
 const WITH_PHOTOS = !process.argv.includes('--no-photos');
 
@@ -59,36 +60,14 @@ if (process.env['NODE_ENV'] === 'production') {
   process.exit(1);
 }
 
-const env = Object.fromEntries(
-  readFileSync('.env', 'utf8')
-    .split('\n')
-    .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
-    .map((line) => {
-      const index = line.indexOf('=');
-      return [line.slice(0, index), line.slice(index + 1).replace(/^"|"$/g, '')];
-    }),
-);
-
-// Every connection string in .env names a Docker-internal host. This runs on
-// the host, where none of them resolve.
-const toHost = (url, from, to) => (url ?? '').replace(from, to);
-const databaseUrl = toHost(
-  env['DATABASE_MIGRATION_URL'],
-  '@postgres:5432',
-  `@localhost:${env['POSTGRES_HOST_PORT'] ?? '5433'}`,
-);
-const redisUrl = toHost(
-  env['REDIS_URL'] ?? 'redis://redis:6379',
-  '//redis:6379',
-  `//localhost:${env['REDIS_HOST_PORT'] ?? '6380'}`,
-);
-const s3Endpoint = toHost(
-  env['S3_ENDPOINT'] ?? 'http://minio:9000',
-  'minio:9000',
-  `localhost:${env['MINIO_HOST_PORT'] ?? '9002'}`,
-);
-const publicBase = (env['S3_PUBLIC_URL'] ?? 'http://localhost:9002').replace(/\/+$/, '');
-const bucket = env['S3_BUCKET'] ?? 'aslivo-media';
+const {
+  env,
+  databaseUrl,
+  redisUrl,
+  s3Endpoint,
+  s3PublicUrl: publicBase,
+  s3Bucket: bucket,
+} = loadLocalEnv();
 
 if (!databaseUrl) {
   console.error('DATABASE_MIGRATION_URL is missing from .env.');
@@ -611,14 +590,10 @@ async function main() {
 
   if (mediaIds.length > 0) {
     const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
-    const queue = new Queue('media', { connection });
+    const queue = new Queue(MEDIA_QUEUE_NAME, { connection });
 
     try {
-      for (const id of mediaIds) {
-        const jobId = `media-${id}`;
-        await queue.remove(jobId).catch(() => undefined);
-        await queue.add('generate-media-variants', { mediaId: id }, { jobId });
-      }
+      await enqueueMediaVariants(queue, mediaIds);
       console.warn(`  ${mediaIds.length} encodages en file — le worker les traite en arrière-plan`);
     } finally {
       await queue.close();

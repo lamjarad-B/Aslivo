@@ -20,36 +20,15 @@
  *   pnpm run media:variants --dry-run  report the backlog and change nothing
  */
 
-import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
+import { loadLocalEnv } from './lib/local-env.mjs';
+import { MEDIA_QUEUE_NAME, enqueueMediaVariants } from './lib/media-queue.mjs';
 
 const DRY_RUN = process.argv.includes('--dry-run');
 
-const env = Object.fromEntries(
-  readFileSync('.env', 'utf8')
-    .split('\n')
-    .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
-    .map((line) => {
-      const index = line.indexOf('=');
-      return [line.slice(0, index), line.slice(index + 1).replace(/^"|"$/g, '')];
-    }),
-);
-
-// Both connection strings name Docker-internal hosts. This script runs on the
-// host, where neither resolves.
-const hostPort = env['POSTGRES_HOST_PORT'] ?? '5433';
-const databaseUrl = (env['DATABASE_MIGRATION_URL'] ?? '').replace(
-  '@postgres:5432',
-  `@localhost:${hostPort}`,
-);
-
-const redisPort = env['REDIS_HOST_PORT'] ?? '6380';
-const redisUrl = (env['REDIS_URL'] ?? 'redis://redis:6379').replace(
-  '//redis:6379',
-  `//localhost:${redisPort}`,
-);
+const { env, databaseUrl, redisUrl } = loadLocalEnv();
 
 if (!databaseUrl) {
   console.error('DATABASE_MIGRATION_URL is missing from .env.');
@@ -174,25 +153,16 @@ async function main() {
   }
 
   const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
-  const queue = new Queue('media', { connection });
+  const queue = new Queue(MEDIA_QUEUE_NAME, { connection });
 
   try {
-    for (const media of pending) {
-      const jobId = `media-${media.id}`;
-
-      // The same job id the API uses, so a photograph already queued by an
-      // upload is not encoded twice by this sweep.
-      //
-      // But BullMQ keeps completed jobs for an hour, and it silently discards
-      // an add whose id it still holds. A photograph whose earlier attempt
-      // declined — an unreadable object, a key since repaired — would then be
-      // refused re-encoding with no error anywhere. Dropping the finished job
-      // first is what makes this script able to *retry* rather than only to
-      // catch up. An active job refuses removal, which is the wanted answer:
-      // it is already being encoded.
-      await queue.remove(jobId).catch(() => undefined);
-      await queue.add('generate-media-variants', { mediaId: media.id }, { jobId });
-    }
+    // The same job id the API uses, so a photograph already queued by an
+    // upload is not encoded twice by this sweep — see `enqueueMediaVariants`
+    // for why re-enqueuing needs a remove first.
+    await enqueueMediaVariants(
+      queue,
+      pending.map((media) => media.id),
+    );
 
     console.warn(
       `\n${pending.length} tâche(s) mises en file. Le worker les traite en arrière-plan.`,

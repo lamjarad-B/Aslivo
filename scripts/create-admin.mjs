@@ -17,18 +17,10 @@
  *   ADMIN_ROLE=OPS  (ADMIN | OPS | CONTENT | SUPPORT, default SUPPORT)
  */
 
-import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
+import { loadLocalEnv } from './lib/local-env.mjs';
 
-const env = Object.fromEntries(
-  readFileSync('.env', 'utf8')
-    .split('\n')
-    .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
-    .map((line) => {
-      const index = line.indexOf('=');
-      return [line.slice(0, index), line.slice(index + 1).replace(/^"|"$/g, '')];
-    }),
-);
+const { env, databaseUrl: url } = loadLocalEnv();
 
 const email = (process.env['ADMIN_EMAIL'] ?? '').trim().toLowerCase();
 const password = process.env['ADMIN_PASSWORD'] ?? '';
@@ -51,12 +43,6 @@ if (!['ADMIN', 'OPS', 'CONTENT', 'SUPPORT'].includes(role)) {
   console.error(`ADMIN_ROLE must be one of ADMIN, OPS, CONTENT, SUPPORT — got ${role}.`);
   process.exit(1);
 }
-
-const hostPort = env['POSTGRES_HOST_PORT'] ?? '5433';
-const url = (env['DATABASE_MIGRATION_URL'] ?? '').replace(
-  '@postgres:5432',
-  `@localhost:${hostPort}`,
-);
 
 if (!url) {
   console.error('DATABASE_MIGRATION_URL is missing from .env.');

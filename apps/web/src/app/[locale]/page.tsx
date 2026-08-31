@@ -7,6 +7,7 @@ import { CITIES, messages, site } from '@/lib/site';
 import { searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { ExperienceCard } from '@/components/experience-card';
+import { CatalogueImage } from '@/components/catalogue-image';
 
 /** One written title per served locale. */
 const TITLES: Record<TravellerLocale, string> = {
@@ -89,22 +90,22 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       <section className="hero">
         {heroPhoto ? (
           <>
-            <picture>
-              {heroSources.map((source) => (
-                <source
-                  key={source.format}
-                  type={source.format}
-                  srcSet={source.srcset}
-                  sizes="100vw"
-                />
-              ))}
-              {/*
-                Decorative: the headline beside it already says what the page
-                is. Describing a photograph that changes with the catalogue
-                would put a caption on the page that stops being true.
-              */}
-              <img src={heroPhoto} alt="" className="hero-photo" fetchPriority="high" />
-            </picture>
+            {/*
+              Decorative: the headline beside it already says what the page
+              is. Describing a photograph that changes with the catalogue
+              would put a caption on the page that stops being true.
+            */}
+            <CatalogueImage
+              src={heroPhoto}
+              alt=""
+              sources={heroSources}
+              width={1600}
+              height={900}
+              sizes="100vw"
+              loading="eager"
+              priority
+              className="hero-photo"
+            />
             <div className="hero-scrim" />
           </>
         ) : null}

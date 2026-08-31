@@ -527,25 +527,25 @@ export class ExperienceService {
     `);
 
     return rows.map((row) => {
-      const missing: ReadinessShortfall[] = [];
-
-      if (!row.has_content) missing.push('NO_CONTENT');
-      if (Number(row.pricing) === 0) missing.push('NO_PRICING');
-      if (Number(row.departures) === 0) missing.push('NO_DEPARTURE');
-      if (row.requires_licence && Number(row.valid_licence) === 0) missing.push('NO_GUIDE_LICENCE');
-
-      // The same domain rules the single-listing path uses, given the counts
-      // the query already gathered rather than a second read.
-      const mediaSet = checkMediaSet([
-        ...Array.from({ length: Number(row.portrait) }, () => ({
-          orientation: 'PORTRAIT' as const,
-        })),
-        ...Array.from({ length: Number(row.landscape) }, () => ({
-          orientation: 'LANDSCAPE' as const,
-        })),
-      ]);
-
-      missing.push(...mediaSet.shortfalls);
+      // The same rule `readiness()` applies, given the counts this query
+      // already gathered rather than a second read — placeholders standing in
+      // for photos the single-listing path fetches individually, since
+      // `checkMediaSet` only ever looks at each one's orientation.
+      const missing = deriveMissing({
+        hasContent: row.has_content,
+        pricingCount: Number(row.pricing),
+        departuresCount: Number(row.departures),
+        requiresLicence: row.requires_licence,
+        validLicenceCount: Number(row.valid_licence),
+        photos: [
+          ...Array.from({ length: Number(row.portrait) }, () => ({
+            orientation: 'PORTRAIT' as const,
+          })),
+          ...Array.from({ length: Number(row.landscape) }, () => ({
+            orientation: 'LANDSCAPE' as const,
+          })),
+        ],
+      });
 
       return {
         id: row.id,
@@ -618,8 +618,6 @@ export class ExperienceService {
    * listing in front of a reviewer as complete.
    */
   async readiness(id: string): Promise<Readiness> {
-    const missing: ReadinessShortfall[] = [];
-
     const [row] = await this.db.execute<{
       has_content: boolean;
       pricing: string;
@@ -647,23 +645,21 @@ export class ExperienceService {
 
     if (!row) throw ApiException.notFound('Experience');
 
-    if (!row.has_content) missing.push('NO_CONTENT');
-    if (Number(row.pricing) === 0) missing.push('NO_PRICING');
-    if (Number(row.departures) === 0) missing.push('NO_DEPARTURE');
-    if (row.requires_licence && Number(row.valid_licence) === 0) missing.push('NO_GUIDE_LICENCE');
-
     const photos = await this.db.execute<{ is_portrait: boolean | null }>(sql`
       SELECT is_portrait FROM experience_media
       WHERE experience_id = ${id} AND review_status = 'APPROVED' AND type = 'PHOTO'
     `);
 
-    const mediaSet = checkMediaSet(
-      photos.map((photo) => ({
+    const missing = deriveMissing({
+      hasContent: row.has_content,
+      pricingCount: Number(row.pricing),
+      departuresCount: Number(row.departures),
+      requiresLicence: row.requires_licence,
+      validLicenceCount: Number(row.valid_licence),
+      photos: photos.map((photo) => ({
         orientation: photo.is_portrait ? ('PORTRAIT' as const) : ('LANDSCAPE' as const),
       })),
-    );
-
-    missing.push(...mediaSet.shortfalls);
+    });
 
     return missing.length === 0 ? { ready: true } : { ready: false, missing };
   }
@@ -729,6 +725,36 @@ export class ExperienceService {
 
     return `${base}-${Date.now().toString(36)}`;
   }
+}
+
+/**
+ * What is still missing before a listing may be submitted, given the counts a
+ * caller already read.
+ *
+ * `list()` and `readiness()` used to each derive this independently — the same
+ * business rule computed two ways, one from aggregate photo counts, one from a
+ * per-photo query. A new shortfall added to only one of them is how the bulk
+ * operator view and the single-listing view come to silently disagree about
+ * what "ready" means.
+ */
+function deriveMissing(input: {
+  hasContent: boolean;
+  pricingCount: number;
+  departuresCount: number;
+  requiresLicence: boolean;
+  validLicenceCount: number;
+  photos: { orientation: 'PORTRAIT' | 'LANDSCAPE' }[];
+}): ReadinessShortfall[] {
+  const missing: ReadinessShortfall[] = [];
+
+  if (!input.hasContent) missing.push('NO_CONTENT');
+  if (input.pricingCount === 0) missing.push('NO_PRICING');
+  if (input.departuresCount === 0) missing.push('NO_DEPARTURE');
+  if (input.requiresLicence && input.validLicenceCount === 0) missing.push('NO_GUIDE_LICENCE');
+
+  missing.push(...checkMediaSet(input.photos).shortfalls);
+
+  return missing;
 }
 
 /** Lowercase, unaccented, hyphen-separated. Nothing a URL has to escape. */

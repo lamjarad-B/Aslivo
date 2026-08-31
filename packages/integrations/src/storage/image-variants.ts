@@ -148,25 +148,38 @@ export async function generateVariants(
   // returns the original size, so the largest useful rendition is still made.
   if (applicable.length === 0) applicable.push(sourceWidth);
 
-  const variants: GeneratedVariant[] = [];
+  // Applies the EXIF orientation before it is discarded. sharp drops metadata
+  // by default — which is wanted, since a phone writes GPS coordinates into it
+  // and an operator shooting at a desert camp should not publish its location
+  // as a side effect — but dropping the orientation without acting on it first
+  // is what turns every portrait photograph taken on a phone sideways.
+  //
+  // Applied once, here, rather than once per rendition below: every clone
+  // shares this decode instead of each re-parsing `original` from scratch.
+  const rotated = source.rotate();
 
-  for (const format of formats) {
-    for (const width of applicable) {
-      // A fresh pipeline per rendition. sharp instances are consumed by the
-      // first output operation, and reusing one silently produces the previous
-      // resize at the new format — a bug that looks like a caching problem.
-      const pipeline = sharp(original, { failOn: 'error' })
+  const combinations = formats.flatMap((format) =>
+    applicable.map((width) => ({ format, width })),
+  );
+
+  // In parallel, not one encode awaited before the next starts: up to ten
+  // CPU-bound encodes (two formats × five widths) otherwise run strictly in
+  // sequence, on a worker that has libvips' own thread pool to spread them
+  // across instead.
+  const variants = await Promise.all(
+    combinations.map(async ({ format, width }) => {
+      // `.clone()`, not a fresh pipeline built from scratch: a sharp instance
+      // is consumed by its first output operation, so two outputs can never
+      // share one instance directly — reusing one silently produces the
+      // previous resize at the new format, a bug that looks like a caching
+      // problem. Cloning is what lets every rendition below still share the
+      // decode and the rotation above while staying independent of the others.
+      const pipeline = rotated
+        .clone()
         // `withoutEnlargement` is belt and braces beside the filter above; the
         // two guard different mistakes, and this one survives a caller passing
         // its own widths.
-        .resize({ width, withoutEnlargement: true })
-        // Applies the EXIF orientation before it is discarded. sharp drops
-        // metadata by default — which is wanted, since a phone writes GPS
-        // coordinates into it and an operator shooting at a desert camp should
-        // not publish its location as a side effect — but dropping the
-        // orientation without acting on it first is what turns every portrait
-        // photograph taken on a phone sideways.
-        .rotate();
+        .resize({ width, withoutEnlargement: true });
 
       const encoded =
         format === 'avif'
@@ -175,16 +188,19 @@ export async function generateVariants(
 
       const { data, info } = await encoded.toBuffer({ resolveWithObject: true });
 
-      variants.push({
+      return {
         format,
         width: info.width,
         height: info.height,
         body: data,
         contentType: CONTENT_TYPES[format],
-      });
-    }
-  }
+      };
+    }),
+  );
 
+  // `combinations` is already ordered by format then width, and `Promise.all`
+  // preserves that order in its result — the order the `srcset` this feeds
+  // wants, with no separate sort needed.
   return variants;
 }
 

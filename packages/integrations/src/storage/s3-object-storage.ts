@@ -177,24 +177,27 @@ export class S3ObjectStorage implements ObjectStorage {
    * A whole object.
    *
    * Only the variant encoder calls this, and only in the worker. The ceiling is
-   * checked against the stored length **before** the body is fetched: reading
-   * first and measuring afterwards would already have paid the cost the ceiling
-   * exists to prevent.
+   * checked against `ContentLength` on the response **before** the body is
+   * read: that header arrives with every response, ahead of the body stream,
+   * so this still measures before it pays the cost of fetching — the same
+   * guarantee a separate `head()` call would give, without a second round trip
+   * to storage for every photograph the worker encodes.
    */
   async get(key: string, maxBytes: number = MAX_OBJECT_READ_BYTES): Promise<Buffer | null> {
-    const stored = await this.head(key);
-    if (!stored || stored.size > maxBytes) return null;
-
     try {
       const result = await this.client.send(
         new GetObjectCommand({ Bucket: this.config.bucket, Key: key }),
       );
+
+      if (Number(result.ContentLength ?? 0) > maxBytes) return null;
 
       const body = result.Body;
       if (!body) return null;
 
       return Buffer.from(await body.transformToByteArray());
     } catch {
+      // A missing object is a normal answer here — a client that never
+      // completed its upload — not an exceptional one.
       return null;
     }
   }

@@ -111,6 +111,45 @@ function altColumn(lang: TravellerLanguage): SQL {
   return sql`em.alt_fr`;
 }
 
+/**
+ * Resolves an experience's headline price as of a given date.
+ *
+ * This was copy-pasted three ways before it was a function, and the copies had
+ * already drifted: `search()` prices as of the next departure, `detail()` and
+ * `related()` price as of today. A helper cannot paper over that difference —
+ * it takes the date as a parameter instead, so the choice is visible at each
+ * call site and a future fix to the pricing logic only has one query body to
+ * get right.
+ */
+function pricingLateral(asOf: SQL): SQL {
+  return sql`
+          JOIN LATERAL (
+            SELECT
+              CASE pr.pricing_mode
+                WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
+                WHEN 'TIERED' THEN coalesce(
+                  (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
+                  pr.price_adult_cents)
+                ELSE pr.price_adult_cents
+              END AS from_cents,
+              CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
+                AS price_basis
+            FROM pricing_rules pr
+            WHERE pr.experience_id = e.id
+              AND pr.audience = 'STANDARD'
+              AND (pr.valid_from IS NULL OR pr.valid_from <= ${asOf})
+              AND (pr.valid_to   IS NULL OR pr.valid_to   >= ${asOf})
+            ORDER BY pr.priority DESC
+            LIMIT 1
+          ) price ON true`;
+}
+
+/** As of today — the pricing date `detail()` and `related()` both resolve against. */
+const PRICE_AS_OF_TODAY = sql`current_date`;
+
+/** As of the next bookable departure — the pricing date `search()` resolves against. */
+const PRICE_AS_OF_NEXT_DEPARTURE = sql`(b.next_departure_at AT TIME ZONE 'Africa/Casablanca')::date`;
+
 /** One row of catalogue output, however it was queried. */
 interface CardRow {
   slug: string;
@@ -254,25 +293,7 @@ export class CatalogService {
           ORDER BY (t.lang = ${input.lang}::language) DESC
           LIMIT 1
         ) i ON true
-        JOIN LATERAL (
-          SELECT
-            CASE pr.pricing_mode
-              WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
-              WHEN 'TIERED' THEN coalesce(
-                (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
-                pr.price_adult_cents)
-              ELSE pr.price_adult_cents
-            END AS from_cents,
-            CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
-              AS price_basis
-          FROM pricing_rules pr
-          WHERE pr.experience_id = e.id
-            AND pr.audience = 'STANDARD'
-            AND (pr.valid_from IS NULL OR pr.valid_from <= (b.next_departure_at AT TIME ZONE 'Africa/Casablanca')::date)
-            AND (pr.valid_to   IS NULL OR pr.valid_to   >= (b.next_departure_at AT TIME ZONE 'Africa/Casablanca')::date)
-          ORDER BY pr.priority DESC
-          LIMIT 1
-        ) price ON true
+        ${pricingLateral(PRICE_AS_OF_NEXT_DEPARTURE)}
         -- The plain average, deliberately, and not the recency-weighted score
         -- from Phase 15. This number sits beside the reviews on the page and
         -- feeds AggregateRating in the JSON-LD: it has to be the aggregate of
@@ -370,24 +391,7 @@ export class CatalogService {
         ORDER BY (t.lang = ${lang}::language) DESC
         LIMIT 1
       ) i ON true
-      JOIN LATERAL (
-        SELECT
-          CASE pr.pricing_mode
-            WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
-            WHEN 'TIERED' THEN coalesce(
-              (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
-              pr.price_adult_cents)
-            ELSE pr.price_adult_cents
-          END AS from_cents,
-          CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
-            AS price_basis
-        FROM pricing_rules pr
-        WHERE pr.experience_id = e.id AND pr.audience = 'STANDARD'
-          AND (pr.valid_from IS NULL OR pr.valid_from <= current_date)
-          AND (pr.valid_to   IS NULL OR pr.valid_to   >= current_date)
-        ORDER BY pr.priority DESC
-        LIMIT 1
-      ) price ON true
+      ${pricingLateral(PRICE_AS_OF_TODAY)}
       LEFT JOIN LATERAL (
         SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
         FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
@@ -579,23 +583,7 @@ export class CatalogService {
         WHERE t.experience_id = e.id AND t.lang IN (${lang}::language, 'fr')
         ORDER BY (t.lang = ${lang}::language) DESC LIMIT 1
       ) i ON true
-      JOIN LATERAL (
-        SELECT
-          CASE pr.pricing_mode
-            WHEN 'PER_GROUP' THEN coalesce(pr.price_group_cents, pr.price_adult_cents)
-            WHEN 'TIERED' THEN coalesce(
-              (SELECT min(pt.price_cents) FROM price_tiers pt WHERE pt.pricing_rule_id = pr.id),
-              pr.price_adult_cents)
-            ELSE pr.price_adult_cents
-          END AS from_cents,
-          CASE WHEN pr.pricing_mode = 'PER_GROUP' THEN 'PER_GROUP' ELSE 'PER_PERSON' END
-            AS price_basis
-        FROM pricing_rules pr
-        WHERE pr.experience_id = e.id AND pr.audience = 'STANDARD'
-          AND (pr.valid_from IS NULL OR pr.valid_from <= current_date)
-          AND (pr.valid_to   IS NULL OR pr.valid_to   >= current_date)
-        ORDER BY pr.priority DESC LIMIT 1
-      ) price ON true
+      ${pricingLateral(PRICE_AS_OF_TODAY)}
       LEFT JOIN LATERAL (
         SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
         FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
