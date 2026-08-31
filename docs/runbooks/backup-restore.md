@@ -17,7 +17,45 @@ Format `custom` : compressé, restaurable sélectivement, et inspectable par `pg
 appliqué. Le script refuse une archive de moins de 1 Kio — c'est le mode d'échec qui passe inaperçu
 des mois durant, la commande ayant réussi et le fichier existant.
 
-`backups/` est ignoré par git : ces archives contiennent des données personnelles réelles.
+## Le chiffrement
+
+`BACKUP_ENCRYPTION_KEY` est **requis**. L'archive est chiffrée en mémoire et écrite une seule fois,
+en AES-256-GCM, avec l'extension `.dump.enc`.
+
+Un dump est l'artefact le plus sensible produit ici : nom, téléphone et courriel de chaque client,
+RIB de chaque opérateur, le registre entier. Il quitte la machine par définition — stockage objet,
+portable d'un collègue, disque finalement mis au rebut — et à chacun de ces endroits, c'est un
+fichier ordinaire.
+
+Le chiffrement **authentifié** compte autant que la confidentialité. Un envoi tronqué, un bit
+retourné sur un disque qui lâche, un fichier modifié : tous échouent au contrôle d'intégrité et sont
+refusés, plutôt que restaurés en données silencieusement corrompues qui ressemblent en tout point à
+un exercice réussi.
+
+`--plaintext` existe pour un dump de travail local, et n'est jamais accepté quand
+`NODE_ENV=production`.
+
+La clé se conserve **ailleurs que sur la machine qui produit les sauvegardes**. Une clé rangée à côté
+du fichier qu'elle protège ne protège rien. Vingt caractères au minimum, refusés en dessous : une
+phrase courte se retrouve par force brute sur un fichier que l'attaquant emporte et attaque hors
+ligne, sans limite de temps.
+
+Vérifier la chaîne, sans base de données :
+
+```bash
+pnpm run test:backup-crypto
+```
+
+Elle contrôle l'aller-retour, la fraîcheur du sel et du nonce à chaque archive, et surtout les
+refus : mauvaise clé, bit retourné, archive tronquée, fichier sans en-tête, phrase secrète trop
+courte.
+
+Une archive antérieure au chiffrement se restaure telle quelle : `restore.mjs` reconnaît l'en-tête
+et le dit quand il est absent — pour que personne ne conclue d'un exercice réussi que le chemin
+chiffré fonctionne.
+
+`backups/` est ignoré par git : ces archives contiennent des données personnelles réelles, et
+désormais chiffrées, ce qui ne les rend pas moins sensibles à laisser traîner.
 
 ## Restaurer — l'exercice de vérification
 

@@ -12,11 +12,19 @@
  * backup stays unverified — the exact situation it was meant to prevent.
  *
  * Usage:
- *   pnpm run restore -- --file backups/aslivo-....dump [--into aslivo_restore_check]
+ *   pnpm run restore -- --file backups/aslivo-....dump.enc [--into aslivo_restore_check]
+ *
+ * Encrypted archives are decrypted in memory and never written to disk in the
+ * clear (ENF-11): a restore drill that leaves a plaintext dump behind has
+ * undone the encryption it was verifying. The authentication tag is checked
+ * before anything reaches pg_restore, so a truncated upload or a flipped bit is
+ * refused rather than restored as silently corrupted data that looks exactly
+ * like a successful drill.
  */
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { decryptBackup, isEncryptedBackup, requireBackupKey } from './lib/backup-crypto.mjs';
 
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -88,6 +96,26 @@ function countsIn(database) {
   return counts;
 }
 
+// Read and, if needed, decrypted before the scratch database is even created:
+// a wrong key should cost nothing and leave nothing behind.
+const raw = readFileSync(FILE);
+let archive;
+
+if (isEncryptedBackup(raw)) {
+  try {
+    archive = decryptBackup(raw, requireBackupKey());
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+} else {
+  // Not an error: archives made before encryption, and --plaintext scratch
+  // dumps, both land here. Said out loud so nobody concludes from a
+  // successful drill that the encrypted path is working.
+  console.warn('Archive en clair (antérieure au chiffrement ou --plaintext).\n');
+  archive = raw;
+}
+
 console.warn(`Restauration de ${FILE} vers la base de vérification ${SCRATCH}\n`);
 
 const before = countsIn(source);
@@ -127,7 +155,7 @@ try {
       // and restore nothing at all, silently, leaving an empty database that
       // only the row comparison below would notice.
     ],
-    { input: readFileSync(FILE), maxBuffer: 1024 * 1024 * 512, stdio: ['pipe', 'inherit', 'pipe'] },
+    { input: archive, maxBuffer: 1024 * 1024 * 512, stdio: ['pipe', 'inherit', 'pipe'] },
   );
 } catch (error) {
   // pg_restore exits non-zero on benign conflicts, so this is not on its own a

@@ -173,6 +173,9 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      # Where a fault goes so a person finds out (ENF-03). Unset locally, and
+      # unset means logged and nobody told — never a refusal to start.
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
@@ -215,6 +218,9 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      # Where a fault goes so a person finds out (ENF-03). Unset locally, and
+      # unset means logged and nobody told — never a refusal to start.
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}

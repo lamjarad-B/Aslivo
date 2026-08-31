@@ -92,6 +92,23 @@ const apiSchema = baseSchema.extend({
   PUBLIC_WEB_URL: z.string().min(1).default('http://localhost:3000'),
 
   /**
+   * Where a fault goes so a person finds out (ENF-03).
+   *
+   * 99.7 % availability over a month is a little over two hours of downtime,
+   * and the difference between two hours and two days is entirely whether
+   * somebody was told without having to look. Any endpoint that accepts a JSON
+   * POST works — a chat webhook, a pager, a script.
+   *
+   * Optional, and absent by default. A developer on a laptop has no webhook and
+   * should not need one — and, more importantly, a missing alerting
+   * configuration must never be the reason an API refuses to start. Reducing
+   * availability to enforce an observability rule is the wrong trade in the
+   * exact direction of the requirement. Its absence in production is warned
+   * about at startup and listed in the deployment runbook instead.
+   */
+  ALERT_WEBHOOK_URL: z.string().url().optional(),
+
+  /**
    * Verifies the signature on payment webhooks.
    *
    * A webhook is an unauthenticated public endpoint that moves money: the

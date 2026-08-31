@@ -8,6 +8,7 @@ import type { IncomingMessage } from 'node:http';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { loadApiEnv, parseCorsOrigins } from '@aslivo/config';
 import { CORRELATION_HEADER, createLogger, resolveCorrelationId } from '@aslivo/observability';
+import { NoopAlertSink, WebhookAlertSink, type AlertSink } from '@aslivo/integrations';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common';
 import { buildOpenApiDocument, serveOpenApiDocument } from './openapi';
@@ -126,8 +127,46 @@ async function bootstrap(): Promise<void> {
     exclude: ['health/live', 'health/ready'],
   });
 
+  // Where a fault goes so a person finds out (ENF-03). Absent, everything is
+  // still logged — the alert is the redundant copy, and it is the one that
+  // reaches somebody at four in the morning.
+  const alerts: AlertSink = env.ALERT_WEBHOOK_URL
+    ? new WebhookAlertSink(env.ALERT_WEBHOOK_URL, env.NODE_ENV)
+    : new NoopAlertSink();
+
+  if (!env.ALERT_WEBHOOK_URL && env.NODE_ENV === 'production') {
+    // Warned, never fatal. Refusing to start would trade availability for
+    // observability, in the exact direction ENF-03 is trying to move.
+    logger.warn(
+      'ALERT_WEBHOOK_URL is not set: faults will be logged and nobody will be told (ENF-03).',
+    );
+  }
+
+  // A crash that reaches here has already escaped every handler. The process is
+  // in an unknown state and will be replaced, so the only useful thing left is
+  // to say so before it goes — which is precisely the moment nothing is
+  // watching a log.
+  process.on('uncaughtException', (error: Error) => {
+    logger.fatal({ err: error.stack }, 'Uncaught exception');
+    void alerts.report({
+      severity: 'FATAL',
+      title: `Uncaught exception: ${error.name}`,
+      detail: error.message,
+    });
+  });
+
+  process.on('unhandledRejection', (reason: unknown) => {
+    const error = reason instanceof Error ? reason : new Error(String(reason));
+    logger.fatal({ err: error.stack }, 'Unhandled promise rejection');
+    void alerts.report({
+      severity: 'FATAL',
+      title: `Unhandled rejection: ${error.name}`,
+      detail: error.message,
+    });
+  });
+
   // One error shape for every failure, and nothing internal in any of them.
-  app.useGlobalFilters(new ApiExceptionFilter());
+  app.useGlobalFilters(new ApiExceptionFilter(alerts));
 
   // Not exposed in production: a full map of the API surface is of more use
   // to an attacker than to anyone else.

@@ -8,3 +8,5 @@ export * from './storage/object-storage';
 export * from './storage/s3-object-storage';
 export * from './storage/measure-image';
 export * from './storage/image-variants';
+export * from './observability/alert-sink';
+export * from './observability/webhook-alert-sink';

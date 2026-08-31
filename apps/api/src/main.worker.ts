@@ -4,6 +4,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import IORedis from 'ioredis';
 import { loadApiEnv } from '@aslivo/config';
 import { createLogger } from '@aslivo/observability';
+import { NoopAlertSink, WebhookAlertSink, type AlertSink } from '@aslivo/integrations';
 import { WorkerModule } from './worker.module';
 import { ComplianceJob } from './compliance/compliance.job';
 import { HoldReaperJob } from './inventory/hold-reaper.job';
@@ -35,6 +36,34 @@ async function bootstrap(): Promise<void> {
     level: env.LOG_LEVEL,
     environment: env.NODE_ENV,
     pretty: env.LOG_PRETTY,
+  });
+
+  // The worker is the half of this platform nobody is looking at: it sends
+  // vouchers, writes payouts and runs the nightly sweeps, all without a screen
+  // in front of anyone. A job that quietly stops running is the failure that
+  // takes longest to notice, so it is the one that most needs to be told
+  // (ENF-03).
+  const alerts: AlertSink = env.ALERT_WEBHOOK_URL
+    ? new WebhookAlertSink(env.ALERT_WEBHOOK_URL, env.NODE_ENV)
+    : new NoopAlertSink();
+
+  process.on('uncaughtException', (error: Error) => {
+    logger.fatal({ err: error.stack }, 'Uncaught exception');
+    void alerts.report({
+      severity: 'FATAL',
+      title: `Worker — exception non capturée : ${error.name}`,
+      detail: error.message,
+    });
+  });
+
+  process.on('unhandledRejection', (reason: unknown) => {
+    const error = reason instanceof Error ? reason : new Error(String(reason));
+    logger.fatal({ err: error.stack }, 'Unhandled promise rejection');
+    void alerts.report({
+      severity: 'FATAL',
+      title: `Worker — rejet non traité : ${error.name}`,
+      detail: error.message,
+    });
   });
 
   // A standalone Nest context: dependency injection and lifecycle without an
@@ -127,6 +156,23 @@ async function bootstrap(): Promise<void> {
         },
         'job failed',
       );
+
+      // Only once the retries are spent (ENF-03). A first attempt that fails is
+      // ordinary — a transient SMTP timeout, a webhook redelivery — and
+      // alerting on it would bury the case that matters: a job that has now
+      // exhausted every attempt and will never run again, which is a voucher
+      // never sent or a payout never written, silently.
+      const attempts = job?.opts.attempts ?? 1;
+      if (job && job.attemptsMade >= attempts) {
+        void alerts.report({
+          severity: 'ERROR',
+          // Grouped by queue and job name, never by job id: a failing
+          // dependency produces one alert rather than one per job.
+          title: `Job abandonné : ${queueName}/${job.name}`,
+          detail: error.message,
+          context: { attempts: job.attemptsMade },
+        });
+      }
     });
 
     workers.push(worker);

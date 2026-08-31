@@ -11,13 +11,20 @@
  * refuses outright, and one that is newer produces archives the server cannot
  * always load. The version that made the dump is the version that will read it.
  *
+ * The dump is **encrypted** before it touches the disk (ENF-11). It is the most
+ * sensitive artefact this platform produces — every customer's name and
+ * telephone number, every operator's bank details, the whole ledger — and it
+ * leaves this machine by definition. `BACKUP_ENCRYPTION_KEY` is required, and
+ * a plaintext dump can be asked for explicitly but never in production.
+ *
  * Usage:
- *   pnpm run backup [--out backups/]
+ *   pnpm run backup [--out backups/] [--plaintext]
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ENCRYPTED_SUFFIX, encryptBackup, requireBackupKey } from './lib/backup-crypto.mjs';
 
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -25,6 +32,26 @@ for (let i = 2; i < process.argv.length; i += 2) {
 }
 
 const OUT_DIR = args.get('out') ?? 'backups';
+
+// An escape hatch for a local scratch dump, and never more than that. A
+// plaintext production backup is the failure this file exists to prevent, so
+// it is refused rather than warned about.
+const PLAINTEXT = process.argv.includes('--plaintext');
+
+if (PLAINTEXT && process.env['NODE_ENV'] === 'production') {
+  console.error('--plaintext est refusé en production : ENF-11 exige des sauvegardes chiffrées.');
+  process.exit(1);
+}
+
+let passphrase = null;
+if (!PLAINTEXT) {
+  try {
+    passphrase = requireBackupKey();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}
 const COMPOSE = ['compose', '-f', 'infra/docker/compose.yaml', '--env-file', '.env'];
 
 const database = process.env['POSTGRES_DB'] ?? 'aslivo';
@@ -33,7 +60,7 @@ const user = process.env['POSTGRES_USER'] ?? 'aslivo_migration';
 // Sortable and unambiguous. A local-time name would collide twice a year and
 // sort wrongly for a week either side.
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('Z', 'Z');
-const fileName = `${database}-${stamp}.dump`;
+const fileName = `${database}-${stamp}.dump${PLAINTEXT ? '' : ENCRYPTED_SUFFIX}`;
 
 mkdirSync(OUT_DIR, { recursive: true });
 const target = join(OUT_DIR, fileName);
@@ -65,8 +92,11 @@ try {
     { maxBuffer: 1024 * 1024 * 512, encoding: 'buffer' },
   );
 
-  const { writeFileSync } = await import('node:fs');
-  writeFileSync(target, dump);
+  // Encrypted in memory and written once. Writing the plaintext first and
+  // encrypting in place would leave the whole database readable on disk for as
+  // long as that takes, and leave it there entirely if the process is killed
+  // in between.
+  writeFileSync(target, passphrase ? encryptBackup(dump, passphrase) : dump);
 } catch (error) {
   console.error('La sauvegarde a échoué :', error instanceof Error ? error.message : error);
   process.exit(1);
@@ -81,5 +111,7 @@ if (size < 1024) {
   process.exit(1);
 }
 
-console.warn(`Sauvegarde terminée : ${(size / 1024).toFixed(0)} Kio`);
+console.warn(
+  `Sauvegarde terminée : ${(size / 1024).toFixed(0)} Kio${passphrase ? ' (chiffrée)' : ' — EN CLAIR'}`,
+);
 console.warn(`Vérifier la restauration : pnpm run restore -- --file ${target}`);

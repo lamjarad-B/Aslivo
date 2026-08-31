@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ERROR_CODES, type ApiError, type ErrorCode, type FieldError } from '@aslivo/contracts';
+import { NoopAlertSink, type AlertSink } from '@aslivo/integrations';
 import { ApiException } from './api-exception';
 
 /**
@@ -26,6 +27,12 @@ import { ApiException } from './api-exception';
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
+
+  /**
+   * Defaulted, so a filter constructed in a test or a script needs nothing.
+   * Alerting is an addition to logging here, never a replacement for it.
+   */
+  constructor(private readonly alerts: AlertSink = new NoopAlertSink()) {}
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const context = host.switchToHttp();
@@ -48,6 +55,21 @@ export class ApiExceptionFilter implements ExceptionFilter {
         },
         'Unhandled error',
       );
+
+      // Told to somebody, not merely recorded (ENF-03). The title is the route
+      // and the error class, so a hundred failures of the same endpoint group
+      // into one alert rather than a hundred — deduplication depends entirely
+      // on this being stable, which is why the URL is not in it.
+      void this.alerts.report({
+        severity: 'ERROR',
+        title: `${request.method} ${this.routeOf(request)} — ${
+          exception instanceof Error ? exception.name : 'unknown'
+        }`,
+        // The message, never the stack and never the body: an alert is read on
+        // a phone, and the detail is already in the log this correlates to.
+        detail: exception instanceof Error ? exception.message : undefined,
+        context: { correlationId, code, status },
+      });
     } else {
       this.logger.debug({ correlationId, code, status }, 'Request rejected');
     }
@@ -62,6 +84,20 @@ export class ApiExceptionFilter implements ExceptionFilter {
     };
 
     void reply.status(status).send(body);
+  }
+
+  /**
+   * The route pattern, not the URL.
+   *
+   * `/api/v1/catalog/experiences/riad-lunch` and the next slug are the same
+   * fault; grouping on the raw path would make every one of them a distinct
+   * alert, which is how a deduplicating alerter stops deduplicating.
+   */
+  private routeOf(request: FastifyRequest): string {
+    const route = (request as FastifyRequest & { routeOptions?: { url?: string } }).routeOptions;
+    const path = request.url.split('?')[0] ?? 'unknown';
+    // A long opaque segment is an identifier, not a route.
+    return route?.url ?? path.replace(/\/[^/]{16,}/g, '/:id');
   }
 
   private classify(exception: unknown): {
