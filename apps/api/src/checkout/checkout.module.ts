@@ -19,6 +19,6 @@ import { CancellationService } from './cancellation.service';
   imports: [AuthModule, CatalogModule, PaymentsModule],
   controllers: [CheckoutController],
   providers: [CheckoutPricingService, CheckoutService, CancellationService],
-  exports: [CheckoutPricingService, CheckoutService],
+  exports: [CheckoutPricingService, CheckoutService, CancellationService],
 })
 export class CheckoutModule {}

@@ -267,6 +267,33 @@ export function selectPayable(candidates: PayoutCandidate[], now: Date): PayoutD
 }
 
 /**
+ * Maps a stored `booking_status` onto the four values `selectPayable` reasons
+ * about.
+ *
+ * `booking_status` distinguishes *who* cancelled and why — four separate
+ * cancelled values — because the refund policy needs that. The payout rule
+ * does not: cancelled is cancelled. A plain cast would let a value such as
+ * `CANCELLED_OPERATOR` reach `selectPayable` unrecognised; the booking would
+ * still be withheld, but reported as merely "not executed" rather than
+ * cancelled, which is a different — and false — reason to give an operator
+ * asking why they were not paid.
+ */
+export function payoutCandidateStatus(
+  stored: string,
+): 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED' {
+  if (stored.startsWith('CANCELLED') || stored === 'REFUNDED') return 'CANCELLED';
+
+  switch (stored) {
+    case 'CONFIRMED':
+    case 'EXECUTED':
+    case 'NO_SHOW':
+      return stored;
+    default:
+      return 'PENDING';
+  }
+}
+
+/**
  * Cost per booking for a marketing channel, in centimes.
  *
  * Supports the budget discipline rule from the marketing plan: a channel above

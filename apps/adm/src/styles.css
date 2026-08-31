@@ -333,7 +333,40 @@ th[scope='row'] {
   border-bottom: 1px solid #e8e8e8;
 }
 
+th[scope='col'] {
+  text-align: left;
+  padding: 0.4rem 1rem 0.4rem 0;
+  border-bottom: 2px solid #d0d0d0;
+}
+
 td {
-  padding: 0.4rem 0;
+  padding: 0.4rem 1rem 0.4rem 0;
   border-bottom: 1px solid #e8e8e8;
+}
+
+select {
+  min-height: 48px;
+  padding: 0.5rem;
+  font-size: 1.05rem;
+  border: 1px solid var(--colour-border);
+  border-radius: 4px;
+  background: var(--colour-background);
+  color: var(--colour-text);
+}
+
+/*
+ * A screen opened after clicking into a list row — a booking, a payout batch —
+ * set apart from the row it came from so the reviewer can tell "the summary I
+ * searched" from "the record I'm now acting on".
+ */
+.panel {
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  padding: 1rem 1.25rem 1.25rem;
+  margin: 1rem 0 1.5rem;
+}
+
+.panel table {
+  max-width: none;
+  margin: 0.75rem 0 1rem;
 }

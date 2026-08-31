@@ -6,6 +6,9 @@ import { ReconciliationPage } from '@/pages/reconciliation';
 import { CatalogReviewPage } from '@/pages/catalog-review';
 import { CompliancePage } from '@/pages/compliance';
 import { DisputesPage } from '@/pages/disputes';
+import { BookingsPage } from '@/pages/bookings';
+import { PayoutsPage } from '@/pages/payouts';
+import { HotelsPage } from '@/pages/hotels';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
 
@@ -18,8 +21,10 @@ import './styles.css';
  * out of reach of any page a guest, a traveller or an operator can open.
  *
  * The views are ordered by what costs most when nobody looks: the day's
- * reconciliation, then the catalogue queue that gates publication, then
- * compliance, then the disputes holding operators' money.
+ * reconciliation, then the two screens that move money on a person's own
+ * action — a support cancellation, a payout batch — then the catalogue queue
+ * that gates publication, then compliance, establishments and the disputes
+ * holding operators' money.
  */
 
 const queryClient = new QueryClient({
@@ -34,8 +39,11 @@ const queryClient = new QueryClient({
 
 const VIEWS = [
   { id: 'reconciliation', label: 'Réconciliation', render: () => <ReconciliationPage /> },
+  { id: 'bookings', label: 'Réservations', render: () => <BookingsPage /> },
+  { id: 'payouts', label: 'Règlements', render: () => <PayoutsPage /> },
   { id: 'catalog', label: 'Revue catalogue', render: () => <CatalogReviewPage /> },
   { id: 'compliance', label: 'Conformité', render: () => <CompliancePage /> },
+  { id: 'hotels', label: 'Établissements', render: () => <HotelsPage /> },
   { id: 'disputes', label: 'Litiges', render: () => <DisputesPage /> },
 ] as const;
 

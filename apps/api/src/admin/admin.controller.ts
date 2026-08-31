@@ -11,8 +11,13 @@ import {
   type DisputeStatusChange,
   type ReviewModeration,
 } from '@aslivo/contracts';
-import { auditLog, marketingSpend, operators } from '@aslivo/database';
-import { channelExceedsCeiling, costPerBookingCents, selectPayable } from '@aslivo/domain';
+import { auditLog, hotels, marketingSpend, operators } from '@aslivo/database';
+import {
+  channelExceedsCeiling,
+  costPerBookingCents,
+  payoutCandidateStatus,
+  selectPayable,
+} from '@aslivo/domain';
 import { ApiException } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals, RequireRoles } from '../auth/decorators/roles.decorator';
@@ -21,6 +26,7 @@ import { DATABASE, type Db } from '../database/database.module';
 import { DisputeService } from '../disputes/dispute.service';
 import { ReviewService } from '../reviews/review.service';
 import { ReconciliationService } from './reconciliation.service';
+import { PayoutBatchService } from './payout-batch.service';
 
 /**
  * The back-office.
@@ -50,6 +56,20 @@ const validationSchema = z.object({
   reason: z.string().trim().max(1000).optional(),
 });
 
+const payoutBatchPeriodSchema = z.object({
+  periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Une date AAAA-MM-JJ est attendue'),
+  periodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Une date AAAA-MM-JJ est attendue'),
+});
+
+const hotelStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'SUSPENDED']),
+});
+
+const hotelBillingSchema = z.object({
+  billingModel: z.enum(['COMMISSION_REBATE', 'SUBSCRIPTION']),
+  rebateRateBps: z.number().int().min(0).max(10_000).optional(),
+});
+
 const marketingSpendSchema = z.object({
   channel: z.enum(['SEO', 'DIRECT', 'HOTEL', 'OPERATOR_LINK', 'PAID_ADS', 'SOCIAL']),
   periodStart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -68,6 +88,7 @@ export class AdminController {
     private readonly reconciliation: ReconciliationService,
     private readonly reviews: ReviewService,
     private readonly disputes: DisputeService,
+    private readonly payoutBatches: PayoutBatchService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -119,7 +140,11 @@ export class AdminController {
           FROM payouts p
           JOIN payout_batches pb ON pb.id = p.batch_id
           WHERE p.operator_id = b.operator_id
-            AND p.status = 'PAID'
+            -- 'EXECUTED', not 'PAID': the payout_status enum has never had a
+            -- 'PAID' value, so this exclusion matched nothing until now — every
+            -- preview re-offered bookings a batch had already released. Latent
+            -- until batch execution existed at all to compare against.
+            AND p.status = 'EXECUTED'
             AND b.executed_at IS NOT NULL
             AND (b.executed_at AT TIME ZONE 'Africa/Casablanca')::date
                   BETWEEN pb.period_start AND pb.period_end
@@ -133,7 +158,7 @@ export class AdminController {
         bookingId: row.booking_id,
         operatorAmountCents: Number(row.operator_amount_cents),
         executedAt: row.executed_at,
-        status: payoutStatusOf(row.status),
+        status: payoutCandidateStatus(row.status),
         hasOpenDispute: row.has_open_dispute,
       })),
       new Date(),
@@ -147,6 +172,154 @@ export class AdminController {
       // expected deserves a per-booking answer, not a total.
       excluded: decision.excluded,
     };
+  }
+
+  @Get('payouts/batches')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'Payout batches, most recent period first' })
+  async listPayoutBatches() {
+    return this.payoutBatches.list();
+  }
+
+  @Get('payouts/batches/:id')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'A payout batch and the operator lines it covers' })
+  async payoutBatchDetail(@Param('id') id: string) {
+    return this.payoutBatches.detail(id);
+  }
+
+  @Post('payouts/batches')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Snapshots every operator’s eligible bookings into a DRAFT batch' })
+  async createPayoutBatch(
+    @Principal() principal: AccessTokenClaims,
+    @Body(new ZodValidationPipe(payoutBatchPeriodSchema))
+    body: z.infer<typeof payoutBatchPeriodSchema>,
+  ) {
+    return this.payoutBatches.createBatch(principal.sub, body.periodStart, body.periodEnd);
+  }
+
+  @Post('payouts/batches/:id/execute')
+  // Narrower than reading a batch: releasing one moves real money, the same
+  // separation `disputes/:id/resolution` draws below.
+  @RequireRoles('ADMIN')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Releases a DRAFT batch: one ledger entry per operator line' })
+  async executePayoutBatch(@Principal() principal: AccessTokenClaims, @Param('id') id: string) {
+    return this.payoutBatches.executeBatch(id, principal.sub);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Establishments (EF-297)
+  // ---------------------------------------------------------------------------
+
+  @Get('hotels')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'Every establishment, newest signup first' })
+  async listHotels() {
+    const rows = await this.db.execute<{
+      id: string;
+      name: string;
+      city: string;
+      type: string;
+      status: string;
+      billing_model: string;
+      rebate_rate_bps: number;
+      access_slug: string;
+      created_at: string;
+    }>(sql`
+      SELECT id, name, city, type::text, status::text, billing_model::text,
+             rebate_rate_bps, access_slug, created_at::text
+      FROM hotels
+      ORDER BY created_at DESC
+      LIMIT 300
+    `);
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      city: row.city,
+      type: row.type,
+      status: row.status,
+      billingModel: row.billing_model,
+      rebateRateBps: row.rebate_rate_bps,
+      accessSlug: row.access_slug,
+      createdAt: row.created_at,
+    }));
+  }
+
+  @Post('hotels/:id/status')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Activates or suspends an establishment' })
+  async setHotelStatus(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') hotelId: string,
+    @Body(new ZodValidationPipe(hotelStatusSchema)) body: { status: 'ACTIVE' | 'SUSPENDED' },
+  ) {
+    const [before] = await this.db
+      .select({ status: hotels.status })
+      .from(hotels)
+      .where(eq(hotels.id, hotelId))
+      .limit(1);
+
+    if (!before) throw ApiException.notFound('Hotel');
+
+    return this.db.transaction(async (tx) => {
+      await tx.update(hotels).set({ status: body.status }).where(eq(hotels.id, hotelId));
+
+      await tx.insert(auditLog).values({
+        actorId: principal.sub,
+        actorType: 'ADMIN',
+        action: body.status === 'ACTIVE' ? 'HOTEL_ACTIVATED' : 'HOTEL_SUSPENDED',
+        entityType: 'hotel',
+        entityId: hotelId,
+        diff: { status: { from: before.status, to: body.status } },
+      });
+
+      return { hotelId, status: body.status };
+    });
+  }
+
+  @Post('hotels/:id/billing')
+  @RequireRoles('ADMIN')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sets an establishment’s billing model (RG-231)' })
+  async setHotelBilling(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') hotelId: string,
+    @Body(new ZodValidationPipe(hotelBillingSchema))
+    body: z.infer<typeof hotelBillingSchema>,
+  ) {
+    const [before] = await this.db
+      .select({ billingModel: hotels.billingModel, rebateRateBps: hotels.rebateRateBps })
+      .from(hotels)
+      .where(eq(hotels.id, hotelId))
+      .limit(1);
+
+    if (!before) throw ApiException.notFound('Hotel');
+
+    return this.db.transaction(async (tx) => {
+      await tx
+        .update(hotels)
+        .set({
+          billingModel: body.billingModel,
+          ...(body.rebateRateBps === undefined ? {} : { rebateRateBps: body.rebateRateBps }),
+        })
+        .where(eq(hotels.id, hotelId));
+
+      await tx.insert(auditLog).values({
+        actorId: principal.sub,
+        actorType: 'ADMIN',
+        action: 'HOTEL_BILLING_CHANGED',
+        entityType: 'hotel',
+        entityId: hotelId,
+        diff: { from: before, to: body },
+      });
+
+      return { hotelId, billingModel: body.billingModel, rebateRateBps: body.rebateRateBps };
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -499,32 +672,5 @@ export class AdminController {
       : await base.orderBy(desc(auditLog.createdAt)).limit(200);
 
     return rows;
-  }
-}
-
-/**
- * Maps a stored booking status onto the one the payout rule reasons about.
- *
- * `booking_status` records *who* cancelled — the refund policy depends on it —
- * so there are four cancellation values where the payout rule needs one. A
- * plain cast would let `CANCELLED_CUSTOMER` reach `selectPayable` as a value it
- * has never heard of; the booking would still be withheld, but reported as
- * "not executed", and an operator asking why they were not paid would be given
- * a reason that is simply untrue.
- */
-function payoutStatusOf(
-  stored: string,
-): 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED' {
-  if (stored.startsWith('CANCELLED')) return 'CANCELLED';
-
-  switch (stored) {
-    case 'CONFIRMED':
-    case 'EXECUTED':
-    case 'NO_SHOW':
-      return stored;
-    // REFUNDED and anything added later: not payable, and deliberately not
-    // silently treated as executed.
-    default:
-      return 'PENDING';
   }
 }

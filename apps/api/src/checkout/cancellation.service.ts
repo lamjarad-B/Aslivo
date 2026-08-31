@@ -43,7 +43,10 @@ export class CancellationService {
     orderId: string;
     bookingId: string;
     reason?: string;
+    /** Who is cancelling. Defaults to the traveller themself. */
+    actorType?: 'CUSTOMER' | 'ADMIN';
   }): Promise<CancellationResult> {
+    const actorType = input.actorType ?? 'CUSTOMER';
     const rows = await this.db.execute<{
       id: string;
       status: string;
@@ -127,7 +130,7 @@ export class CancellationService {
       await tx.execute(sql`
         INSERT INTO booking_events (booking_id, from_status, to_status, actor_type, reason)
         VALUES (${booking.id}, ${booking.status}::booking_status, 'CANCELLED_CUSTOMER',
-                'CUSTOMER', ${input.reason ?? 'cancelled by the traveller'})
+                ${actorType}, ${input.reason ?? 'cancelled by the traveller'})
       `);
 
       // The seat goes back to the pool. A confirmed booking took a *booked*
@@ -183,8 +186,8 @@ export class CancellationService {
     });
 
     this.logger.log(
-      { bookingId: booking.id, refundCents: refunded, free: outcome.free },
-      'Booking cancelled by the traveller',
+      { bookingId: booking.id, refundCents: refunded, free: outcome.free, actorType },
+      actorType === 'ADMIN' ? 'Booking cancelled by an administrator' : 'Booking cancelled by the traveller',
     );
 
     return {

@@ -242,6 +242,35 @@ export function entriesForRefund(input: RefundInput): LedgerEntryDraft[] {
   return entries;
 }
 
+export interface PayoutInput {
+  operatorId: string;
+  netCents: number;
+}
+
+/**
+ * The entry a released payout produces.
+ *
+ * A single debit against the operator, not a transfer between two entities:
+ * the counterpart is the platform's real bank account, which is not a ledger
+ * entity here, the same way a customer's card is not one when a `SALE` entry
+ * is written. What matters to this ledger is that the operator is no longer
+ * owed this amount.
+ */
+export function entriesForPayout(input: PayoutInput): LedgerEntryDraft[] {
+  if (input.netCents <= 0) return [];
+
+  return [
+    {
+      entityType: 'OPERATOR',
+      entityId: input.operatorId,
+      direction: 'DEBIT',
+      type: 'PAYOUT',
+      amountCents: input.netCents,
+      description: 'Payout executed',
+    },
+  ];
+}
+
 /**
  * Net effect on an entity across a set of entries.
  *
