@@ -77,7 +77,13 @@ export function SiteFooter({ locale }: { locale: TravellerLocale }) {
               <Link href={`/${locale}/`}>{copy['footerTerms']}</Link>
             </li>
             <li>
-              <Link href={`/${locale}/`}>{copy['footerPrivacy']}</Link>
+              {/*
+                A real destination, unlike the two above it: the page it points
+                at is the one where somebody exercises the rights the label
+                names (ENF-09). A right nobody can find is a right they do not
+                have.
+              */}
+              <Link href={`/${locale}/donnees/`}>{copy['footerPrivacy']}</Link>
             </li>
           </ul>
         </div>

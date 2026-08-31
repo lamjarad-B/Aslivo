@@ -50,6 +50,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...entry({ destination: 'experiences' }, 0.9),
     ...entry({ destination: 'destinations' }, 0.8),
     ...entry({ destination: 'themes' }, 0.8),
+    // Listed, deliberately, unlike everything else that touches a booking. It
+    // carries nothing personal — it is a form — and a right somebody cannot
+    // find is a right they do not have (ENF-09).
+    ...entry({ destination: 'donnees' }, 0.3),
     ...destinations.flatMap((page) =>
       entry({ destination: 'destinations', theme: page.slug }, 0.7),
     ),

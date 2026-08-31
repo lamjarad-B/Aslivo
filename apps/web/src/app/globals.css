@@ -1594,3 +1594,25 @@ main.wide {
 .privatise .btn {
   margin-top: 0.6rem;
 }
+
+/* -----------------------------------------------------------------------------
+ * Subject access and erasure (ENF-09)
+ * -------------------------------------------------------------------------- */
+
+.privacy-request {
+  max-width: var(--measure);
+  margin: 1.5rem 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.privacy-request input {
+  min-height: 44px;
+}
+
+.privacy-request .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+}

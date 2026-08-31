@@ -7,6 +7,7 @@ import { ComplianceModule } from './compliance/compliance.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { VoucherModule } from './voucher/voucher.module';
+import { PrivacyModule } from './privacy/privacy.module';
 import { OperatorModule } from './operator/operator.module';
 import { ConciergeModule } from './concierge/concierge.module';
 import { AdminModule } from './admin/admin.module';
@@ -44,6 +45,7 @@ import { CorrelationMiddleware } from './common';
     InventoryModule,
     NotificationsModule,
     VoucherModule,
+    PrivacyModule,
     OperatorModule,
     ConciergeModule,
     AdminModule,
