@@ -150,6 +150,41 @@ const PRICE_AS_OF_TODAY = sql`current_date`;
 /** As of the next bookable departure — the pricing date `search()` resolves against. */
 const PRICE_AS_OF_NEXT_DEPARTURE = sql`(b.next_departure_at AT TIME ZONE 'Africa/Casablanca')::date`;
 
+/**
+ * The orderings a reader may ask for (EF-142).
+ *
+ * A lookup table of ready-made fragments, keyed by the closed enumeration the
+ * contract validates. Nothing a caller sends is ever spliced into an ORDER BY:
+ * a sort column assembled from a request parameter is injectable even when
+ * every filter beside it binds correctly, and no amount of escaping is as
+ * dependable as never building the clause from input at all.
+ *
+ * Every one of them ends in `slug`. Sorting by a value many rows share leaves
+ * the rest of the order to the planner, which means page 2 can repeat a listing
+ * from page 1 and silently drop another — the kind of paging bug that only
+ * shows up once there is enough inventory for two pages.
+ */
+const ORDERINGS: Record<CatalogSearch['sort'], SQL> = {
+  // Rating first, then what departs soonest. The catalogue's own judgement:
+  // operators readers rated well, available soon.
+  RECOMMENDED: sql`ORDER BY rating_average DESC NULLS LAST, next_departure_at, slug`,
+  PRICE_ASC: sql`ORDER BY from_cents ASC, slug`,
+  PRICE_DESC: sql`ORDER BY from_cents DESC, slug`,
+  // An unrated listing sorts last rather than as a zero. A new operator with no
+  // reviews yet is not worse than one rated one star, and ranking it there
+  // would make the catalogue impossible to enter.
+  RATING: sql`ORDER BY rating_average DESC NULLS LAST, rating_count DESC, slug`,
+  DEPARTURE: sql`ORDER BY next_departure_at ASC, slug`,
+  DURATION: sql`ORDER BY duration_minutes ASC, slug`,
+};
+
+/** One filterable category, with what is actually for sale in it. */
+export interface CatalogCategory {
+  slug: string;
+  name: string;
+  experiences: number;
+}
+
 /** One row of catalogue output, however it was queried. */
 interface CardRow {
   slug: string;
@@ -195,6 +230,40 @@ export class CatalogService {
       ratingCount: Number(row.rating_count),
       nextDepartureAt: row.next_departure_at ? new Date(row.next_departure_at) : null,
     };
+  }
+
+  /**
+   * The categories a reader can filter by, named in their language.
+   *
+   * Public and separate from the operator-facing list, which returns every
+   * category whether or not anything is for sale in it. A filter offering a
+   * category with no listings behind it is a dead end a reader has to discover
+   * by clicking, so this counts what is actually bookable and drops the rest.
+   */
+  async categories(lang: TravellerLanguage): Promise<CatalogCategory[]> {
+    const rows = await this.db.execute<{
+      slug: string;
+      name: string;
+      experiences: string;
+    }>(sql`
+      SELECT c.slug,
+             coalesce(i.name, fallback.name, c.slug) AS name,
+             count(e.id) AS experiences
+      FROM categories c
+      LEFT JOIN category_i18n i ON i.category_id = c.id AND i.lang = ${lang}::language
+      LEFT JOIN category_i18n fallback ON fallback.category_id = c.id AND fallback.lang = 'fr'
+      JOIN experiences e
+        ON e.category_id = c.id AND e.status = 'ACTIVE' AND e.deleted_at IS NULL
+      GROUP BY c.id, c.slug, c.sort_order, i.name, fallback.name
+      HAVING count(e.id) > 0
+      ORDER BY c.sort_order, name
+    `);
+
+    return rows.map((row) => ({
+      slug: row.slug,
+      name: row.name,
+      experiences: Number(row.experiences),
+    }));
   }
 
   async search(input: CatalogSearch): Promise<CatalogPage> {
@@ -328,10 +397,7 @@ export class CatalogService {
         WHERE true ${sql.join(priceFilters, sql` `)}
       )
       SELECT * FROM filtered
-      -- Deterministic, because page 2 of a catalogue is a URL that has to
-      -- return the same thing tomorrow. Slug is the tiebreaker precisely
-      -- because it never changes.
-      ORDER BY rating_average DESC NULLS LAST, next_departure_at, slug
+      ${ORDERINGS[input.sort]}
       LIMIT ${input.perPage} OFFSET ${offset}
     `);
 

@@ -130,12 +130,29 @@ async function get<T>(
   }
 }
 
+export type CatalogSort =
+  | 'RECOMMENDED'
+  | 'PRICE_ASC'
+  | 'PRICE_DESC'
+  | 'RATING'
+  | 'DEPARTURE'
+  | 'DURATION';
+
 export interface CatalogQuery {
   /** The reader this render is for, so budgets count people rather than servers. */
   visitorIp?: string;
   city?: string;
+  categorySlug?: string;
   query?: string;
+  date?: string;
+  minPriceCents?: number;
+  maxPriceCents?: number;
+  maxDurationMinutes?: number;
+  minRating?: number;
+  wheelchairAccess?: boolean;
+  sort?: CatalogSort;
   page?: number;
+  perPage?: number;
   lang: TravellerLocale;
   pax?: number;
 }
@@ -145,10 +162,24 @@ export async function searchCatalog(input: CatalogQuery): Promise<CatalogPage> {
     lang: input.lang,
     page: String(input.page ?? 1),
     pax: String(input.pax ?? 2),
+    perPage: String(input.perPage ?? 24),
   });
 
   if (input.city) params.set('city', input.city);
+  if (input.categorySlug) params.set('categorySlug', input.categorySlug);
   if (input.query) params.set('query', input.query);
+  if (input.date) params.set('date', input.date);
+  if (input.minPriceCents !== undefined) params.set('minPriceCents', String(input.minPriceCents));
+  if (input.maxPriceCents !== undefined) params.set('maxPriceCents', String(input.maxPriceCents));
+  if (input.maxDurationMinutes !== undefined) {
+    params.set('maxDurationMinutes', String(input.maxDurationMinutes));
+  }
+  if (input.minRating !== undefined) params.set('minRating', String(input.minRating));
+  // Only when true. `wheelchairAccess=false` and its absence mean the same
+  // thing to the API, and sending it puts a parameter in the canonical URL that
+  // narrows nothing — two addresses for one page, which is what splits ranking.
+  if (input.wheelchairAccess) params.set('wheelchairAccess', 'true');
+  if (input.sort && input.sort !== 'RECOMMENDED') params.set('sort', input.sort);
 
   // Sixty seconds. A listing going out of stock within the minute is acceptable
   // on a search page; a blank page while the cache refills is not.
@@ -216,6 +247,66 @@ export async function fetchReviews(experienceId: string, visitorIp?: string): Pr
   return (
     (await get<ReviewItem[]>(`/reviews/experiences/${encodeURIComponent(experienceId)}`, 60, visitorIp)) ??
     []
+  );
+}
+
+export interface CatalogCategory {
+  slug: string;
+  name: string;
+  experiences: number;
+}
+
+/** The categories with something for sale in them, named in the reader's language. */
+export async function fetchCategories(
+  lang: TravellerLocale,
+  visitorIp?: string,
+): Promise<CatalogCategory[]> {
+  // An hour. These change when the platform adds a category, not when inventory
+  // moves, and this list is rendered on every catalogue page.
+  return (await get<CatalogCategory[]>(`/catalog/categories?lang=${lang}`, 3600, visitorIp)) ?? [];
+}
+
+export interface EditorialSummary {
+  slug: string;
+  filterValue: string;
+  title: string;
+  summary: string;
+}
+
+export interface EditorialPage extends EditorialSummary {
+  kind: string;
+  lang: string;
+  body: string;
+}
+
+export type EditorialKind = 'destinations' | 'themes';
+
+/**
+ * Editorial pages, published from the back office (EF-143, EF-298).
+ *
+ * The marketing calendar puts these online two months before the booking funnel
+ * opens, on the argument that a page published in month 4 starts earning
+ * traffic in month 7. That makes them the pages with the longest lead time in
+ * the product, and the ones that must render from HTML alone.
+ */
+export async function fetchEditorialIndex(
+  kind: EditorialKind,
+  lang: TravellerLocale,
+  visitorIp?: string,
+): Promise<EditorialSummary[]> {
+  return (await get<EditorialSummary[]>(`/editorial/${kind}?lang=${lang}`, 900, visitorIp)) ?? [];
+}
+
+export async function fetchEditorialPage(
+  kind: EditorialKind,
+  slug: string,
+  lang: TravellerLocale,
+  visitorIp?: string,
+): Promise<EditorialPage | null> {
+  return get<EditorialPage>(
+    `/editorial/${kind}/${encodeURIComponent(slug)}?lang=${lang}`,
+    900,
+    visitorIp,
   );
 }
 

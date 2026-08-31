@@ -37,7 +37,10 @@ export function SiteHeader({ locale }: { locale: TravellerLocale }) {
               <Link href={`/${locale}/experiences/`}>{copy['navExperiences']}</Link>
             </li>
             <li>
-              <Link href={`/${locale}/#villes`}>{copy['navCities']}</Link>
+              <Link href={`/${locale}/destinations/`}>{copy['navCities']}</Link>
+            </li>
+            <li>
+              <Link href={`/${locale}/themes/`}>{copy['navThemes']}</Link>
             </li>
           </ul>
         </nav>

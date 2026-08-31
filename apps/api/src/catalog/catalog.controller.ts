@@ -20,6 +20,7 @@ import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import {
   CatalogService,
   type CatalogCard,
+  type CatalogCategory,
   type CatalogDetail,
   type CatalogPage,
   type Departure,
@@ -101,6 +102,20 @@ export class CatalogController {
     await this.rateLimit.consume('catalog-related', clientIp, RATE_LIMITS.catalogPublic);
 
     return this.catalog.related(parseSlug(slug), query.lang, query.limit);
+  }
+
+  @Get('categories')
+  @ApiOperation({ summary: 'Categories with published experiences (EF-141)' })
+  // An hour. The set of categories changes when the platform adds one, which is
+  // a deliberate act a few times a year, not something inventory moves.
+  @Header('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400')
+  async categories(
+    @Query(new ZodValidationPipe(catalogDetailQuerySchema)) query: CatalogDetailQuery,
+    @ClientIp() clientIp: string,
+  ): Promise<CatalogCategory[]> {
+    await this.rateLimit.consume('catalog-categories', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.categories(query.lang);
   }
 
   @Get('map')

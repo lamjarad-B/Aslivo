@@ -60,6 +60,7 @@ export const messages: Record<TravellerLocale, Record<string, string>> = {
 
     navExperiences: 'Expériences',
     navCities: 'Villes',
+    navThemes: 'Thèmes',
     navOperators: 'Devenir partenaire',
 
     searchWhere: 'Où ?',
@@ -128,6 +129,7 @@ export const messages: Record<TravellerLocale, Record<string, string>> = {
 
     navExperiences: 'Experiences',
     navCities: 'Cities',
+    navThemes: 'Themes',
     navOperators: 'Become a partner',
 
     searchWhere: 'Where?',
@@ -196,6 +198,7 @@ export const messages: Record<TravellerLocale, Record<string, string>> = {
 
     navExperiences: 'Experiencias',
     navCities: 'Ciudades',
+    navThemes: 'Temas',
     navOperators: 'Ser colaborador',
 
     searchWhere: '¿Dónde?',

@@ -4,18 +4,24 @@ import type { Metadata } from 'next';
 import type { TravellerLocale } from '@aslivo/seo';
 import { buildAlternates, buildCanonical, isTravellerLocale } from '@aslivo/seo';
 import { CITIES, messages, site } from '@/lib/site';
-import { searchCatalog } from '@/lib/api';
+import { fetchCategories, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { ExperienceCard } from '@/components/experience-card';
 import { CatalogueViewToggle } from '@/components/catalogue-view-toggle';
+import {
+  CatalogueFilters,
+  filterParams,
+  hasActiveFilters,
+  readFilters,
+} from '@/components/catalogue-filters';
 
 /**
  * The catalogue.
  *
  * A server component with no client JavaScript. Search is the first acquisition
  * channel and this is the page it lands on: everything a crawler needs is in
- * the HTML, and the filters are links rather than a form, so every result set
- * is a URL somebody can share and a crawler can follow.
+ * the HTML, and the filters are a GET form, so every result set is a URL
+ * somebody can share and a crawler can follow.
  */
 
 const COPY: Record<TravellerLocale, Record<string, string>> = {
@@ -68,15 +74,27 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
   const { locale } = await params;
   if (!isTravellerLocale(locale)) return {};
 
+  const filters = readFilters(await searchParams);
+
   return {
     title: COPY[locale]['title'],
     description: COPY[locale]['intro'],
+    /*
+      A filtered result set is deliberately kept out of the index while its
+      links stay followable. Six filters combine into thousands of near-identical
+      pages, and a search engine shown all of them concludes the site is padded
+      — the exact opposite of the signal these pages exist to send. The
+      canonical points every one of them back at the unfiltered catalogue.
+    */
+    ...(hasActiveFilters(filters) ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: buildCanonical(site.url, { locale, destination: 'experiences' }),
       languages: Object.fromEntries(
@@ -100,26 +118,41 @@ export default async function CatalogPage({
   const copy = COPY[locale];
   const ui = messages[locale];
 
-  const city = typeof query['city'] === 'string' ? query['city'] : undefined;
+  const filters = readFilters(query);
+  const city = filters.city;
   const page = Number(typeof query['page'] === 'string' ? query['page'] : '1') || 1;
 
   // The reader's address travels with the call, so the API budgets people
   // rather than budgeting this container once for everyone.
   const forFor = await visitorIp();
 
-  const results = await searchCatalog({
-    lang: locale,
-    page,
-    ...(city ? { city } : {}),
-    ...(forFor ? { visitorIp: forFor } : {}),
-  });
-  const lastPage = Math.max(1, Math.ceil(results.total / results.perPage));
+  // Both reads at once. The categories are a separate resource cached for an
+  // hour, and awaiting them in sequence would add its latency to every
+  // catalogue render for no reason.
+  const [results, categories] = await Promise.all([
+    searchCatalog({
+      lang: locale,
+      page,
+      ...filters,
+      ...(forFor ? { visitorIp: forFor } : {}),
+    }),
+    fetchCategories(locale, forFor),
+  ]);
 
-  const pageHref = (target: number): string =>
-    `/${locale}/experiences/?${new URLSearchParams({
-      ...(city ? { city } : {}),
-      page: String(target),
-    })}`;
+  const lastPage = Math.max(1, Math.ceil(results.total / results.perPage));
+  const base = `/${locale}/experiences/`;
+
+  const pageHref = (target: number): string => {
+    const params = filterParams(filters, true);
+    params.set('page', String(target));
+    return `${base}?${params}`;
+  };
+
+  const cityHref = (name?: string): string => {
+    const params = filterParams({ ...filters, ...(name ? { city: name } : {}) }, Boolean(name));
+    const suffix = params.toString();
+    return suffix ? `${base}?${suffix}` : base;
+  };
 
   return (
     <>
@@ -132,23 +165,21 @@ export default async function CatalogPage({
         </div>
 
         {/*
-          Filters as links, not a form. Each city is a URL a crawler can follow
-          and a reader can share, and the whole page works with no JavaScript.
+          Cities stay links rather than joining the form. Each is a page the SEO
+          plan publishes and expects a crawler to follow; a city buried in a
+          form control is a page that only exists once somebody submits.
         */}
         <nav aria-label={copy['filters']} className="filters">
           <ul>
             <li>
-              <Link
-                href={`/${locale}/experiences/`}
-                {...(!city ? { 'aria-current': 'page' as const } : {})}
-              >
+              <Link href={cityHref()} {...(!city ? { 'aria-current': 'page' as const } : {})}>
                 {copy['all']}
               </Link>
             </li>
             {CITIES.map((name) => (
               <li key={name}>
                 <Link
-                  href={`/${locale}/experiences/?city=${encodeURIComponent(name)}`}
+                  href={cityHref(name)}
                   {...(city === name ? { 'aria-current': 'page' as const } : {})}
                 >
                   {name}
@@ -157,6 +188,13 @@ export default async function CatalogPage({
             ))}
           </ul>
         </nav>
+
+        <CatalogueFilters
+          locale={locale}
+          action={base}
+          values={filters}
+          categories={categories}
+        />
 
         {/*
           Announced politely, so a screen-reader user who changes the filter
@@ -172,7 +210,7 @@ export default async function CatalogPage({
             <h2>{ui['emptyTitle']}</h2>
             <p>{ui['emptyBody']}</p>
             <p>
-              <Link href={`/${locale}/experiences/`} className="btn btn-secondary">
+              <Link href={base} className="btn btn-secondary">
                 {copy['all']}
               </Link>
             </p>

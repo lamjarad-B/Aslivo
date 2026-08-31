@@ -33,6 +33,19 @@ import { ExperienceCard } from '@/components/experience-card';
  * JavaScript to be read.
  */
 
+/**
+ * The three levels, in words a reader can act on.
+ *
+ * Never the raw enum. "MODERATE" tells a traveller nothing about whether they
+ * can do this with a bad knee, and it is the same word in all three languages
+ * only because nobody translated it.
+ */
+const DIFFICULTY: Record<TravellerLocale, Record<string, string>> = {
+  fr: { EASY: 'Facile', MODERATE: 'Modéré', HARD: 'Sportif' },
+  en: { EASY: 'Easy', MODERATE: 'Moderate', HARD: 'Demanding' },
+  es: { EASY: 'Fácil', MODERATE: 'Moderado', HARD: 'Exigente' },
+};
+
 const COPY: Record<TravellerLocale, Record<string, string>> = {
   fr: {
     from: 'À partir de',
@@ -59,6 +72,10 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     accessible: 'Accessible en fauteuil roulant',
     pickup: 'Prise en charge à l’hôtel',
     gallery: 'Photographies',
+    minAge: 'Âge minimum',
+    minAgeValue: '{age} ans',
+    noMinAge: 'Tous âges',
+    difficulty: 'Niveau',
   },
   en: {
     from: 'From',
@@ -85,6 +102,10 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     accessible: 'Wheelchair accessible',
     pickup: 'Hotel pickup',
     gallery: 'Photographs',
+    minAge: 'Minimum age',
+    minAgeValue: '{age} years',
+    noMinAge: 'All ages',
+    difficulty: 'Level',
   },
   es: {
     from: 'Desde',
@@ -111,6 +132,10 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     accessible: 'Accesible en silla de ruedas',
     pickup: 'Recogida en el hotel',
     gallery: 'Fotografías',
+    minAge: 'Edad mínima',
+    minAgeValue: '{age} años',
+    noMinAge: 'Todas las edades',
+    difficulty: 'Nivel',
   },
 };
 
@@ -322,6 +347,27 @@ export default async function ExperiencePage({
                   {experience.cancellationHours} {copy['hoursBefore']}
                 </dd>
               </div>
+              {/*
+                Age and level, shown rather than left to the description
+                (EF-103). Both are conditions of sale: a parent booking a quad
+                trip for a nine-year-old and finding out at the meeting point
+                that the floor is sixteen has been sold something they cannot
+                use, and that refund is a dispute nobody wins.
+              */}
+              <div>
+                <dt>{copy['minAge']}</dt>
+                <dd>
+                  {experience.minAge === null
+                    ? copy['noMinAge']
+                    : copy['minAgeValue']!.replace('{age}', String(experience.minAge))}
+                </dd>
+              </div>
+              {experience.difficulty ? (
+                <div>
+                  <dt>{copy['difficulty']}</dt>
+                  <dd>{DIFFICULTY[locale][experience.difficulty] ?? experience.difficulty}</dd>
+                </div>
+              ) : null}
             </dl>
 
             {/*

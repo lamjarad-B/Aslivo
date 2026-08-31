@@ -65,6 +65,23 @@ export const catalogSearchSchema = z.object({
   minRating: z.coerce.number().min(1).max(5).optional(),
   wheelchairAccess: z.coerce.boolean().optional(),
 
+  /**
+   * How the results are ordered (EF-142).
+   *
+   * A closed enumeration, mapped to a fixed SQL fragment on the other side.
+   * The value never reaches the query as text: an order-by assembled from a
+   * string a caller supplied is the one place in a read-only endpoint where
+   * injection is still reachable, and a whitelist is the only defence that does
+   * not depend on remembering to escape.
+   *
+   * RECOMMENDED stays the default and stays first. Sorting by price by
+   * default would rank the catalogue by who charges least, which is the
+   * opposite of what a marketplace selling vetted operators wants to reward.
+   */
+  sort: z
+    .enum(['RECOMMENDED', 'PRICE_ASC', 'PRICE_DESC', 'RATING', 'DEPARTURE', 'DURATION'])
+    .default('RECOMMENDED'),
+
   lang: travellerLanguageSchema.default('fr'),
 
   /**

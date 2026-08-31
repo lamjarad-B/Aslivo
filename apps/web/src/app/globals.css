@@ -1131,3 +1131,166 @@ main.wide {
   color: var(--petrol);
   font-weight: 700;
 }
+
+/* ===========================================================================
+   Search, sort and filters (EF-140, EF-141, EF-142)
+
+   A plain GET form. Laid out as a wrapping grid rather than a row, so it
+   reflows down to a phone without a media query per field and without any of
+   the controls ever falling below the 44 px touch target.
+   =========================================================================== */
+
+.catalogue-filters {
+  margin-block-end: 1.5rem;
+}
+
+.catalogue-filters fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  padding: 1rem 1.15rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.catalogue-filters legend {
+  padding-inline: 0.4rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.catalogue-filters .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  /* Wide enough for the longest sort label in three languages, and free to
+     shrink on a narrow screen rather than forcing a horizontal scroll. */
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+/* The search box earns more room than a select: it is the field somebody types
+   a sentence into. */
+.catalogue-filters .field.grow {
+  flex: 2 1 18rem;
+}
+
+.catalogue-filters label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.catalogue-filters input,
+.catalogue-filters select {
+  min-height: 44px;
+  padding: 0.5rem 0.65rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  inline-size: 100%;
+}
+
+.catalogue-filters .field.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 14rem;
+}
+
+.catalogue-filters .field.checkbox input {
+  inline-size: 22px;
+  min-height: 22px;
+  block-size: 22px;
+  flex: none;
+}
+
+.catalogue-filters .field.checkbox label {
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.catalogue-filters .field.actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+
+/* ===========================================================================
+   Editorial pages — destinations and themes (EF-143)
+   =========================================================================== */
+
+.breadcrumb {
+  margin-block-end: 1rem;
+  font-size: 0.9rem;
+}
+
+.breadcrumb a {
+  color: var(--petrol-soft);
+}
+
+.editorial {
+  max-inline-size: var(--measure);
+  margin-block-end: 2.5rem;
+}
+
+.editorial h1 {
+  font-family: var(--serif);
+}
+
+/* The article body. A comfortable measure, because this is the one part of the
+   site somebody reads rather than scans, and a 74 rem line of prose is a line
+   the eye loses its place on. */
+.editorial-body p {
+  margin-block: 0 1rem;
+  color: var(--ink);
+}
+
+.editorial-body .lead {
+  font-size: 1.15rem;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.editorial-index {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+}
+
+.editorial-index li {
+  padding: 1.15rem 1.25rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.editorial-index h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+  font-family: var(--serif);
+}
+
+.editorial-index h2 a {
+  color: var(--petrol);
+  text-decoration: none;
+}
+
+.editorial-index h2 a:hover {
+  color: var(--clay);
+  text-decoration: underline;
+}
+
+.editorial-index p {
+  margin: 0;
+  color: var(--ink-soft);
+}
