@@ -1,4 +1,7 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+  // `*.contract.ts` files are reusable test suites: they import vitest, which
+  // is a devDependency, so shipping one in the build would put a test runner on
+  // a consumer's runtime import path.
+  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts", "src/**/*.contract.ts"]
 }

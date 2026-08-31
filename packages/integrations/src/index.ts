@@ -1,4 +1,5 @@
 export * from './payments/payment-provider';
+export * from './payments/payment-provider-registry';
 export * from './payments/fake-payment-provider';
 export * from './messaging/message-sender';
 export * from './messaging/smtp-email-sender';

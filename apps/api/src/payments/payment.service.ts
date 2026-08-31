@@ -1,7 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import type { CheckoutPaymentMethod, StartPayment } from '@aslivo/contracts';
-import { PAYMENT_PROVIDER, type PaymentEvent, type PaymentProvider } from '@aslivo/integrations';
+import type { StartPayment } from '@aslivo/contracts';
+import {
+  PAYMENT_PROVIDER_REGISTRY,
+  type PaymentEvent,
+  type PaymentProviderRegistry,
+} from '@aslivo/integrations';
 import { loadApiEnv } from '@aslivo/config';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
@@ -15,23 +19,6 @@ import { SettlementService } from './settlement.service';
  * the record of an attempt, its provider reference, and the rule that a
  * captured payment confirms exactly one order.
  */
-
-/**
- * Which provider settles a given method.
- *
- * A total map over the methods the funnel accepts, so adding one without
- * deciding who captures it fails at the boundary rather than inserting a null
- * provider on a payment row.
- *
- * `WALLET_MA` (EF-164) settles through the same intent-redirect-callback shape
- * as a card, which is why it needs no separate path through the ledger — only
- * a different capturing provider.
- */
-const PROVIDER_FOR: Record<CheckoutPaymentMethod, string> = {
-  CARD_MA: 'CMI',
-  CARD_INTL: 'INTL_GATEWAY',
-  WALLET_MA: 'WALLET_MA',
-};
 
 export interface PaymentStart {
   paymentId: string;
@@ -49,7 +36,10 @@ export class PaymentService {
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
-    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    // The registry, not one adapter: the three methods the funnel accepts are
+    // settled by three different companies (EF-163, EF-164), and which one
+    // takes the money follows the method the traveller chose.
+    @Inject(PAYMENT_PROVIDER_REGISTRY) private readonly providers: PaymentProviderRegistry,
     private readonly settlement: SettlementService,
   ) {
     this.publicWebUrl = loadApiEnv().PUBLIC_WEB_URL;
@@ -121,7 +111,10 @@ export class PaymentService {
 
     const idempotencyKey = inFlight ? `${orderId}:${inFlight.id}` : `${orderId}:${attempt}`;
 
-    const intent = await this.provider.createIntent({
+    // `WALLET_MA` (EF-164) settles through the same intent-redirect-callback
+    // shape as a card, which is why it needs no separate path through the
+    // ledger — only a different company capturing it.
+    const intent = await this.providers.forMethod(input.method).createIntent({
       orderId,
       amountCents,
       currency: 'MAD',
@@ -147,7 +140,8 @@ export class PaymentService {
     const inserted = await this.db.execute<{ id: string }>(sql`
       INSERT INTO payments (order_id, provider, provider_ref, method, amount_cents,
                             currency, status, idempotency_key)
-      VALUES (${orderId}, ${PROVIDER_FOR[input.method]!}::payment_provider, ${intent.ref},
+      VALUES (${orderId}, ${this.providers.providerNameFor(input.method)}::payment_provider,
+              ${intent.ref},
               ${input.method}::payment_method, ${amountCents}, 'MAD', 'PENDING',
               ${idempotencyKey})
       RETURNING id

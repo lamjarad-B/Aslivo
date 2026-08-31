@@ -2,7 +2,7 @@ import { Controller, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
 import { sql } from 'drizzle-orm';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '@aslivo/integrations';
+import { PAYMENT_PROVIDER_REGISTRY, type PaymentProviderRegistry } from '@aslivo/integrations';
 import { Logger } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator';
 import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
@@ -37,7 +37,7 @@ export class PaymentWebhookController {
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
-    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Inject(PAYMENT_PROVIDER_REGISTRY) private readonly providers: PaymentProviderRegistry,
     private readonly payments: PaymentService,
     private readonly rateLimit: RateLimitService,
   ) {}
@@ -72,16 +72,31 @@ export class PaymentWebhookController {
       return { received: true };
     }
 
-    const valid = this.provider.verifyWebhook(raw, signature);
+    // Resolved from the path, so a CMI callback is verified with CMI's own
+    // secret. Verifying against whichever adapter happened to be injected
+    // would reject a genuine callback the moment two providers hold different
+    // keys — a traveller charged, holding nothing, and an audit trail saying
+    // the provider forged its own message.
+    const routed = this.providers.byWebhookPath(providerName);
+
+    if (!routed) {
+      // Same 200-and-nothing as an absent signature, and for the same reason:
+      // an unrecognised path is somebody probing, and telling them which
+      // segments exist is the only thing a distinct status would achieve.
+      this.logger.warn({ providerName }, 'Webhook for an unknown provider path');
+      return { received: true };
+    }
+
+    const valid = routed.provider.verifyWebhook(raw, signature);
     const payload: unknown = safeParse(raw);
-    const event = this.provider.parseWebhook(payload);
+    const event = routed.provider.parseWebhook(payload);
 
     // Stored whether or not the signature held, and the verdict stored with it.
     // An invalid signature is evidence of an attempt, and discarding it would
     // leave the one thing worth investigating unrecorded.
     const stored = await this.db.execute<{ id: string }>(sql`
       INSERT INTO payment_webhooks (provider, event_id, payload, signature_valid)
-      VALUES (${mapProvider(providerName)}::payment_provider,
+      VALUES (${routed.name}::payment_provider,
               ${event.eventId || `unsigned:${Date.now()}`},
               ${JSON.stringify(payload ?? {})}::jsonb,
               ${valid})
@@ -152,21 +167,4 @@ function safeParse(raw: Buffer): unknown {
   } catch {
     return null;
   }
-}
-
-/**
- * The path segment, mapped to the enum.
- *
- * Anything unrecognised is stored under the gateway rather than rejected: the
- * payload still has to be kept, and inventing an enum value from a URL is how a
- * path parameter becomes a database error on a public endpoint.
- */
-function mapProvider(name: string): string {
-  const known: Record<string, string> = {
-    cmi: 'CMI',
-    intl: 'INTL_GATEWAY',
-    wallet: 'WALLET_MA',
-  };
-
-  return known[name.toLowerCase()] ?? 'INTL_GATEWAY';
 }
