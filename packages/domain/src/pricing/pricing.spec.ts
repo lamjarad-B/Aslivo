@@ -354,3 +354,70 @@ describe('commission (RG-201, RG-203)', () => {
     expect(Number.isInteger(result.operatorAmountCents)).toBe(true);
   });
 });
+
+describe('private departures (EF-110)', () => {
+  const base = rule({ id: 'base', priceAdultCents: 35_000 });
+  const resident = rule({ id: 'resident', audience: 'RESIDENT_MA', priceAdultCents: 20_000 });
+  const privately = rule({
+    id: 'private',
+    audience: 'PRIVATE',
+    pricingMode: 'PER_GROUP',
+    priceGroupCents: 260_000,
+  });
+
+  it('prices a private booking at the private rate', () => {
+    const priced = quote({
+      rules: [base, privately],
+      party: party(4),
+      departureDate: JUNE,
+      audience: 'PRIVATE',
+    });
+
+    expect(priced.ok).toBe(true);
+    if (!priced.ok) return;
+
+    expect(priced.breakdown.totalCents).toBe(260_000);
+    // Recorded on the breakdown, which is frozen onto the booking: a private
+    // sale stays legible long after the rules have been edited.
+    expect(priced.breakdown.audience).toBe('PRIVATE');
+  });
+
+  /**
+   * The asymmetry that matters. A resident with no resident rate pays the
+   * ordinary fare; a private party with no private rate would be buying a whole
+   * twelve-seat minibus for the price of the four seats they filled.
+   */
+  it('refuses a private booking when the operator has set no private rate', () => {
+    const priced = quote({
+      rules: [base, resident],
+      party: party(4),
+      departureDate: JUNE,
+      audience: 'PRIVATE',
+    });
+
+    expect(priced).toEqual({ ok: false, reason: 'NO_APPLICABLE_RULE' });
+    expect(selectRule([base, resident], JUNE, 'PRIVATE')).toBeNull();
+  });
+
+  it('still lets a resident fall back to the standard fare', () => {
+    // Stated beside the refusal above, because the two rules are only
+    // intelligible next to each other.
+    expect(selectRule([base], JUNE, 'RESIDENT_MA')?.id).toBe('base');
+  });
+
+  it('applies seasons and priorities to a private rate like any other', () => {
+    const highSeason = rule({
+      id: 'private-summer',
+      audience: 'PRIVATE',
+      pricingMode: 'PER_GROUP',
+      priceGroupCents: 340_000,
+      validFrom: new Date('2026-06-01T00:00:00Z'),
+      validTo: new Date('2026-08-31T00:00:00Z'),
+    });
+
+    expect(selectRule([privately, highSeason], JUNE, 'PRIVATE')?.id).toBe('private-summer');
+
+    const december = new Date('2026-12-15T00:00:00Z');
+    expect(selectRule([privately, highSeason], december, 'PRIVATE')?.id).toBe('private');
+  });
+});

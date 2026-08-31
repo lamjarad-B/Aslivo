@@ -89,6 +89,14 @@ export const experiences = pgTable(
     minAge: integer('min_age'),
     difficulty: difficulty('difficulty'),
     wheelchairAccess: boolean('wheelchair_access').notNull().default(false),
+    /**
+     * The operator sells this departure privately (EF-110).
+     *
+     * Separate from having a PRIVATE pricing rule: both are needed to sell one,
+     * and this is what an operator switches off for a season without deleting
+     * the price they worked out.
+     */
+    privatisable: boolean('privatisable').notNull().default(false),
     hotelPickup: boolean('hotel_pickup').notNull().default(false),
     languages: text('languages').array(),
 

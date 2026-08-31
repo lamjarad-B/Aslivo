@@ -77,7 +77,12 @@ export const pricingMode = pgEnum('pricing_mode', ['PER_PERSON', 'PER_GROUP', 'T
  * Resident pricing (Phase 17) becomes rows rather than schema: a new audience
  * is a new pricing_rules row, not a migration.
  */
-export const pricingAudience = pgEnum('pricing_audience', ['STANDARD', 'RESIDENT_MA']);
+export const pricingAudience = pgEnum('pricing_audience', [
+  'STANDARD',
+  'RESIDENT_MA',
+  /** One party taking the whole departure (EF-110). */
+  'PRIVATE',
+]);
 
 // -----------------------------------------------------------------------------
 // Availability

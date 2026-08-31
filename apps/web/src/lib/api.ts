@@ -84,6 +84,8 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   /** Meeting point, WGS 84 (EF-107). Null until the operator has placed one. */
   latitude: number | null;
   longitude: number | null;
+  /** What one party pays to take the whole departure (EF-110), or null. */
+  privatePriceCents: number | null;
   minPax: number;
   maxPax: number;
   minAge: number | null;

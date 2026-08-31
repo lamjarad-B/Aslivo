@@ -59,6 +59,8 @@ export interface CheckoutLine {
   adults: number;
   children: number;
   infants: number;
+  /** Take the whole departure (EF-110). */
+  private?: boolean;
 }
 
 interface Props {
@@ -73,6 +75,14 @@ interface Props {
   operatorLinkToken?: string;
   /** Empty the basket once the order exists. Set by the basket page only. */
   clearsCart?: boolean;
+  /**
+   * The single line is a privatisation (EF-110).
+   *
+   * The party steppers stay — the guide still needs to know who is coming —
+   * but every seat on the departure is taken and the private rate applies, and
+   * the total the form quotes reflects both because the server prices it.
+   */
+  privately?: boolean;
 }
 
 interface Quote {
@@ -90,6 +100,7 @@ export function CheckoutForm({
   widgetSlug,
   operatorLinkToken,
   clearsCart,
+  privately,
 }: Props): React.ReactElement {
   // One line is the fiche: the party is set here. Several is a basket: the
   // parties came with them, and the steppers would be editing whichever line
@@ -115,7 +126,17 @@ export function CheckoutForm({
   const [error, setError] = useState<string | null>(null);
 
   const lines = (): CheckoutLine[] =>
-    single ? [{ slotId: single.slotId, adults, children, infants }] : input;
+    single
+      ? [
+          {
+            slotId: single.slotId,
+            adults,
+            children,
+            infants,
+            ...(privately ? { private: true } : {}),
+          },
+        ]
+      : input;
 
   // Re-priced whenever the party or the residency changes, not only when a
   // promotional code is applied. The page says, in so many words, that the

@@ -120,6 +120,14 @@ export const experienceBasicsSchema = z.object({
   maxPax: z.number().int().min(1).max(100),
   requiresGuideLicense: z.boolean(),
   languages: z.array(z.string().length(2)).min(1),
+  /**
+   * The operator sells this departure privately (EF-110).
+   *
+   * Separate from having a PRIVATE pricing rule, and both are needed: this is
+   * what an operator switches off for a season without deleting the price they
+   * worked out, and a private rate with the flag off simply never sells.
+   */
+  privatisable: z.boolean().default(false),
 });
 
 export const experienceContentSchema = z.object({
@@ -181,7 +189,7 @@ export const priceTierSchema = z.object({
 export const pricingRuleSchema = z
   .object({
     pricingMode: z.enum(['PER_PERSON', 'PER_GROUP', 'TIERED']).default('PER_PERSON'),
-    audience: z.enum(['STANDARD', 'RESIDENT_MA']).default('STANDARD'),
+    audience: z.enum(['STANDARD', 'RESIDENT_MA', 'PRIVATE']).default('STANDARD'),
     priority: z.number().int().min(0).max(1000).default(0),
 
     priceAdultCents: z.number().int().nonnegative(),
@@ -212,6 +220,14 @@ export const pricingRuleSchema = z
       path: ['priceGroupCents'],
     },
   )
+  // A private departure is bought whole, so it is priced whole. A per-person
+  // private rate would be charged for the party's headcount while the booking
+  // consumes every seat — the operator would sell a twelve-seat vehicle for
+  // four fares and only notice at the payout.
+  .refine((rule) => rule.audience !== 'PRIVATE' || rule.pricingMode === 'PER_GROUP', {
+    message: 'Un tarif de privatisation se fixe au groupe',
+    path: ['pricingMode'],
+  })
   .refine((rule) => rule.pricingMode !== 'TIERED' || rule.tiers.length > 0, {
     message: 'Un tarif par palier exige au moins un palier',
     path: ['tiers'],

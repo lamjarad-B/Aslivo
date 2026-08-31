@@ -106,6 +106,8 @@ export interface ExperienceDetail extends ExperienceSummary {
   minPax: number;
   maxPax: number;
   requiresGuideLicense: boolean;
+  /** Sold privately, one party taking the whole departure (EF-110). */
+  privatisable: boolean;
   languages: string[];
   content: ExperienceContentDetail[];
   pricingRules: ExperiencePricingDetail[];
@@ -136,12 +138,13 @@ export class ExperienceService {
       const rows = await tx.execute<{ id: string }>(sql`
         INSERT INTO experiences (
           operator_id, slug, status, category_id, city, duration_minutes,
-          min_pax, max_pax, requires_guide_license, languages
+          min_pax, max_pax, requires_guide_license, privatisable, languages
         )
         VALUES (
           ${operatorId}, ${slug}, 'DRAFT', ${draft.categoryId}, ${draft.city},
           ${draft.durationMinutes}, ${draft.minPax}, ${draft.maxPax},
-          ${draft.requiresGuideLicense}, ${sql.param(draft.languages)}::text[]
+          ${draft.requiresGuideLicense}, ${draft.privatisable},
+          ${sql.param(draft.languages)}::text[]
         )
         RETURNING id
       `);
@@ -193,6 +196,9 @@ export class ExperienceService {
     if (patch.maxPax !== undefined) sets.push(sql`max_pax = ${patch.maxPax}`);
     if (patch.requiresGuideLicense !== undefined) {
       sets.push(sql`requires_guide_license = ${patch.requiresGuideLicense}`);
+    }
+    if (patch.privatisable !== undefined) {
+      sets.push(sql`privatisable = ${patch.privatisable}`);
     }
     if (patch.languages !== undefined) {
       sets.push(sql`languages = ${sql.param(patch.languages)}::text[]`);
@@ -718,9 +724,11 @@ export class ExperienceService {
       min_pax: number;
       max_pax: number;
       requires_guide_license: boolean;
+      privatisable: boolean;
       languages: string[];
     }>(sql`
-      SELECT category_id, duration_minutes, min_pax, max_pax, requires_guide_license, languages
+      SELECT category_id, duration_minutes, min_pax, max_pax, requires_guide_license,
+             privatisable, languages
       FROM experiences WHERE id = ${id}
     `);
 
@@ -799,6 +807,7 @@ export class ExperienceService {
       minPax: Number(basics?.min_pax ?? 1),
       maxPax: Number(basics?.max_pax ?? 1),
       requiresGuideLicense: basics?.requires_guide_license ?? false,
+      privatisable: basics?.privatisable ?? false,
       languages: basics?.languages ?? [],
       content: contentRows.map((row) => ({
         lang: row.lang,

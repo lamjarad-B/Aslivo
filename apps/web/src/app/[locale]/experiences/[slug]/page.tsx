@@ -79,6 +79,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     minAgeValue: '{age} ans',
     noMinAge: 'Tous âges',
     difficulty: 'Niveau',
+    privatise: 'Privatiser ce départ',
+    privateFrom: 'pour le groupe entier, rien que vous',
   },
   en: {
     from: 'From',
@@ -109,6 +111,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     minAgeValue: '{age} years',
     noMinAge: 'All ages',
     difficulty: 'Level',
+    privatise: 'Book it privately',
+    privateFrom: 'for the whole departure, just your party',
   },
   es: {
     from: 'Desde',
@@ -139,6 +143,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     minAgeValue: '{age} años',
     noMinAge: 'Todas las edades',
     difficulty: 'Nivel',
+    privatise: 'Privatizar esta salida',
+    privateFrom: 'para la salida entera, solo ustedes',
   },
 };
 
@@ -218,8 +224,10 @@ export default async function ExperiencePage({
   // clean URL — this is an attribution parameter, not a different page.
   const query = await searchParams;
   const ref = typeof query['ref'] === 'string' ? query['ref'] : undefined;
-  const bookHref = (slotId: string): string =>
-    `/${locale}/reserver/?slot=${slotId}${ref ? `&ref=${encodeURIComponent(ref)}` : ''}`;
+  const bookHref = (slotId: string, privately = false): string =>
+    `/${locale}/reserver/?slot=${slotId}${privately ? '&private=1' : ''}${
+      ref ? `&ref=${encodeURIComponent(ref)}` : ''
+    }`;
   const url = buildCanonical(site.url, { locale, destination: 'experiences', experience: slug });
 
   const jsonLd = experienceJsonLd({
@@ -512,6 +520,23 @@ export default async function ExperiencePage({
                 ))}
               </ul>
             )}
+
+            {/*
+              Privatisation (EF-110), offered only when there is a rate behind
+              it. It links to the first bookable departure rather than repeating
+              the whole list: a party buying exclusivity is choosing a date from
+              the list above, and a second identical list under it is noise.
+            */}
+            {experience.privatePriceCents !== null && departures[0] ? (
+              <p className="privatise">
+                <strong>{formatMoney(experience.privatePriceCents, locale)}</strong>{' '}
+                {copy['privateFrom']}
+                <br />
+                <Link href={bookHref(departures[0].slotId, true)} className="btn btn-secondary">
+                  {copy['privatise']}
+                </Link>
+              </p>
+            ) : null}
           </aside>
         </div>
 

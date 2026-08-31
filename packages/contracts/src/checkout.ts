@@ -29,6 +29,16 @@ export const cartLineSchema = z.object({
   adults: z.number().int().min(1).max(50),
   children: z.number().int().min(0).max(50).default(0),
   infants: z.number().int().min(0).max(20).default(0),
+  /**
+   * Take the whole departure (EF-110).
+   *
+   * The party still says who is coming — a private booking of four is four
+   * people, and the guide needs that — but the seats taken are the departure's
+   * entire capacity, and the price is the operator's private rate. Both follow
+   * from this flag alone, so a client cannot buy exclusivity at the per-person
+   * fare by setting one and not the other.
+   */
+  private: z.boolean().default(false),
 });
 
 export type CartLineInput = z.infer<typeof cartLineSchema>;

@@ -77,6 +77,11 @@ export class RoadsheetController {
         customerPhone: customers.phone,
         customerNote: bookings.customerNote,
         executedAt: bookings.executedAt,
+        // The fare that was actually resolved, not what the traveller ticked.
+        // A resident rate is granted on a declaration and checked against a
+        // document at the meeting point (EF-108) — and nothing told the guide
+        // which passengers to ask, which left that rule nowhere to be applied.
+        audience: sql<string | null>`${bookings.priceBreakdown} ->> 'audience'`,
       })
       .from(availabilitySlots)
       .innerJoin(experiences, eq(experiences.id, availabilitySlots.experienceId))
@@ -224,6 +229,15 @@ interface RoadsheetPassenger {
   pax: number;
   note: string | null;
   checkedIn: boolean;
+  /**
+   * Booked at the Moroccan resident fare (EF-108).
+   *
+   * The rate is granted on a declaration and checked against a document at the
+   * meeting point. Until this reached the sheet there was nothing telling the
+   * guide which passengers to ask, which made "justificatif exigé" a rule with
+   * nowhere to be applied.
+   */
+  residentFare: boolean;
 }
 
 interface RoadsheetDeparture {
@@ -261,6 +275,7 @@ function groupByDeparture(
     customerPhone: string | null;
     customerNote: string | null;
     executedAt: Date | null;
+    audience: string | null;
   }[],
 ): RoadsheetDeparture[] {
   const departures = new Map<string, RoadsheetDeparture>();
@@ -302,6 +317,7 @@ function groupByDeparture(
       pax: pax + (row.paxInfant ?? 0),
       note: row.customerNote,
       checkedIn: row.executedAt !== null,
+      residentFare: row.audience === 'RESIDENT_MA',
     });
   }
 

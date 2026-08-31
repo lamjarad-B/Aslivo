@@ -12,7 +12,7 @@
  */
 
 export type PricingMode = 'PER_PERSON' | 'PER_GROUP' | 'TIERED';
-export type PricingAudience = 'STANDARD' | 'RESIDENT_MA';
+export type PricingAudience = 'STANDARD' | 'RESIDENT_MA' | 'PRIVATE';
 
 export interface PriceTier {
   minPax: number;
@@ -100,6 +100,13 @@ function startOfUtcDay(date: Date): number {
  * no resident rule exists, rather than being refused a price. Among equally
  * applicable rules, the highest priority wins, then the most specific validity
  * window — a one-week override should beat a season-long rule.
+ *
+ * A **private** booking does not fall back, and that asymmetry is the whole
+ * rule (EF-110). A resident with no resident rate is a traveller who pays the
+ * ordinary fare; a private party with no private rate would be buying a whole
+ * twelve-seat minibus for the price of the two seats they filled. Refusing is
+ * the only correct answer, and an operator who wants private sales sets a
+ * price for them.
  */
 export function selectRule(
   rules: PricingRule[],
@@ -110,7 +117,7 @@ export function selectRule(
 
   const forAudience = applicable.filter((rule) => rule.audience === audience);
   const candidates =
-    forAudience.length > 0
+    forAudience.length > 0 || audience === 'PRIVATE'
       ? forAudience
       : applicable.filter((rule) => rule.audience === 'STANDARD');
 

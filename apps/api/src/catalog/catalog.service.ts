@@ -84,6 +84,15 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   /** Meeting point, WGS 84 (EF-107). Null until the operator has placed one. */
   latitude: number | null;
   longitude: number | null;
+  /**
+   * What one party pays to take the whole departure (EF-110), or null.
+   *
+   * Null both when the operator does not offer privatisation and when they
+   * have switched it on without setting a rate — from the traveller's side
+   * those are the same thing, and offering a price that does not exist would
+   * be an option that fails at checkout.
+   */
+  privatePriceCents: number | null;
   minPax: number;
   maxPax: number;
   minAge: number | null;
@@ -492,6 +501,7 @@ export class CatalogService {
       rating_count: string;
       latitude: number | null;
       longitude: number | null;
+      private_cents: string | null;
     }>(sql`
       SELECT
         e.id, e.slug, e.city, e.duration_minutes, e.difficulty::text AS difficulty,
@@ -506,7 +516,17 @@ export class CatalogService {
         -- geography, so it is the projection that has to be asked for; the
         -- column is nullable and a listing without one simply shows no map.
         ST_Y(e.meeting_point_geog::geometry) AS latitude,
-        ST_X(e.meeting_point_geog::geometry) AS longitude
+        ST_X(e.meeting_point_geog::geometry) AS longitude,
+        -- The private rate, and only when the experience is actually offered
+        -- privately. A rate behind a switched-off flag is a price nobody can
+        -- buy, and showing it would be an option that fails at checkout.
+        CASE WHEN e.privatisable THEN (
+          SELECT pr.price_group_cents::text FROM pricing_rules pr
+          WHERE pr.experience_id = e.id AND pr.audience = 'PRIVATE'
+            AND (pr.valid_from IS NULL OR pr.valid_from <= current_date)
+            AND (pr.valid_to IS NULL OR pr.valid_to >= current_date)
+          ORDER BY pr.priority DESC LIMIT 1
+        ) END AS private_cents
       FROM experiences e
       JOIN operators o ON o.id = e.operator_id
       JOIN LATERAL (
@@ -573,6 +593,7 @@ export class CatalogService {
       meetingInstructions: row.meeting_instructions,
       latitude: row.latitude === null ? null : Number(row.latitude),
       longitude: row.longitude === null ? null : Number(row.longitude),
+      privatePriceCents: row.private_cents === null ? null : Number(row.private_cents),
       minPax: Number(row.min_pax),
       maxPax: Number(row.max_pax),
       minAge: row.min_age === null ? null : Number(row.min_age),

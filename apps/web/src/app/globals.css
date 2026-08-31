@@ -1576,3 +1576,21 @@ main.wide {
   color: var(--ink-soft);
   white-space: nowrap;
 }
+
+/* Privatisation (EF-110): an alternative to the departure list above it, not a
+   competitor to it. Set apart by a rule, never by a louder button. */
+.privatise {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.95rem;
+}
+
+.privatise strong {
+  font-size: 1.15rem;
+  color: var(--clay-deep);
+}
+
+.privatise .btn {
+  margin-top: 0.6rem;
+}

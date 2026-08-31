@@ -297,6 +297,10 @@ const fr = {
   'register.doneBody':
     'Connectez-vous avec votre numéro, puis déposez vos justificatifs. Vos expériences seront publiées une fois le dossier validé.',
   'register.toSignIn': 'J’ai déjà un compte',
+  'basics.privatisable': 'Cette expérience peut être privatisée',
+  'basics.privatisableHint':
+    'Un groupe réserve le départ entier. Ajoutez aussi un tarif « privatisation » au groupe : sans lui, aucune privatisation ne peut être vendue.',
+  'roadsheet.residentFare': 'Tarif résident — demander un justificatif',
   'roadsheet.print': 'Imprimer la feuille',
   'roadsheet.export': 'Exporter (CSV)',
   'nav.shareLink': 'Mon lien',
@@ -592,6 +596,10 @@ const ar: Record<TranslationKey, string> = {
   'register.doneTitle': 'تم إنشاء الحساب',
   'register.doneBody': 'سجل الدخول برقمك ثم ارفع وثائقك. تنشر تجاربك بعد التحقق من الملف.',
   'register.toSignIn': 'لدي حساب بالفعل',
+  'basics.privatisable': 'يمكن خصخصة هذه التجربة',
+  'basics.privatisableHint':
+    'تحجز مجموعة واحدة الانطلاقة بأكملها. أضف كذلك تعريفة «خصخصة» للمجموعة: بدونها لا يمكن بيع أي خصخصة.',
+  'roadsheet.residentFare': 'تعريفة المقيم — اطلب وثيقة إثبات',
   'roadsheet.print': 'طباعة الورقة',
   'roadsheet.export': 'تصدير (CSV)',
   'nav.shareLink': 'رابطي',

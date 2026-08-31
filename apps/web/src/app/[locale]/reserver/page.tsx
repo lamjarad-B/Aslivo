@@ -155,6 +155,11 @@ export default async function CheckoutPage({
   // still be able to buy.
   const operatorLinkToken = typeof query['ref'] === 'string' ? query['ref'] : undefined;
 
+  // Privatisation (EF-110): this party takes the whole departure. The API
+  // refuses it if the experience is not offered privately or the departure
+  // already has passengers, so nothing here needs to check either.
+  const privately = query['private'] === '1';
+
   const copy = COPY[locale];
   const ui = messages[locale];
 
@@ -199,6 +204,7 @@ export default async function CheckoutPage({
           locale={locale}
           {...(widgetSlug ? { widgetSlug } : {})}
           {...(operatorLinkToken ? { operatorLinkToken } : {})}
+          privately={privately}
           // The browser's view of the API, not the renderer's: this component
           // runs on the visitor's machine, where the Docker service name
           // resolves to nothing.

@@ -645,3 +645,11 @@ form > fieldset > * + * {
   border-top: 1px solid var(--border);
   text-align: center;
 }
+
+/* A fare that has to be checked, not a decoration (EF-108). */
+.resident-fare {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--clay-deep, #872e19);
+}

@@ -229,6 +229,7 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
         minPax: Number(data.get('minPax')),
         maxPax: Number(data.get('maxPax')),
         requiresGuideLicense: data.get('requiresGuideLicense') === 'on',
+        privatisable: data.get('privatisable') === 'on',
         languages: languages.length > 0 ? languages : ['fr'],
       });
     },
@@ -318,6 +319,22 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
           />
           {t('basics.requiresLicense')}
         </label>
+
+        {/*
+          The switch, not the price. A private departure also needs a group
+          rate at the PRIVATE audience, and the hint says so — a flag on with
+          no rate behind it sells nothing, which is a confusing silence rather
+          than an error anybody sees.
+        */}
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            name="privatisable"
+            defaultChecked={experience.privatisable}
+          />
+          {t('basics.privatisable')}
+        </label>
+        <p className="hint">{t('basics.privatisableHint')}</p>
 
         <label htmlFor="languages">{t('basics.languages')}</label>
         <input id="languages" name="languages" defaultValue={experience.languages.join(', ')} />

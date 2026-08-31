@@ -49,8 +49,17 @@ export interface ResolvedLine {
   adults: number;
   children: number;
   infants: number;
-  /** Seats consumed: infants are carried, not seated. */
+  /**
+   * Seats consumed: infants are carried, not seated.
+   *
+   * For a private booking this is the departure's whole capacity, not the
+   * party — exclusivity is bought by taking every seat, and it has to be taken
+   * under the same lock as any other booking or two "private" parties end up on
+   * the same minibus (EF-110).
+   */
   pax: number;
+  /** Bought as a private departure. */
+  isPrivate: boolean;
   breakdown: PriceBreakdown;
   surcharge: { label: string; totalCents: number } | null;
   grossAmountCents: number;
@@ -201,11 +210,17 @@ export class CheckoutPricingService {
       operator_id: string;
       min_pax: number;
       max_pax: number;
+      privatisable: boolean;
+      capacity_total: number;
+      capacity_taken: number;
     }>(sql`
       SELECT s.id AS slot_id, s.starts_at,
              (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
                AS seats_remaining,
              e.id AS experience_id, e.slug, e.operator_id, e.min_pax, e.max_pax,
+             e.privatisable,
+             s.capacity_total,
+             (s.capacity_held + s.capacity_booked + s.capacity_external) AS capacity_taken,
              coalesce(i.title, e.slug) AS title
       FROM availability_slots s
       JOIN experiences e ON e.id = s.experience_id
@@ -224,14 +239,33 @@ export class CheckoutPricingService {
     if (!slot) throw ApiException.notFound('Departure');
 
     const party = { adults: line.adults, children: line.children, infants: line.infants };
-    const pax = payingHeadcount(party);
+    const partyPax = payingHeadcount(party);
 
-    if (pax < Number(slot.min_pax) || pax > Number(slot.max_pax)) {
+    if (partyPax < Number(slot.min_pax) || partyPax > Number(slot.max_pax)) {
       throw new ApiException(
         'VALIDATION_FAILED',
         `This experience takes between ${slot.min_pax} and ${slot.max_pax} travellers`,
       );
     }
+
+    if (line.private && !slot.privatisable) {
+      throw new ApiException('VALIDATION_FAILED', 'Cette expérience ne se privatise pas.');
+    }
+
+    // A private departure is the whole departure. Anything already taken — a
+    // booking, a live hold, seats sold off-platform — means there is no
+    // exclusivity left to sell, and saying so now is better than taking the
+    // money and explaining it at the meeting point.
+    if (line.private && Number(slot.capacity_taken) > 0) {
+      throw new ApiException(
+        'VALIDATION_FAILED',
+        'Ce départ a déjà des participants : il ne peut plus être privatisé.',
+      );
+    }
+
+    // Seats consumed. The party is still who is coming — the guide needs
+    // that — but exclusivity is bought by taking every seat.
+    const pax = line.private ? Number(slot.capacity_total) : partyPax;
 
     const startsAt = new Date(slot.starts_at);
     const rules = await this.catalog.loadPricingRules(slot.experience_id);
@@ -243,7 +277,10 @@ export class CheckoutPricingService {
       // Declared by the traveller, verified at the meeting point. Resident
       // pricing falls back to the standard fare when no resident rule exists,
       // rather than refusing a price (EF-108).
-      audience: isResident ? 'RESIDENT_MA' : 'STANDARD',
+      // Priced as a private sale, and never falling back to the standard fare:
+      // the domain refuses instead, rather than selling a whole minibus for the
+      // price of the seats the party happened to fill.
+      audience: line.private ? 'PRIVATE' : isResident ? 'RESIDENT_MA' : 'STANDARD',
     });
 
     if (!priced.ok) {
@@ -254,7 +291,11 @@ export class CheckoutPricingService {
     // total headcount rather than the paying one — an infant occupies a place
     // in a minibus on New Year's Eve even though they pay no fare.
     const surcharges = await this.loadSurcharges(slot.experience_id);
-    const unitCents = Math.round(priced.breakdown.totalCents / Math.max(pax, 1));
+    // Divided by the party, not by the seats bought out. A private booking of
+    // four on a twelve-seat minibus has a per-person cost of a quarter of the
+    // private rate, and dividing by twelve would make a percentage surcharge
+    // one third of what it should be.
+    const unitCents = Math.round(priced.breakdown.totalCents / Math.max(partyPax, 1));
     const applied = surchargeFor(surcharges, startsAt, unitCents);
     const surchargeCents = applied ? applied.perPersonCents * totalHeadcount(party) : 0;
 
@@ -270,6 +311,7 @@ export class CheckoutPricingService {
       children: line.children,
       infants: line.infants,
       pax,
+      isPrivate: line.private,
       breakdown: priced.breakdown,
       surcharge: applied ? { label: applied.label, totalCents: surchargeCents } : null,
       grossAmountCents: priced.breakdown.totalCents + surchargeCents,

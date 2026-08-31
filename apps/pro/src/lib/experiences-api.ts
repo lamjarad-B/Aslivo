@@ -80,6 +80,8 @@ export interface ExperienceDetail extends ExperienceSummary {
   minPax: number;
   maxPax: number;
   requiresGuideLicense: boolean;
+  /** Sold privately, one party taking the whole departure (EF-110). */
+  privatisable: boolean;
   languages: string[];
   content: ExperienceContent[];
   pricingRules: PricingRule[];
@@ -113,6 +115,14 @@ export interface ExperienceDraftInput {
   minPax: number;
   maxPax: number;
   requiresGuideLicense: boolean;
+  /**
+   * Sold privately, one party taking the whole departure (EF-110).
+   *
+   * Optional on a draft: the wizard's first step is about what the experience
+   * is, while privatisation is a commercial decision taken beside its price.
+   * Defaults to off server-side.
+   */
+  privatisable?: boolean;
   languages: string[];
   content: {
     lang: string;
@@ -133,6 +143,7 @@ export interface ExperienceUpdateInput {
   minPax?: number;
   maxPax?: number;
   requiresGuideLicense?: boolean;
+  privatisable?: boolean;
   languages?: string[];
   content?: {
     lang: string;

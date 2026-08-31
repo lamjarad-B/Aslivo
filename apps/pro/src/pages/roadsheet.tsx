@@ -27,6 +27,7 @@ interface Passenger {
   pax: number;
   note: string | null;
   checkedIn: boolean;
+  residentFare: boolean;
 }
 
 interface Departure {
@@ -210,7 +211,17 @@ function toCsv(departures: Departure[]): string {
   };
 
   const rows = [
-    ['Heure', 'Expérience', 'Référence', 'Client', 'Téléphone', 'Participants', 'Présent', 'Note'],
+    [
+      'Heure',
+      'Expérience',
+      'Référence',
+      'Client',
+      'Téléphone',
+      'Participants',
+      'Tarif résident',
+      'Présent',
+      'Note',
+    ],
   ];
 
   for (const departure of departures) {
@@ -224,6 +235,7 @@ function toCsv(departures: Departure[]): string {
         passenger.customerName,
         passenger.customerPhone ?? '',
         String(passenger.pax),
+        passenger.residentFare ? 'oui' : 'non',
         passenger.checkedIn ? 'oui' : 'non',
         passenger.note ?? '',
       ]);
@@ -276,6 +288,14 @@ function PassengerRow({ passenger }: { passenger: Passenger }) {
           <a href={`tel:${passenger.customerPhone}`} className="phone">
             {passenger.customerPhone}
           </a>
+        ) : null}
+        {/*
+          Said in words rather than by a colour or an icon: a guide reads this
+          in the sun on a cracked screen, and the whole value of it is that
+          they know to ask for a document before the vehicle leaves (EF-108).
+        */}
+        {passenger.residentFare ? (
+          <p className="resident-fare">{t('roadsheet.residentFare')}</p>
         ) : null}
         {passenger.note ? <p className="note">{passenger.note}</p> : null}
       </div>
