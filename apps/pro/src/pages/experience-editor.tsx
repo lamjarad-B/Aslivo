@@ -7,7 +7,9 @@ import { StatusBadge } from '@/pages/experiences';
 import {
   addPricingRule,
   addSlot,
+  declareExternalBlock,
   generateAvailability,
+  listSlots,
   getExperience,
   listCategories,
   pauseExperience,
@@ -1013,6 +1015,124 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
           </p>
         ) : null}
       </form>
+
+      <ExternalBlockForm experienceId={experience.id} onDone={invalidate} />
     </div>
+  );
+}
+
+/**
+ * Seats sold outside the platform (EF-209).
+ *
+ * The declared figure is the **total** blocked on that departure, not an
+ * increment — the endpoint sets `capacity_external` rather than adding to it,
+ * and an operator reading this as "add four" after already declaring four
+ * would believe eight seats were held when four are.
+ *
+ * Every capacity figure is shown per departure rather than one "seats left":
+ * the refusal this form can hit ("N of M are already booked or being booked")
+ * is only answerable if the operator can see which of those numbers is in the
+ * way.
+ */
+function ExternalBlockForm({
+  experienceId,
+  onDone,
+}: {
+  experienceId: string;
+  onDone: () => void;
+}) {
+  const t = useTranslate();
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
+
+  const slots = useQuery({
+    queryKey: ['slots', experienceId],
+    queryFn: () => listSlots(experienceId),
+  });
+
+  const declare = useMutation({
+    mutationFn: (event: FormEvent<HTMLFormElement>) => {
+      const data = new FormData(event.currentTarget);
+
+      return declareExternalBlock({
+        slotId: String(data.get('externalSlot')),
+        seats: Number(data.get('externalSeats')),
+        ...(data.get('externalNote') ? { note: String(data.get('externalNote')) } : {}),
+      });
+    },
+    onSuccess: () => {
+      setFeedback({ tone: 'ok', message: t('common.saved') });
+      void slots.refetch();
+      onDone();
+    },
+    onError: (err) =>
+      setFeedback({
+        tone: 'error',
+        message: err instanceof ApiRequestError ? err.detail.message : t('error.generic'),
+      }),
+  });
+
+  const upcoming = slots.data ?? [];
+
+  return (
+    <form
+      className="panel"
+      onSubmit={(event) => {
+        event.preventDefault();
+        declare.mutate(event);
+      }}
+    >
+      <h2>{t('availability.external.title')}</h2>
+      <p className="muted">{t('availability.external.intro')}</p>
+
+      {upcoming.length === 0 ? (
+        <p className="muted">{t('availability.external.noSlots')}</p>
+      ) : (
+        <>
+          <label htmlFor="externalSlot">{t('availability.external.slot')}</label>
+          <select id="externalSlot" name="externalSlot" required>
+            {upcoming.map((slot) => (
+              <option key={slot.id} value={slot.id}>
+                {new Date(slot.startsAt).toLocaleString('fr-FR', {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                  timeZone: 'Africa/Casablanca',
+                })}
+                {' — '}
+                {slot.capacityBooked}/{slot.capacityTotal}{' '}
+                {t('availability.external.state')
+                  .replace('{held}', String(slot.capacityHeld))
+                  .replace('{external}', String(slot.capacityExternal))}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="externalSeats">{t('availability.external.seats')}</label>
+          <input
+            id="externalSeats"
+            name="externalSeats"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            max={1000}
+            required
+          />
+
+          <label htmlFor="externalNote">{t('availability.external.note')}</label>
+          <input id="externalNote" name="externalNote" maxLength={200} />
+
+          <div className="actions">
+            <button type="submit" disabled={declare.isPending}>
+              {t('availability.external.submit')}
+            </button>
+          </div>
+        </>
+      )}
+
+      {feedback ? (
+        <p className={feedback.tone === 'ok' ? 'feedback ok' : 'feedback error'} role="status">
+          {feedback.message}
+        </p>
+      ) : null}
+    </form>
   );
 }

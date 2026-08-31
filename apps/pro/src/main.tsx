@@ -3,9 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { LoginPage } from '@/pages/login';
+import { DashboardPage } from '@/pages/dashboard';
 import { RoadsheetPage } from '@/pages/roadsheet';
 import { ExperiencesPage } from '@/pages/experiences';
 import { ExperienceEditorPage } from '@/pages/experience-editor';
+import { DocumentsPage } from '@/pages/documents';
+import { PayoutsPage } from '@/pages/payouts';
 import { LocaleContext, LOCALE_DIR, useTranslate, type ProLocale } from '@/lib/i18n';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
@@ -123,6 +126,24 @@ function Shell({
           >
             {t('nav.experiences')}
           </NavLink>
+          <NavLink
+            to="/dashboard"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            {t('nav.dashboard')}
+          </NavLink>
+          <NavLink
+            to="/documents"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            {t('nav.documents')}
+          </NavLink>
+          <NavLink
+            to="/payouts"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            {t('nav.payouts')}
+          </NavLink>
 
           <button
             type="button"
@@ -157,6 +178,9 @@ function Shell({
           <Route path="/roadsheet" element={<RoadsheetPage />} />
           <Route path="/experiences" element={<ExperiencesPage />} />
           <Route path="/experiences/:id" element={<ExperienceEditorPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/payouts" element={<PayoutsPage />} />
           <Route path="*" element={<Navigate to="/roadsheet" replace />} />
         </Routes>
       </main>

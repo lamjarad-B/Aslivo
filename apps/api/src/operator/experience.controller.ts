@@ -178,6 +178,12 @@ export class ExperienceController {
     return this.experiences.generateSlots(principal.sub, parseId(id), body);
   }
 
+  @Get(':id/slots')
+  @ApiOperation({ summary: 'Upcoming departures and what is committed on each' })
+  async slots(@Principal() principal: AccessTokenClaims, @Param('id') id: string) {
+    return this.experiences.slots(principal.sub, parseId(id));
+  }
+
   @Post(':id/slots')
   @HttpCode(201)
   @ApiOperation({ summary: 'Adds a single departure outside the pattern' })

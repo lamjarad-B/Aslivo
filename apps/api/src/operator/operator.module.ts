@@ -7,6 +7,7 @@ import { RoadsheetController } from './roadsheet.controller';
 import { ExperienceController } from './experience.controller';
 import { ExperienceService } from './experience.service';
 import { MediaStorageService } from './media-storage.service';
+import { DocumentStorageService } from './document-storage.service';
 
 /**
  * The operator space.
@@ -25,7 +26,7 @@ import { MediaStorageService } from './media-storage.service';
     RoadsheetController,
     ExperienceController,
   ],
-  providers: [ExperienceService, MediaStorageService],
+  providers: [ExperienceService, MediaStorageService, DocumentStorageService],
   exports: [ExperienceService],
 })
 export class OperatorModule {}

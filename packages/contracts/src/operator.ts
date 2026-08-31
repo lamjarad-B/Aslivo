@@ -57,6 +57,47 @@ export const operatorRegistrationSchema = z.object({
 export type OperatorRegistration = z.infer<typeof operatorRegistrationSchema>;
 
 // -----------------------------------------------------------------------------
+// Compliance documents (EF-201)
+// -----------------------------------------------------------------------------
+
+/**
+ * What a compliance document may be.
+ *
+ * Narrower than a photograph's list on purpose. A registre de commerce or an
+ * insurance certificate arrives as a PDF or a phone photograph of a paper
+ * document, and nothing else needs accepting — every additional format is one
+ * more parser standing between an unverified upload and a reviewer's screen.
+ */
+export const DOCUMENT_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png'] as const;
+
+export const documentUploadUrlSchema = z.object({
+  docType: documentTypeSchema,
+  contentType: z.enum(DOCUMENT_MIME_TYPES),
+});
+
+export type DocumentUploadUrl = z.infer<typeof documentUploadUrlSchema>;
+
+/**
+ * Registering an uploaded document against the operator's file.
+ *
+ * `expiresAt` is what the nightly compliance sweep reads: when it passes, the
+ * operator's experiences are withdrawn from sale without anyone intervening
+ * (RG-101, RG-102). It is required for the documents that actually expire and
+ * cannot be guessed from the file, so the operator states it — a wrong date
+ * here delists a compliant operator, which is why the reviewer checks it
+ * against the document itself before the status becomes VALID.
+ */
+export const documentRegistrationSchema = z.object({
+  docType: documentTypeSchema,
+  /** The storage key returned with the upload target. */
+  storageKey: z.string().trim().min(1).max(500),
+  issuedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  expiresAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
+export type DocumentRegistration = z.infer<typeof documentRegistrationSchema>;
+
+// -----------------------------------------------------------------------------
 // Experience wizard — acceptance criterion 1: publishable in under ten minutes
 // -----------------------------------------------------------------------------
 

@@ -450,6 +450,59 @@ export class ExperienceService {
     return { created: rows.length > 0 };
   }
 
+  /**
+   * Upcoming departures, with what is already committed on each.
+   *
+   * The four capacity figures are returned separately rather than as one
+   * "seats left": an operator declaring seats they sold at their own desk
+   * (EF-209) needs to see what is booked, what is held mid-checkout, and what
+   * they have already blocked — a single remaining figure hides which of those
+   * a refusal came from.
+   */
+  async slots(
+    operatorId: string,
+    id: string,
+  ): Promise<
+    {
+      id: string;
+      startsAt: string;
+      status: string;
+      capacityTotal: number;
+      capacityBooked: number;
+      capacityHeld: number;
+      capacityExternal: number;
+    }[]
+  > {
+    await this.owned(operatorId, id);
+
+    const rows = await this.db.execute<{
+      id: string;
+      starts_at: string;
+      status: string;
+      capacity_total: number;
+      capacity_booked: number;
+      capacity_held: number;
+      capacity_external: number;
+    }>(sql`
+      SELECT id, starts_at::text, status::text,
+             capacity_total, capacity_booked, capacity_held, capacity_external
+      FROM availability_slots
+      WHERE experience_id = ${id} AND starts_at >= now()
+      ORDER BY starts_at
+      LIMIT 200
+    `);
+
+    return rows.map((row) => ({
+      id: row.id,
+      startsAt: row.starts_at,
+      status: row.status,
+      capacityTotal: row.capacity_total,
+      capacityBooked: row.capacity_booked,
+      capacityHeld: row.capacity_held,
+      capacityExternal: row.capacity_external,
+    }));
+  }
+
   // ---------------------------------------------------------------------------
   // Publication
   // ---------------------------------------------------------------------------

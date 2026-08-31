@@ -221,6 +221,28 @@ export function addSlot(id: string, body: { startsAt: string; capacity: number }
   return api(`/operator/experiences/${id}/slots`, { method: 'POST', body });
 }
 
+export interface Slot {
+  id: string;
+  startsAt: string;
+  status: string;
+  capacityTotal: number;
+  capacityBooked: number;
+  capacityHeld: number;
+  capacityExternal: number;
+}
+
+export function listSlots(id: string) {
+  return api<Slot[]>(`/operator/experiences/${id}/slots`);
+}
+
+/** EF-209: seats the operator sold outside the platform, on one departure. */
+export function declareExternalBlock(body: { slotId: string; seats: number; note?: string }) {
+  return api<{ capacityExternal: number; seatsRemaining: number }>(
+    '/operator/roadsheet/external-block',
+    { method: 'POST', body },
+  );
+}
+
 export function submitExperience(id: string) {
   return api<{ status: ExperienceStatus }>(`/operator/experiences/${id}/submit`, {
     method: 'POST',
