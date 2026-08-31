@@ -224,6 +224,43 @@ export class WidgetService {
   // Configuration, from the establishment's own session
   // ---------------------------------------------------------------------------
 
+  /**
+   * The establishment's current widget configuration, `accessSlug` included.
+   *
+   * `updateSettings` below writes but never returned what it wrote, which left
+   * the settings screen with nothing to reopen with — every visit looked reset
+   * even after a hotel had already configured a domain. `accessSlug` is read
+   * here too because it is what the embed script and this page's own copy of
+   * it are built from; it never changes, but the settings screen is where a
+   * hotelier would look for it.
+   */
+  async getSettings(hotelId: string): Promise<{
+    accessSlug: string;
+    enabled: boolean;
+    origins: string[];
+    theme: Record<string, unknown>;
+  }> {
+    const [hotel] = await this.db
+      .select({
+        accessSlug: hotels.accessSlug,
+        enabled: hotels.widgetEnabled,
+        origins: hotels.widgetOrigins,
+        theme: hotels.widgetTheme,
+      })
+      .from(hotels)
+      .where(eq(hotels.id, hotelId))
+      .limit(1);
+
+    if (!hotel) throw ApiException.notFound('Hotel');
+
+    return {
+      accessSlug: hotel.accessSlug,
+      enabled: hotel.enabled,
+      origins: hotel.origins,
+      theme: (hotel.theme ?? {}) as Record<string, unknown>,
+    };
+  }
+
   async updateSettings(hotelId: string, input: WidgetSettings, nodeEnv: string) {
     const normalised: string[] = [];
 

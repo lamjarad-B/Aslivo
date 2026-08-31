@@ -182,6 +182,96 @@ legend {
   font-variant-numeric: tabular-nums;
 }
 
+/* Establishment back office (Phase 18) --------------------------------------- */
+
+.chrome-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #d0d0d0;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 0.75rem;
+  color: var(--colour-text);
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: 4px;
+}
+
+.nav-link.active {
+  background: var(--colour-earned);
+  color: #ffffff;
+}
+
+.chrome-nav button {
+  margin-inline-start: auto;
+}
+
+select,
+input[type='month'],
+input[type='color'] {
+  min-height: 48px;
+  padding: 0.6rem;
+  font-size: 1.1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: 4px;
+  background: #ffffff;
+  font-family: inherit;
+}
+
+.totals {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+
+.totals li {
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.totals-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals-value.earned {
+  color: var(--colour-earned);
+}
+
+.result.upcoming,
+.result.origin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.result.upcoming .commission {
+  color: var(--colour-earned);
+  font-weight: 700;
+  margin-inline-start: auto;
+}
+
+.feedback-ok {
+  font-weight: 700;
+  color: var(--colour-earned);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

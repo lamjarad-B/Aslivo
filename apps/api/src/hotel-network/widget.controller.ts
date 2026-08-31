@@ -131,6 +131,12 @@ export class EstablishmentController {
     return this.widget.dashboard(requireHotel(principal), query.month);
   }
 
+  @Get('widget')
+  @ApiOperation({ summary: 'Current widget configuration, so the settings screen has one' })
+  async widgetSettings(@Principal() principal: AccessTokenClaims) {
+    return this.widget.getSettings(requireHotel(principal));
+  }
+
   @Put('widget')
   @HttpCode(200)
   @ApiOperation({ summary: 'Enables the widget and declares where it may run' })

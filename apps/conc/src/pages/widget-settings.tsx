@@ -1,0 +1,189 @@
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiRequestError } from '@/lib/api';
+import { fetchWidgetSettings, updateWidgetSettings } from '@/lib/establishment-api';
+
+/**
+ * Widget configuration (EF-239).
+ *
+ * The origin the browser reports is the widget's only credential — the API
+ * checks it on every request, never once at a session's start, because there
+ * is no session. What is entered here is therefore not decoration: an origin
+ * left off this list is a domain the widget will refuse to run on.
+ */
+export function WidgetSettingsPage() {
+  const queryClient = useQueryClient();
+  const settings = useQuery({ queryKey: ['widget-settings'], queryFn: fetchWidgetSettings });
+
+  const [enabled, setEnabled] = useState(false);
+  const [origins, setOrigins] = useState<string[]>([]);
+  const [newOrigin, setNewOrigin] = useState('');
+  const [primaryColour, setPrimaryColour] = useState('#a63a20');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [locale, setLocale] = useState<'fr' | 'en' | 'es'>('fr');
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
+
+  // Populated once the read arrives, rather than as `defaultValue` on each
+  // field: the query can resolve after this component has already mounted.
+  useEffect(() => {
+    if (!settings.data) return;
+    setEnabled(settings.data.enabled);
+    setOrigins(settings.data.origins);
+    setPrimaryColour(settings.data.theme.primaryColour ?? '#a63a20');
+    setLogoUrl(settings.data.theme.logoUrl ?? '');
+    setLocale(settings.data.theme.locale ?? 'fr');
+  }, [settings.data]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      updateWidgetSettings({
+        enabled,
+        origins,
+        theme: {
+          primaryColour,
+          ...(logoUrl.trim() ? { logoUrl: logoUrl.trim() } : {}),
+          locale,
+        },
+      }),
+    onSuccess: () => {
+      setFeedback({ tone: 'ok', message: 'Enregistré.' });
+      void queryClient.invalidateQueries({ queryKey: ['widget-settings'] });
+    },
+    onError: (err) =>
+      setFeedback({
+        tone: 'error',
+        message: err instanceof ApiRequestError ? err.detail.message : 'Une erreur est survenue.',
+      }),
+  });
+
+  if (settings.isLoading) return <p role="status">Chargement…</p>;
+
+  if (settings.isError || !settings.data) {
+    return (
+      <p role="alert" className="error">
+        Les réglages n’ont pas pu être chargés.
+      </p>
+    );
+  }
+
+  return (
+    <main className="desk">
+      <header>
+        <h1>Widget de réservation</h1>
+      </header>
+
+      <p className="muted">
+        Adresse de votre widget : <strong>{settings.data.accessSlug}</strong>
+      </p>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <fieldset>
+          <legend>Activation</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+            />{' '}
+            Widget activé
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Domaines autorisés</legend>
+          <p className="muted">
+            Adresse exacte, avec https:// — pas de joker : *.riad.ma inclut le prochain sous-domaine
+            que votre hébergeur donnera à un autre client.
+          </p>
+
+          {origins.length === 0 ? <p className="muted">Aucun domaine déclaré.</p> : null}
+
+          <ul className="results">
+            {origins.map((origin) => (
+              <li key={origin} className="result origin-row">
+                <span className="title">{origin}</span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setOrigins(origins.filter((candidate) => candidate !== origin))}
+                >
+                  Retirer
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          <label htmlFor="newOrigin">Ajouter un domaine</label>
+          <input
+            id="newOrigin"
+            value={newOrigin}
+            onChange={(event) => setNewOrigin(event.target.value)}
+            placeholder="https://www.monriad.ma"
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              const trimmed = newOrigin.trim();
+              if (trimmed && !origins.includes(trimmed) && origins.length < 10) {
+                setOrigins([...origins, trimmed]);
+                setNewOrigin('');
+              }
+            }}
+          >
+            Ajouter
+          </button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Apparence</legend>
+
+          <label htmlFor="primaryColour">Couleur principale</label>
+          <input
+            id="primaryColour"
+            type="color"
+            value={primaryColour}
+            onChange={(event) => setPrimaryColour(event.target.value)}
+          />
+
+          <label htmlFor="logoUrl">Logo (adresse d’une image)</label>
+          <input
+            id="logoUrl"
+            value={logoUrl}
+            onChange={(event) => setLogoUrl(event.target.value)}
+            placeholder="https://www.monriad.ma/logo.png"
+          />
+
+          <label htmlFor="locale">Langue du widget</label>
+          <select
+            id="locale"
+            value={locale}
+            onChange={(event) => setLocale(event.target.value as 'fr' | 'en' | 'es')}
+          >
+            <option value="fr">Français</option>
+            <option value="en">Anglais</option>
+            <option value="es">Espagnol</option>
+          </select>
+        </fieldset>
+
+        <button type="submit" disabled={save.isPending}>
+          {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
+        </button>
+
+        {feedback ? (
+          <p
+            role="status"
+            className={feedback.tone === 'error' ? 'error' : 'feedback-ok'}
+          >
+            {feedback.message}
+          </p>
+        ) : null}
+      </form>
+    </main>
+  );
+}
