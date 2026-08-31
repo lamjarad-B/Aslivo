@@ -52,6 +52,66 @@ export interface ExperienceSummary {
   readiness: Readiness;
 }
 
+export interface ExperienceContentDetail {
+  lang: string;
+  title: string;
+  summary: string;
+  description: string;
+  highlights: string[];
+  included: string[];
+  notIncluded: string[];
+  toBring: string[];
+  meetingInstructions: string | null;
+}
+
+export interface ExperiencePricingDetail {
+  id: string;
+  pricingMode: string;
+  audience: string;
+  priority: number;
+  priceAdultCents: number;
+  priceChildCents: number | null;
+  priceInfantCents: number | null;
+  priceGroupCents: number | null;
+  validFrom: string | null;
+  validTo: string | null;
+  tiers: { id: string; minPax: number; maxPax: number; priceCents: number }[];
+}
+
+export interface ExperienceMediaDetail {
+  id: string;
+  url: string;
+  altFr: string | null;
+  altEn: string | null;
+  altEs: string | null;
+  credit: string | null;
+  position: number;
+  reviewStatus: string;
+  isPortrait: boolean | null;
+}
+
+/**
+ * Everything the wizard needs to re-render a listing it did not just create.
+ *
+ * `list()`'s per-row `ExperienceSummary` stays deliberately light — it is
+ * fetched for every listing an operator has, in one query, for a page that
+ * only needs status and readiness. Opening one listing to edit it is a single
+ * fetch, so it can afford to be the full picture: an operator who saves one
+ * step and comes back later must see what they already entered, not a form
+ * that looks reset.
+ */
+export interface ExperienceDetail extends ExperienceSummary {
+  categoryId: string | null;
+  durationMinutes: number;
+  minPax: number;
+  maxPax: number;
+  requiresGuideLicense: boolean;
+  languages: string[];
+  content: ExperienceContentDetail[];
+  pricingRules: ExperiencePricingDetail[];
+  media: ExperienceMediaDetail[];
+}
+
 @Injectable()
 export class ExperienceService {
   private readonly logger = new Logger(ExperienceService.name);
@@ -467,6 +527,39 @@ export class ExperienceService {
   // ---------------------------------------------------------------------------
 
   /**
+   * The taxonomy the wizard's first step picks from.
+   *
+   * French only: the pro interface serves French and Arabic (EF-323 is a
+   * traveller-site concern), and a category with no French name is a content
+   * gap to fill, not a reason to hide it from the picker — the slug stands in
+   * until it is.
+   */
+  async categories(): Promise<
+    { id: string; slug: string; name: string; level: number; parentId: string | null }[]
+  > {
+    const rows = await this.db.execute<{
+      id: string;
+      slug: string;
+      level: number;
+      parent_id: string | null;
+      name: string;
+    }>(sql`
+      SELECT c.id, c.slug, c.level, c.parent_id, coalesce(i.name, c.slug) AS name
+      FROM categories c
+      LEFT JOIN category_i18n i ON i.category_id = c.id AND i.lang = 'fr'
+      ORDER BY c.level, c.sort_order
+    `);
+
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      level: row.level,
+      parentId: row.parent_id,
+    }));
+  }
+
+  /**
    * The operator's listings, in one round trip.
    *
    * Counted in the query rather than per row. Summarising each listing
@@ -562,9 +655,142 @@ export class ExperienceService {
     });
   }
 
-  async detail(operatorId: string, id: string): Promise<ExperienceSummary> {
+  async detail(operatorId: string, id: string): Promise<ExperienceDetail> {
     const current = await this.owned(operatorId, id);
-    return this.summarise(current);
+    const summary = await this.summarise(current);
+
+    const [basics] = await this.db.execute<{
+      category_id: string | null;
+      duration_minutes: number;
+      min_pax: number;
+      max_pax: number;
+      requires_guide_license: boolean;
+      languages: string[];
+    }>(sql`
+      SELECT category_id, duration_minutes, min_pax, max_pax, requires_guide_license, languages
+      FROM experiences WHERE id = ${id}
+    `);
+
+    const contentRows = await this.db.execute<{
+      lang: string;
+      title: string;
+      summary: string;
+      description: string;
+      highlights: string[] | null;
+      included: string[] | null;
+      not_included: string[] | null;
+      to_bring: string[] | null;
+      meeting_instructions: string | null;
+    }>(sql`
+      SELECT lang::text AS lang, title, summary, description, highlights, included,
+             not_included, to_bring, meeting_instructions
+      FROM experience_i18n WHERE experience_id = ${id} ORDER BY lang
+    `);
+
+    const pricingRows = await this.db.execute<{
+      id: string;
+      pricing_mode: string;
+      audience: string;
+      priority: number;
+      price_adult_cents: number;
+      price_child_cents: number | null;
+      price_infant_cents: number | null;
+      price_group_cents: number | null;
+      valid_from: string | null;
+      valid_to: string | null;
+    }>(sql`
+      SELECT id, pricing_mode::text AS pricing_mode, audience::text AS audience, priority,
+             price_adult_cents, price_child_cents, price_infant_cents, price_group_cents,
+             valid_from::text AS valid_from, valid_to::text AS valid_to
+      FROM pricing_rules WHERE experience_id = ${id} ORDER BY priority DESC, created_at
+    `);
+
+    const tierRows =
+      pricingRows.length === 0
+        ? []
+        : await this.db.execute<{
+            id: string;
+            pricing_rule_id: string;
+            min_pax: number;
+            max_pax: number;
+            price_cents: number;
+          }>(sql`
+            SELECT id, pricing_rule_id, min_pax, max_pax, price_cents
+            FROM price_tiers
+            WHERE pricing_rule_id = ANY(${sql.param(pricingRows.map((rule) => rule.id))}::uuid[])
+            ORDER BY min_pax
+          `);
+
+    const mediaRows = await this.db.execute<{
+      id: string;
+      url: string;
+      alt_fr: string | null;
+      alt_en: string | null;
+      alt_es: string | null;
+      credit: string | null;
+      position: number;
+      review_status: string;
+      is_portrait: boolean | null;
+    }>(sql`
+      SELECT id, url, alt_fr, alt_en, alt_es, credit, position,
+             review_status::text AS review_status, is_portrait
+      FROM experience_media
+      WHERE experience_id = ${id} AND type = 'PHOTO'
+      ORDER BY position
+    `);
+
+    return {
+      ...summary,
+      categoryId: basics?.category_id ?? null,
+      durationMinutes: Number(basics?.duration_minutes ?? 0),
+      minPax: Number(basics?.min_pax ?? 1),
+      maxPax: Number(basics?.max_pax ?? 1),
+      requiresGuideLicense: basics?.requires_guide_license ?? false,
+      languages: basics?.languages ?? [],
+      content: contentRows.map((row) => ({
+        lang: row.lang,
+        title: row.title,
+        summary: row.summary,
+        description: row.description,
+        highlights: row.highlights ?? [],
+        included: row.included ?? [],
+        notIncluded: row.not_included ?? [],
+        toBring: row.to_bring ?? [],
+        meetingInstructions: row.meeting_instructions,
+      })),
+      pricingRules: pricingRows.map((rule) => ({
+        id: rule.id,
+        pricingMode: rule.pricing_mode,
+        audience: rule.audience,
+        priority: rule.priority,
+        priceAdultCents: Number(rule.price_adult_cents),
+        priceChildCents: rule.price_child_cents === null ? null : Number(rule.price_child_cents),
+        priceInfantCents:
+          rule.price_infant_cents === null ? null : Number(rule.price_infant_cents),
+        priceGroupCents: rule.price_group_cents === null ? null : Number(rule.price_group_cents),
+        validFrom: rule.valid_from,
+        validTo: rule.valid_to,
+        tiers: tierRows
+          .filter((tier) => tier.pricing_rule_id === rule.id)
+          .map((tier) => ({
+            id: tier.id,
+            minPax: Number(tier.min_pax),
+            maxPax: Number(tier.max_pax),
+            priceCents: Number(tier.price_cents),
+          })),
+      })),
+      media: mediaRows.map((row) => ({
+        id: row.id,
+        url: row.url,
+        altFr: row.alt_fr,
+        altEn: row.alt_en,
+        altEs: row.alt_es,
+        credit: row.credit,
+        position: row.position,
+        reviewStatus: row.review_status,
+        isPortrait: row.is_portrait,
+      })),
+    };
   }
 
   private async summarise(row: {

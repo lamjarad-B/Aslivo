@@ -19,7 +19,7 @@ import { ApiException } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
-import { ExperienceService, type ExperienceSummary } from './experience.service';
+import { ExperienceService, type ExperienceDetail, type ExperienceSummary } from './experience.service';
 import { MediaStorageService } from './media-storage.service';
 
 /** The only thing the upload-target route needs, and the only thing it accepts. */
@@ -56,6 +56,14 @@ export class ExperienceController {
     return this.experiences.list(principal.sub);
   }
 
+  // Declared ahead of `:id` below — a dynamic segment matches a literal
+  // "categories" too, and route order is match order.
+  @Get('categories')
+  @ApiOperation({ summary: 'The taxonomy the wizard picks a category from' })
+  async categories() {
+    return this.experiences.categories();
+  }
+
   @Post()
   @HttpCode(201)
   @ApiOperation({ summary: 'Creates a draft experience (EF-120)' })
@@ -71,7 +79,7 @@ export class ExperienceController {
   async detail(
     @Principal() principal: AccessTokenClaims,
     @Param('id') id: string,
-  ): Promise<ExperienceSummary> {
+  ): Promise<ExperienceDetail> {
     return this.experiences.detail(principal.sub, parseId(id));
   }
 

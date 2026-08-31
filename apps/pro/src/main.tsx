@@ -1,8 +1,11 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { LoginPage } from '@/pages/login';
 import { RoadsheetPage } from '@/pages/roadsheet';
+import { ExperiencesPage } from '@/pages/experiences';
+import { ExperienceEditorPage } from '@/pages/experience-editor';
 import { LocaleContext, LOCALE_DIR, useTranslate, type ProLocale } from '@/lib/i18n';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
@@ -70,13 +73,15 @@ function App() {
 
   return (
     <LocaleContext.Provider value={locale}>
-      {signedIn === null ? (
-        <Booting />
-      ) : signedIn ? (
-        <Shell locale={locale} onLocaleChange={setLocale} onSignOut={() => setSignedIn(false)} />
-      ) : (
-        <LoginPage onSignedIn={() => setSignedIn(true)} />
-      )}
+      <BrowserRouter>
+        {signedIn === null ? (
+          <Booting />
+        ) : signedIn ? (
+          <Shell locale={locale} onLocaleChange={setLocale} onSignOut={() => setSignedIn(false)} />
+        ) : (
+          <LoginPage onSignedIn={() => setSignedIn(true)} />
+        )}
+      </BrowserRouter>
     </LocaleContext.Provider>
   );
 }
@@ -108,7 +113,17 @@ function Shell({
       <header className="chrome">
         <span className="brand">{t('app.name')}</span>
 
-        <nav>
+        <nav className="chrome-nav">
+          <NavLink to="/roadsheet" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+            {t('nav.roadsheet')}
+          </NavLink>
+          <NavLink
+            to="/experiences"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            {t('nav.experiences')}
+          </NavLink>
+
           <button
             type="button"
             className="secondary"
@@ -138,7 +153,12 @@ function Shell({
       </header>
 
       <main>
-        <RoadsheetPage />
+        <Routes>
+          <Route path="/roadsheet" element={<RoadsheetPage />} />
+          <Route path="/experiences" element={<ExperiencesPage />} />
+          <Route path="/experiences/:id" element={<ExperienceEditorPage />} />
+          <Route path="*" element={<Navigate to="/roadsheet" replace />} />
+        </Routes>
       </main>
     </>
   );
