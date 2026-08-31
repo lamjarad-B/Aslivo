@@ -1436,3 +1436,105 @@ main.wide {
   color: var(--ink-soft);
   font-weight: 400;
 }
+
+/* -----------------------------------------------------------------------------
+ * The basket (EF-169, EF-111)
+ * -------------------------------------------------------------------------- */
+
+.cart-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cart-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--clay);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cart-lines {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.cart-lines > li {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.cart-line-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.cart-line-party {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+.cart-line-party label {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.9rem;
+}
+
+.cart-line-party input {
+  /* Wide enough for two digits and the browser's own spinner, no wider: three
+     of these per line is already a lot of controls. */
+  width: 5rem;
+  min-height: 44px;
+}
+
+.cart-line-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cart-line-foot .price {
+  margin: 0;
+}
+
+.cart-total {
+  text-align: end;
+  font-size: 1.15rem;
+}
+
+.btn-small {
+  padding: 0.45rem 0.8rem;
+  font-size: 0.9rem;
+  /* Still a touch target, whatever the font size says. */
+  min-height: 44px;
+}
+
+.cart-added {
+  display: inline-block;
+  margin-top: 0.3rem;
+  color: var(--green);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.cart-refusal {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--clay-deep);
+}

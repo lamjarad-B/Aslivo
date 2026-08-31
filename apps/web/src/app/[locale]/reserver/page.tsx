@@ -189,7 +189,7 @@ export default async function CheckoutPage({
         </p>
 
         <CheckoutForm
-          slotId={slotId}
+          lines={[{ slotId, adults: 2, children: 0, infants: 0 }]}
           locale={locale}
           {...(widgetSlug ? { widgetSlug } : {})}
           // The browser's view of the API, not the renderer's: this component

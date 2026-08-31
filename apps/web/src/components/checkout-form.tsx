@@ -1,16 +1,23 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { clearCart } from '@/lib/cart';
 import type { TravellerLocale } from '@aslivo/seo';
 
 /**
  * The booking form.
  *
- * The only client component on the traveller site, and it earns that: party
- * size, a promotional code and a payment redirect cannot be links. Everything
- * around it stays server-rendered, so a reader with no JavaScript still sees
- * the experience, the price and the departures — they simply cannot complete a
- * purchase, which is the honest degradation.
+ * Party size, a promotional code and a payment redirect cannot be links, which
+ * is what earns this its JavaScript. Everything around it stays
+ * server-rendered, so a reader with no JavaScript still sees the experience,
+ * the price and the departures — they simply cannot complete a purchase, which
+ * is the honest degradation.
+ *
+ * It takes lines, not a departure. One line is the fiche's ninety-second path
+ * and keeps the party steppers; several are a basket (EF-169), whose parties
+ * were set on the basket page beside the whole trip. The endpoints have taken
+ * N lines since phase 2 — an order is N bookings with N operators — so this is
+ * the last place that assumed one.
  *
  * The order of operations is the design. Pricing reserves nothing, so a
  * traveller adjusting the party size or trying a code takes no seats; only
@@ -47,14 +54,23 @@ export interface CheckoutCopy {
   refused: string;
 }
 
-interface Props {
+export interface CheckoutLine {
   slotId: string;
+  adults: number;
+  children: number;
+  infants: number;
+}
+
+interface Props {
+  lines: CheckoutLine[];
   locale: TravellerLocale;
   apiUrl: string;
   copy: CheckoutCopy;
   initialTotalCents: number;
   /** Set when an establishment's embedded widget linked here (EF-239). */
   widgetSlug?: string;
+  /** Empty the basket once the order exists. Set by the basket page only. */
+  clearsCart?: boolean;
 }
 
 interface Quote {
@@ -64,18 +80,23 @@ interface Quote {
 }
 
 export function CheckoutForm({
-  slotId,
+  lines: input,
   locale,
   apiUrl,
   copy,
   initialTotalCents,
   widgetSlug,
+  clearsCart,
 }: Props): React.ReactElement {
+  // One line is the fiche: the party is set here. Several is a basket: the
+  // parties came with them, and the steppers would be editing whichever line
+  // happened to be first.
+  const single = input.length === 1 ? input[0]! : null;
   const ids = useId();
 
-  const [adults, setAdults] = useState(2);
-  const [children, setChildren] = useState(0);
-  const [infants, setInfants] = useState(0);
+  const [adults, setAdults] = useState(single?.adults ?? 2);
+  const [children, setChildren] = useState(single?.children ?? 0);
+  const [infants, setInfants] = useState(single?.infants ?? 0);
   const [isResident, setResident] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [paymentMethod, setPaymentMethod] =
@@ -90,7 +111,22 @@ export function CheckoutForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const lines = () => [{ slotId, adults, children, infants }];
+  const lines = (): CheckoutLine[] =>
+    single ? [{ slotId: single.slotId, adults, children, infants }] : input;
+
+  // Re-priced whenever the party or the residency changes, not only when a
+  // promotional code is applied. The page says, in so many words, that the
+  // displayed price is the final price (RG-160); a total that stayed at the
+  // two-adult figure while somebody added two children was not that, and the
+  // number they agreed to on screen would not be the number on their card.
+  //
+  // Debounced, because the steppers fire per press: three taps on "adults"
+  // would otherwise be three quotes, and the last one to come back wins
+  // whether or not it is the newest.
+  useEffect(() => {
+    const timer = setTimeout(() => void refreshQuote(), 350);
+    return () => clearTimeout(timer);
+  }, [adults, children, infants, isResident]);
 
   async function refreshQuote(): Promise<void> {
     setBusy(true);
@@ -164,6 +200,12 @@ export function CheckoutForm({
 
       const order = (await created.json()) as { orderId: string };
 
+      // The order exists and holds the seats; the basket that described it has
+      // no further job. Emptied before the redirect rather than after payment,
+      // because the traveller may never come back to this tab — and a basket
+      // that survives a completed order is a second one waiting to be bought.
+      if (clearsCart) clearCart();
+
       // Payment is started immediately, because the seats are now held on a
       // clock. Sending the traveller to a summary page first would spend part
       // of that window on a screen that tells them nothing new.
@@ -189,32 +231,40 @@ export function CheckoutForm({
 
   return (
     <form onSubmit={submit} className="checkout" noValidate>
-      <fieldset>
-        <legend>{copy.travellersLegend}</legend>
+      {/*
+        Only for a single departure. A basket's parties belong beside the lines
+        they apply to, on the basket page, where changing one shows what that
+        line now costs — not to one set of steppers that would silently edit
+        whichever line happened to be first.
+      */}
+      {single ? (
+        <fieldset>
+          <legend>{copy.travellersLegend}</legend>
 
-        <Counter
-          id={`${ids}-adults`}
-          label={copy.adults}
-          value={adults}
-          min={1}
-          onChange={setAdults}
-        />
-        <Counter
-          id={`${ids}-children`}
-          label={copy.children}
-          value={children}
-          min={0}
-          onChange={setChildren}
-        />
-        <Counter
-          id={`${ids}-infants`}
-          label={copy.infants}
-          hint={copy.infantsHint}
-          value={infants}
-          min={0}
-          onChange={setInfants}
-        />
-      </fieldset>
+          <Counter
+            id={`${ids}-adults`}
+            label={copy.adults}
+            value={adults}
+            min={1}
+            onChange={setAdults}
+          />
+          <Counter
+            id={`${ids}-children`}
+            label={copy.children}
+            value={children}
+            min={0}
+            onChange={setChildren}
+          />
+          <Counter
+            id={`${ids}-infants`}
+            label={copy.infants}
+            hint={copy.infantsHint}
+            value={infants}
+            min={0}
+            onChange={setInfants}
+          />
+        </fieldset>
+      ) : null}
 
       <p>
         <label htmlFor={`${ids}-resident`}>

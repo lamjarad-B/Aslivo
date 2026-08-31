@@ -25,6 +25,7 @@ import { visitorIp } from '@/lib/visitor';
 import { CatalogueImage } from '@/components/catalogue-image';
 import { ExperienceCard } from '@/components/experience-card';
 import { MeetingMap } from '@/components/meeting-map';
+import { AddToCart } from '@/components/add-to-cart';
 
 /**
  * One experience.
@@ -477,6 +478,21 @@ export default async function ExperiencePage({
                       >
                         {copy['book']}
                       </Link>
+                      <br />
+                      {/*
+                        Beside the book button, never instead of it. The
+                        ninety-second path — one departure, straight to
+                        checkout — stays the prominent one; this is for the
+                        visit that is planning four days.
+                      */}
+                      <AddToCart
+                        slotId={departure.slotId}
+                        slug={experience.slug}
+                        title={experience.title}
+                        startsAt={departure.startsAt}
+                        departureLabel={formatDeparture(departure.startsAt, locale)}
+                        locale={locale}
+                      />
                     </span>
                   </li>
                 ))}

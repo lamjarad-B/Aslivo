@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { TravellerLocale } from '@aslivo/seo';
 import { TRAVELLER_LOCALES } from '@aslivo/seo';
 import { ENDONYMS, LOCALE_SHORT, messages, site } from '@/lib/site';
+import { CartLink } from '@/components/cart-link';
 
 /**
  * The site header.
@@ -42,6 +43,8 @@ export function SiteHeader({ locale }: { locale: TravellerLocale }) {
             <li>
               <Link href={`/${locale}/themes/`}>{copy['navThemes']}</Link>
             </li>
+            {/* Appears only once there is something in it. */}
+            <CartLink locale={locale} />
           </ul>
         </nav>
 

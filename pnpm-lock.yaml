@@ -320,6 +320,9 @@ importers:
         specifier: ^19.0.0
         version: 19.2.8(react@19.2.8)
     devDependencies:
+      '@aslivo/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@types/leaflet':
         specifier: ^1.9.14
         version: 1.9.22
