@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { loadApiEnv } from '@aslivo/config';
-import { bookings, customers, vouchers } from '@aslivo/database';
+import { bookings, customers, experienceI18n, experiences, operators, vouchers } from '@aslivo/database';
 import { OBJECT_STORAGE, type ObjectStorage } from '@aslivo/integrations';
 import { DATABASE, type Db } from '../database/database.module';
 import { NotificationService, type NotificationOutcome } from '../notifications/notification.service';
@@ -39,6 +39,12 @@ export class VoucherDeliveryJob {
   }
 
   async run(bookingId: string): Promise<{ delivered: boolean }> {
+    // The operator is told first, and never at the traveller's expense. They
+    // are the one who has to put a seat in a vehicle tomorrow morning, and a
+    // failure here must not cost the voucher its delivery — so it swallows its
+    // own errors and the job's outcome is still the traveller's.
+    await this.notifyOperator(bookingId);
+
     const [recipient] = await this.db
       .select({ email: customers.email, language: customers.language })
       .from(bookings)
@@ -64,6 +70,91 @@ export class VoucherDeliveryJob {
     }
 
     return { delivered: outcome.status === 'SENT' };
+  }
+
+  /**
+   * Tells the operator a booking has arrived, on WhatsApp (EF-205).
+   *
+   * WhatsApp rather than email, because that is where a Moroccan operator
+   * actually reads things — an inbox checked once a week is how a seat sold on
+   * Tuesday is discovered on Friday.
+   *
+   * Never fatal, and never retried on its own account. The traveller's voucher
+   * is the promise that matters on this path; an operator who missed a message
+   * still has the booking on their roadsheet, which is the record. Retrying the
+   * whole job because a notification failed would risk redelivering a voucher
+   * to make an operator's phone buzz.
+   */
+  private async notifyOperator(bookingId: string): Promise<void> {
+    try {
+      const [row] = await this.db
+        .select({
+          phone: operators.whatsapp,
+          reference: bookings.reference,
+          paxAdult: bookings.paxAdult,
+          paxChild: bookings.paxChild,
+          title: experienceI18n.title,
+          slug: experiences.slug,
+          startsAt: sql<Date>`(SELECT starts_at FROM availability_slots WHERE id = ${bookings.slotId})`,
+        })
+        .from(bookings)
+        .innerJoin(operators, eq(operators.id, bookings.operatorId))
+        .innerJoin(experiences, eq(experiences.id, bookings.experienceId))
+        .leftJoin(
+          experienceI18n,
+          and(
+            eq(experienceI18n.experienceId, experiences.id),
+            eq(experienceI18n.lang, sql`'fr'::language`),
+          ),
+        )
+        .where(eq(bookings.id, bookingId))
+        .limit(1);
+
+      // No WhatsApp number on file is not a failure. An operator who has not
+      // given one is reached on their roadsheet, which is where the booking
+      // appears either way.
+      if (!row?.phone) return;
+
+      const departureLabel = new Intl.DateTimeFormat('fr-FR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: DEPARTURE_TIMEZONE,
+      }).format(new Date(row.startsAt));
+
+      const pax = row.paxAdult + row.paxChild;
+
+      await this.notifications.send({
+        // One message per booking, whatever retries this job sees.
+        dedupeKey: `booking:${bookingId}:OPERATOR_NEW_BOOKING`,
+        recipientType: 'OPERATOR',
+        recipientId: null,
+        bookingId,
+        type: 'OPERATOR_NEW_BOOKING',
+        channel: 'WHATSAPP',
+        message: {
+          to: row.phone,
+          subject: 'Nouvelle réservation',
+          // No customer name and no telephone number. Those are on the
+          // roadsheet, behind the operator's own sign-in; a WhatsApp message
+          // sits unencrypted in a notification shade on a phone that is often
+          // shared, and there is nothing here it needs them for.
+          text: [
+            `Nouvelle réservation : ${row.title ?? row.slug}`,
+            `${departureLabel} — ${pax} participant(s)`,
+            `Référence ${row.reference}`,
+            'Détails et liste des passagers dans votre feuille de route.',
+          ].join('\n'),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        { bookingId, err: error instanceof Error ? error.message : error },
+        'Could not tell the operator about a new booking',
+      );
+    }
   }
 
   /**

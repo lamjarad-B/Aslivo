@@ -70,12 +70,15 @@ export class CheckoutService {
     if (existing) return existing;
 
     const hotelId = input.widgetSlug ? await this.resolveWidgetHotel(input.widgetSlug) : null;
+    const viaOperatorId = input.operatorLinkToken
+      ? await this.resolveOperatorLink(input.operatorLinkToken)
+      : null;
 
     const basket = await this.pricing.price({
       lines: input.lines,
       isResident: input.traveller.isResident,
       ...(input.promoCode ? { promoCode: input.promoCode } : {}),
-      ...(input.operatorLinkId ? { viaOperatorId: input.operatorLinkId } : {}),
+      ...(viaOperatorId ? { viaOperatorId } : {}),
       ...(hotelId ? { channel: 'WIDGET' as const } : {}),
     });
 
@@ -133,6 +136,33 @@ export class CheckoutService {
    * the attribution is not. Refusing here would turn a stale embed on a
    * hotel's own website into an outage for the traveller.
    */
+  /**
+   * The operator behind a share-link token (EF-206).
+   *
+   * An unknown or rotated token resolves to nobody and the order is priced at
+   * the standard rate, exactly as a widget slug that names no live widget does.
+   * Refusing the order instead would turn an operator rotating their own link
+   * into an outage for whoever was mid-checkout on the old one.
+   *
+   * Only a publishable operator's token counts. A suspended operator is not
+   * selling, and a delisted one's link granting zero commission would be a rate
+   * concession surviving the relationship that justified it.
+   */
+  private async resolveOperatorLink(token: string): Promise<string | null> {
+    const rows = await this.db.execute<{ id: string }>(sql`
+      SELECT id FROM operators
+      WHERE share_token = ${token} AND status = 'VERIFIED' AND deleted_at IS NULL
+      LIMIT 1
+    `);
+
+    if (!rows[0]) {
+      this.logger.warn('Checkout carried a share token that resolves to no live operator');
+      return null;
+    }
+
+    return rows[0].id;
+  }
+
   private async resolveWidgetHotel(slug: string): Promise<string | null> {
     const rows = await this.db.execute<{ id: string }>(sql`
       SELECT id FROM hotels

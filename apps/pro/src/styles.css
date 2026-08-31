@@ -565,3 +565,83 @@ form > fieldset > * + * {
     color: #14181d;
   }
 }
+
+/* -----------------------------------------------------------------------------
+ * The share link (EF-206)
+ * -------------------------------------------------------------------------- */
+
+.share-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.share-link code {
+  flex: 1 1 20rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-sunk);
+  /* A link is one string. Wrapping it anywhere is better than a scrollbar on a
+     phone, but it must never be hyphenated: a hyphen inserted into a token is
+     an operator copying a link that does not work. */
+  word-break: break-all;
+  hyphens: none;
+  font-size: 0.85rem;
+}
+
+.roadsheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* -----------------------------------------------------------------------------
+ * Print (EF-204)
+ *
+ * The roadsheet is the page that gets printed, by a guide who wants the day on
+ * paper because paper does not run out of battery in the Agafay. So: no
+ * navigation, no controls, black on white, and no departure split across two
+ * sheets.
+ * -------------------------------------------------------------------------- */
+
+@media print {
+  .chrome,
+  .chrome-nav,
+  .scan,
+  .feedback,
+  .roadsheet-actions,
+  .screen-only,
+  button {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  main {
+    padding: 0;
+    max-width: none;
+  }
+
+  .departure {
+    break-inside: avoid;
+    border: 1px solid #000000;
+    margin-bottom: 0.5rem;
+  }
+
+  /* A phone number is what the sheet is for when somebody has not arrived. */
+  .passenger {
+    break-inside: avoid;
+  }
+}
+
+.register-prompt {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}

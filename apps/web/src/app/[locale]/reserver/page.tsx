@@ -149,6 +149,12 @@ export default async function CheckoutPage({
   // either way — so an absent or stale value changes nothing for the traveller.
   const widgetSlug = typeof query['w'] === 'string' ? query['w'] : undefined;
 
+  // An operator's own share link (EF-206). Passed straight through: the API
+  // resolves it, and a token that names no live operator is priced at the
+  // standard rate rather than refused — somebody following a stale link should
+  // still be able to buy.
+  const operatorLinkToken = typeof query['ref'] === 'string' ? query['ref'] : undefined;
+
   const copy = COPY[locale];
   const ui = messages[locale];
 
@@ -192,6 +198,7 @@ export default async function CheckoutPage({
           lines={[{ slotId, adults: 2, children: 0, infants: 0 }]}
           locale={locale}
           {...(widgetSlug ? { widgetSlug } : {})}
+          {...(operatorLinkToken ? { operatorLinkToken } : {})}
           // The browser's view of the API, not the renderer's: this component
           // runs on the visitor's machine, where the Docker service name
           // resolves to nothing.

@@ -41,6 +41,18 @@ export const operators = pgTable(
       .notNull()
       .default('3'),
 
+    /**
+     * The token in the operator's own share link (EF-206).
+     *
+     * A booking that arrives through it pays this operator zero commission on
+     * this operator's own experiences (RG-203). Random rather than the
+     * operator id, so the link exposes no internal identifier and can be
+     * rotated if it ends up somewhere it should not have.
+     */
+    shareToken: text('share_token')
+      .notNull()
+      .default(sql`translate(encode(gen_random_bytes(24), 'base64'), '+/=', '-_')`),
+
     /** Maintained by the review system from Phase 15; null until then. */
     ratingAvg: numeric('rating_avg', { precision: 3, scale: 2 }),
 

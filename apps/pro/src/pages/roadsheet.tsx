@@ -98,6 +98,26 @@ export function RoadsheetPage() {
     <section>
       <h1>{t('roadsheet.title')}</h1>
 
+      {/*
+        Printable and exportable (EF-204). Both are built from the sheet already
+        in hand rather than from a second request: a guide doing this is
+        standing at a meeting point, and the whole page is designed to keep
+        working when the signal does not.
+      */}
+      <p className="roadsheet-actions screen-only">
+        <button type="button" className="secondary" onClick={() => window.print()}>
+          {t('roadsheet.print')}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={list.length === 0}
+          onClick={() => downloadCsv(list)}
+        >
+          {t('roadsheet.export')}
+        </button>
+      </p>
+
       <form
         className="scan"
         onSubmit={(event) => {
@@ -167,6 +187,65 @@ export function RoadsheetPage() {
       ))}
     </section>
   );
+}
+
+/**
+ * One row per passenger, as a CSV a spreadsheet will open (EF-204).
+ *
+ * Semicolon-separated with a UTF-8 byte-order mark, because the tool that
+ * actually opens these is Excel in a French locale: it splits on the list
+ * separator of the system, which is a semicolon there, and without the mark it
+ * reads UTF-8 as the local codepage and turns every accent into mojibake.
+ *
+ * A field that begins with =, +, - or @ is prefixed with an apostrophe. A
+ * customer's note is free text, and a spreadsheet treats a leading equals sign
+ * as a formula — which is how a passenger list becomes a way to run something
+ * on the machine of whoever opens it.
+ */
+function toCsv(departures: Departure[]): string {
+  const cell = (value: string | number | null | undefined): string => {
+    const text = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  const rows = [
+    ['Heure', 'Expérience', 'Référence', 'Client', 'Téléphone', 'Participants', 'Présent', 'Note'],
+  ];
+
+  for (const departure of departures) {
+    const time = new Date(departure.startsAt).toISOString();
+
+    for (const passenger of departure.passengers) {
+      rows.push([
+        time,
+        departure.title ?? '',
+        passenger.reference,
+        passenger.customerName,
+        passenger.customerPhone ?? '',
+        String(passenger.pax),
+        passenger.checkedIn ? 'oui' : 'non',
+        passenger.note ?? '',
+      ]);
+    }
+  }
+
+  return '\uFEFF' + rows.map((row) => row.map(cell).join(';')).join('\r\n');
+}
+
+function downloadCsv(departures: Departure[]): void {
+  const blob = new Blob([toCsv(departures)], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = `feuille-de-route-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+
+  // Released once the download has been handed to the browser; without this the
+  // blob stays in memory for the life of the tab, and a guide leaves this page
+  // open all day.
+  URL.revokeObjectURL(url);
 }
 
 function PassengerRow({ passenger }: { passenger: Passenger }) {

@@ -3,12 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { LoginPage } from '@/pages/login';
+import { RegisterPage } from '@/pages/register';
 import { DashboardPage } from '@/pages/dashboard';
 import { RoadsheetPage } from '@/pages/roadsheet';
 import { ExperiencesPage } from '@/pages/experiences';
 import { ExperienceEditorPage } from '@/pages/experience-editor';
 import { DocumentsPage } from '@/pages/documents';
 import { PayoutsPage } from '@/pages/payouts';
+import { ShareLinkPage } from '@/pages/share-link';
 import { LocaleContext, LOCALE_DIR, useTranslate, type ProLocale } from '@/lib/i18n';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
@@ -82,7 +84,7 @@ function App() {
         ) : signedIn ? (
           <Shell locale={locale} onLocaleChange={setLocale} onSignOut={() => setSignedIn(false)} />
         ) : (
-          <LoginPage onSignedIn={() => setSignedIn(true)} />
+          <SignedOut onSignedIn={() => setSignedIn(true)} />
         )}
       </BrowserRouter>
     </LocaleContext.Provider>
@@ -144,6 +146,12 @@ function Shell({
           >
             {t('nav.payouts')}
           </NavLink>
+          <NavLink
+            to="/share-link"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
+            {t('nav.shareLink')}
+          </NavLink>
 
           <button
             type="button"
@@ -181,9 +189,35 @@ function Shell({
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/payouts" element={<PayoutsPage />} />
+          <Route path="/share-link" element={<ShareLinkPage />} />
           <Route path="*" element={<Navigate to="/roadsheet" replace />} />
         </Routes>
       </main>
+    </>
+  );
+}
+
+/**
+ * What a signed-out operator sees.
+ *
+ * Sign-in first, registration below it — almost everyone arriving here already
+ * has an account and wants the six-digit code. A registration form given equal
+ * weight puts a decision in front of them that they made months ago.
+ */
+function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
+  const t = useTranslate();
+  const [registering, setRegistering] = useState(false);
+
+  if (registering) return <RegisterPage onDone={() => setRegistering(false)} />;
+
+  return (
+    <>
+      <LoginPage onSignedIn={onSignedIn} />
+      <p className="register-prompt">
+        <button type="button" className="secondary" onClick={() => setRegistering(true)}>
+          {t('register.title')}
+        </button>
+      </p>
     </>
   );
 }

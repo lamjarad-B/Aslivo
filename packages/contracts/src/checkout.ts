@@ -104,8 +104,20 @@ export const createOrderSchema = z.object({
    * The commission consequence is real — zero on that operator's own lines
    * (RG-203) — so it is recorded per order and resolved per line against the
    * operator who actually owns each experience.
+   *
+   * A token, never the operator's id: the link is published, so it must expose
+   * no internal identifier and must be replaceable if it reaches somewhere it
+   * should not have. An unknown token resolves to nobody and the order is
+   * priced at the standard rate, rather than being refused — a traveller who
+   * followed a stale link should still be able to buy.
    */
-  operatorLinkId: z.string().uuid().optional(),
+  operatorLinkToken: z
+    .string()
+    .trim()
+    .min(16)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/, 'Jeton de lien attendu')
+    .optional(),
   /**
    * The establishment whose embedded widget sent the traveller here (EF-239).
    *

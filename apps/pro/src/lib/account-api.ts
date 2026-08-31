@@ -30,6 +30,8 @@ export interface OperatorProfile {
   city: string;
   status: string;
   baselineFillRatePct: string | null;
+  /** The token in this operator's own zero-commission share link (EF-206). */
+  shareToken: string;
   documents: {
     id: string;
     docType: DocumentType;
@@ -77,6 +79,17 @@ export function fetchProfile(): Promise<OperatorProfile> {
 
 export function fetchDashboard(month: string): Promise<OperatorDashboard> {
   return api<OperatorDashboard>(`/operator/dashboard?month=${encodeURIComponent(month)}`);
+}
+
+/**
+ * Issues a new share link and retires the old one (EF-206).
+ *
+ * Everything already shared under the previous token stops working the instant
+ * this returns, which is the point: a link that reached somewhere it should not
+ * have is withdrawn by replacing it, not by asking anybody to take it down.
+ */
+export function rotateShareLink(): Promise<{ shareToken: string }> {
+  return api<{ shareToken: string }>('/operator/share-link/rotate', { method: 'POST' });
 }
 
 export function fetchPayouts(): Promise<Payout[]> {

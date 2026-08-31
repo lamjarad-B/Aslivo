@@ -281,6 +281,10 @@ services:
     build:
       context: ../..
       dockerfile: apps/pro/Dockerfile
+      args:
+        # Baked in at build time: the share link an operator copies points at
+        # the public site, and this bundle is served from another host.
+        VITE_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3100}
     restart: unless-stopped
     depends_on:
       - api

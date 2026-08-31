@@ -179,8 +179,10 @@ export async function generateMetadata({
 
 export default async function ExperiencePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale, slug } = await params;
   if (!isTravellerLocale(locale)) notFound();
@@ -210,6 +212,14 @@ export default async function ExperiencePage({
 
   const copy = COPY[locale];
   const ui = messages[locale];
+
+  // An operator's own share link (EF-206), carried through to checkout so the
+  // booking is priced at their zero rate. Not in the canonical, which stays the
+  // clean URL — this is an attribution parameter, not a different page.
+  const query = await searchParams;
+  const ref = typeof query['ref'] === 'string' ? query['ref'] : undefined;
+  const bookHref = (slotId: string): string =>
+    `/${locale}/reserver/?slot=${slotId}${ref ? `&ref=${encodeURIComponent(ref)}` : ''}`;
   const url = buildCanonical(site.url, { locale, destination: 'experiences', experience: slug });
 
   const jsonLd = experienceJsonLd({
@@ -473,7 +483,7 @@ export default async function ExperiencePage({
                       </span>
                       <br />
                       <Link
-                        href={`/${locale}/reserver/?slot=${departure.slotId}`}
+                        href={bookHref(departure.slotId)}
                         className="btn"
                         // Names what is being booked, so a screen-reader user
                         // hearing eight identical "Book" links knows which is

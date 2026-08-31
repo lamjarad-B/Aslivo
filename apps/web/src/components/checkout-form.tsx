@@ -69,6 +69,8 @@ interface Props {
   initialTotalCents: number;
   /** Set when an establishment's embedded widget linked here (EF-239). */
   widgetSlug?: string;
+  /** Set when the traveller followed an operator's own share link (EF-206). */
+  operatorLinkToken?: string;
   /** Empty the basket once the order exists. Set by the basket page only. */
   clearsCart?: boolean;
 }
@@ -86,6 +88,7 @@ export function CheckoutForm({
   copy,
   initialTotalCents,
   widgetSlug,
+  operatorLinkToken,
   clearsCart,
 }: Props): React.ReactElement {
   // One line is the fiche: the party is set here. Several is a basket: the
@@ -178,8 +181,12 @@ export function CheckoutForm({
             isResident,
             ...(form.get('note') ? { note: String(form.get('note')) } : {}),
           },
-          source: 'DIRECT',
+          // The channel the booking is attributed to. An operator's own link
+          // is its own source, because it is the one whose commission is zero
+          // and the marketing dashboard counts it separately.
+          source: operatorLinkToken ? 'OPERATOR_LINK' : 'DIRECT',
           ...(widgetSlug ? { widgetSlug } : {}),
+          ...(operatorLinkToken ? { operatorLinkToken } : {}),
           ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
           // Generated here, so a traveller whose connection drops as they
           // submit and presses the button again gets their original order back

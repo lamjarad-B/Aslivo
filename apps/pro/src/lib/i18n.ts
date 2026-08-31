@@ -272,6 +272,49 @@ const fr = {
   'payouts.invoiceNumber': 'Numéro',
   'payouts.invoiceAmount': 'Montant',
   'payouts.invoiceDate': 'Émise le',
+
+  'register.title': 'Inscrire mon activité',
+  'register.lead':
+    'Six informations, aucun document pour l’instant. Vos justificatifs se déposent ensuite, depuis votre téléphone.',
+  'register.legalName': 'Raison sociale',
+  'register.legalForm': 'Forme juridique',
+  'register.legalForm.SARL': 'SARL',
+  'register.legalForm.SA': 'SA',
+  'register.legalForm.AUTO_ENTREPRENEUR': 'Auto-entrepreneur',
+  'register.legalForm.COOPERATIVE': 'Coopérative',
+  'register.contactName': 'Votre nom',
+  'register.phone': 'Téléphone',
+  'register.phoneHint':
+    'C’est avec ce numéro que vous vous connecterez : choisissez celui que vous avez sur vous.',
+  'register.email': 'Courriel',
+  'register.city': 'Ville',
+  'register.baseline': 'Votre taux de remplissage aujourd’hui (%)',
+  'register.baselineHint':
+    'Facultatif. Il ne sert qu’à mesurer ce que la plateforme vous apporte. Laissez vide si vous ne le savez pas — un chiffre inventé fausserait la comparaison.',
+  'register.submit': 'Créer mon compte',
+  'register.submitting': 'Création…',
+  'register.doneTitle': 'Compte créé',
+  'register.doneBody':
+    'Connectez-vous avec votre numéro, puis déposez vos justificatifs. Vos expériences seront publiées une fois le dossier validé.',
+  'register.toSignIn': 'J’ai déjà un compte',
+  'roadsheet.print': 'Imprimer la feuille',
+  'roadsheet.export': 'Exporter (CSV)',
+  'nav.shareLink': 'Mon lien',
+  'share.title': 'Mon lien de réservation',
+  'share.lead':
+    'Toute réservation passée par ce lien ne vous coûte aucune commission, sur vos expériences. Mettez-le dans votre bio, sur vos affiches, dans vos messages.',
+  'share.link': 'Votre lien',
+  'share.copy': 'Copier',
+  'share.copied': 'Copié',
+  'share.perExperience': 'Un lien direct par expérience',
+  'share.rotate': 'Remplacer mon lien',
+  'share.rotateHint':
+    'L’ancien lien cesse aussitôt de fonctionner. Les réservations déjà passées gardent leur commission nulle.',
+  'share.rotateConfirm': 'Remplacer le lien ? Tout ce qui a été partagé cessera de fonctionner.',
+  'share.rate': 'Commission sur ce lien',
+  'share.rateStandard': 'Commission habituelle',
+  'share.concierge':
+    'Une réservation prise par un hôtel reste une réservation conciergerie, même via ce lien : sa commission et la rétrocession de l’hôtel s’appliquent.',
 } as const;
 
 export type TranslationKey = keyof typeof fr;
@@ -527,6 +570,45 @@ const ar: Record<TranslationKey, string> = {
   'payouts.invoiceNumber': 'الرقم',
   'payouts.invoiceAmount': 'المبلغ',
   'payouts.invoiceDate': 'صدرت في',
+
+  'register.title': 'تسجيل نشاطي',
+  'register.lead': 'ست معلومات، دون أي وثيقة الآن. ترفع وثائقك لاحقًا من هاتفك.',
+  'register.legalName': 'الاسم القانوني',
+  'register.legalForm': 'الشكل القانوني',
+  'register.legalForm.SARL': 'ش.ذ.م.م',
+  'register.legalForm.SA': 'شركة مساهمة',
+  'register.legalForm.AUTO_ENTREPRENEUR': 'مقاول ذاتي',
+  'register.legalForm.COOPERATIVE': 'تعاونية',
+  'register.contactName': 'اسمك',
+  'register.phone': 'الهاتف',
+  'register.phoneHint': 'بهذا الرقم ستسجل الدخول: اختر الرقم الذي يكون معك.',
+  'register.email': 'البريد الإلكتروني',
+  'register.city': 'المدينة',
+  'register.baseline': 'نسبة الامتلاء الحالية (٪)',
+  'register.baselineHint':
+    'اختياري. تستعمل فقط لقياس ما تجلبه لك المنصة. اتركها فارغة إن كنت لا تعرفها — رقم مخترع يفسد المقارنة.',
+  'register.submit': 'إنشاء حسابي',
+  'register.submitting': 'جارٍ الإنشاء…',
+  'register.doneTitle': 'تم إنشاء الحساب',
+  'register.doneBody': 'سجل الدخول برقمك ثم ارفع وثائقك. تنشر تجاربك بعد التحقق من الملف.',
+  'register.toSignIn': 'لدي حساب بالفعل',
+  'roadsheet.print': 'طباعة الورقة',
+  'roadsheet.export': 'تصدير (CSV)',
+  'nav.shareLink': 'رابطي',
+  'share.title': 'رابط الحجز الخاص بي',
+  'share.lead':
+    'كل حجز يتم عبر هذا الرابط لا يكلفك أي عمولة، على تجاربك أنت. ضعه في نبذتك، على ملصقاتك، في رسائلك.',
+  'share.link': 'رابطك',
+  'share.copy': 'نسخ',
+  'share.copied': 'تم النسخ',
+  'share.perExperience': 'رابط مباشر لكل تجربة',
+  'share.rotate': 'استبدال الرابط',
+  'share.rotateHint': 'يتوقف الرابط القديم فورًا. الحجوزات السابقة تحتفظ بعمولتها الصفرية.',
+  'share.rotateConfirm': 'استبدال الرابط؟ كل ما تمت مشاركته سيتوقف عن العمل.',
+  'share.rate': 'العمولة على هذا الرابط',
+  'share.rateStandard': 'العمولة المعتادة',
+  'share.concierge':
+    'الحجز الذي يقوم به فندق يبقى حجز كونسيرج، حتى عبر هذا الرابط: تُطبَّق عمولته وحصة الفندق.',
 };
 
 const CATALOGUES: Record<ProLocale, Record<TranslationKey, string>> = { fr, ar };

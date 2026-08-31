@@ -37,6 +37,13 @@ COPY --from=pruner /app/out/full/ .
 # workspace tsconfig extends this one.
 COPY --from=pruner /app/tsconfig.base.json ./
 
+# The public site's origin, because the operator's share link (EF-206) points at
+# it and this bundle is served from a different host. A Vite variable is
+# substituted at build time, so it has to be an argument here — supplying it
+# only at runtime would leave the image carrying the default.
+ARG VITE_SITE_URL=http://localhost:3100
+ENV VITE_SITE_URL=$VITE_SITE_URL
+
 RUN pnpm turbo run build --filter=@aslivo/pro
 
 # -----------------------------------------------------------------------------
