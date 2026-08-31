@@ -5,6 +5,10 @@ import type { TravellerLocale } from '@aslivo/seo';
 import { isTravellerLocale } from '@aslivo/seo';
 import { fetchOrder, formatDeparture, formatMoney } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
+import { CancelBookingButton } from '@/components/cancel-booking-button';
+
+/** Lines in these statuses are still a live commitment; the rest are final. */
+const CANCELLABLE_STATUSES = new Set(['PENDING', 'CONFIRMED']);
 
 /**
  * The order, after payment.
@@ -140,6 +144,14 @@ export default async function OrderPage({
             <span>{formatDeparture(line.startsAt, locale)}</span>
             <span>{formatMoney(line.grossAmountCents - line.discountCents, locale)}</span>
             <span className="muted">{line.status}</span>
+            {CANCELLABLE_STATUSES.has(line.status) ? (
+              <CancelBookingButton
+                apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+                orderId={order.orderId}
+                bookingId={line.bookingId}
+                locale={locale}
+              />
+            ) : null}
           </li>
         ))}
       </ul>

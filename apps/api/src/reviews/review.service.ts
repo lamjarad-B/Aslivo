@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { bookings, reviews, vouchers } from '@aslivo/database';
 import {
   canReview,
@@ -129,6 +129,45 @@ export class ReviewService {
   /** Published reviews for one experience, weighted by recency. */
   async summaryForExperience(experienceId: string, now = new Date()): Promise<RatingSummary> {
     return summarise(await this.load(eq(reviews.experienceId, experienceId)), now);
+  }
+
+  /**
+   * The reviews themselves, most recent first — what `summaryForExperience`
+   * deliberately does not return. A number on its own convinces nobody; the
+   * catalogue's own `AggregateRating` markup already carries the average,
+   * and this is the text a reader actually came to compare against it.
+   */
+  async listForExperience(
+    experienceId: string,
+    limit = 20,
+  ): Promise<
+    {
+      id: string;
+      rating: number;
+      title: string | null;
+      body: string | null;
+      submittedAt: Date;
+      operatorReply: string | null;
+      operatorRepliedAt: Date | null;
+    }[]
+  > {
+    return this.db
+      .select({
+        id: reviews.id,
+        rating: reviews.rating,
+        title: reviews.title,
+        body: reviews.body,
+        submittedAt: reviews.submittedAt,
+        operatorReply: reviews.operatorReply,
+        operatorRepliedAt: reviews.operatorRepliedAt,
+      })
+      .from(reviews)
+      // PUBLISHED only, matching `reviews_experience_published_idx` — a
+      // reported review disappears from this list the instant it is reported,
+      // which is the entire reason reporting exists.
+      .where(and(eq(reviews.experienceId, experienceId), eq(reviews.status, 'PUBLISHED')))
+      .orderBy(desc(reviews.submittedAt))
+      .limit(limit);
   }
 
   async summaryForOperator(operatorId: string, now = new Date()): Promise<RatingSummary> {

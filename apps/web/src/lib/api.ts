@@ -201,6 +201,24 @@ export async function fetchRelated(
   );
 }
 
+export interface ReviewItem {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string | null;
+  submittedAt: string;
+  operatorReply: string | null;
+  operatorRepliedAt: string | null;
+}
+
+/** Published reviews for one experience, most recent first. */
+export async function fetchReviews(experienceId: string, visitorIp?: string): Promise<ReviewItem[]> {
+  return (
+    (await get<ReviewItem[]>(`/reviews/experiences/${encodeURIComponent(experienceId)}`, 60, visitorIp)) ??
+    []
+  );
+}
+
 function emptyPage(input: CatalogQuery): CatalogPage {
   return { items: [], page: input.page ?? 1, perPage: 24, total: 0 };
 }

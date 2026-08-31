@@ -33,6 +33,10 @@ export interface CheckoutCopy {
   residentHint: string;
   promo: string;
   promoApply: string;
+  paymentLegend: string;
+  paymentCardIntl: string;
+  paymentCardMa: string;
+  paymentWallet: string;
   total: string;
   submit: string;
   submitting: string;
@@ -71,6 +75,8 @@ export function CheckoutForm({
   const [infants, setInfants] = useState(0);
   const [isResident, setResident] = useState(false);
   const [promoCode, setPromoCode] = useState('');
+  const [paymentMethod, setPaymentMethod] =
+    useState<'CARD_INTL' | 'CARD_MA' | 'WALLET_MA'>('CARD_INTL');
 
   const [quote, setQuote] = useState<Quote>({
     totalCents: initialTotalCents,
@@ -161,7 +167,7 @@ export function CheckoutForm({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          method: 'CARD_INTL',
+          method: paymentMethod,
           returnUrl: `${window.location.origin}/${locale}/commande/${order.orderId}/`,
         }),
       });
@@ -242,6 +248,29 @@ export function CheckoutForm({
           {quote.promotion.reason}
         </p>
       ) : null}
+
+      <fieldset>
+        <legend>{copy.paymentLegend}</legend>
+
+        {(
+          [
+            ['CARD_INTL', copy.paymentCardIntl],
+            ['CARD_MA', copy.paymentCardMa],
+            ['WALLET_MA', copy.paymentWallet],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} htmlFor={`${ids}-pay-${value}`}>
+            <input
+              id={`${ids}-pay-${value}`}
+              type="radio"
+              name="paymentMethod"
+              checked={paymentMethod === value}
+              onChange={() => setPaymentMethod(value)}
+            />{' '}
+            {label}
+          </label>
+        ))}
+      </fieldset>
 
       <fieldset>
         <legend>{copy.name}</legend>

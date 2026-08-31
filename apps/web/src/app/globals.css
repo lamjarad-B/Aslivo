@@ -667,6 +667,64 @@ main.wide {
   color: var(--saffron);
 }
 
+.reviews {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.reviews li {
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+
+.reviews .meta {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.operator-reply {
+  margin-top: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--border);
+  color: var(--ink-soft);
+}
+
+.review-form {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.review-form fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.review-form .rating-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-right: 0.75rem;
+  font-weight: 400;
+}
+
+.review-form textarea {
+  font: inherit;
+  width: 100%;
+  max-width: var(--measure);
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--surface);
+}
+
 .badges {
   list-style: none;
   padding: 0;

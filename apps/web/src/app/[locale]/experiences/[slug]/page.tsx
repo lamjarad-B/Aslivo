@@ -15,6 +15,7 @@ import {
   fetchDepartures,
   fetchExperience,
   fetchRelated,
+  fetchReviews,
   formatDeparture,
   formatDuration,
   formatMoney,
@@ -53,6 +54,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     related: 'Vous aimerez aussi',
     reviews: 'avis',
     noReviews: 'Pas encore d’avis',
+    reviewsTitle: 'Avis des voyageurs',
+    operatorReply: 'Réponse de l’opérateur',
     accessible: 'Accessible en fauteuil roulant',
     pickup: 'Prise en charge à l’hôtel',
     gallery: 'Photographies',
@@ -77,6 +80,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     related: 'You may also like',
     reviews: 'reviews',
     noReviews: 'No reviews yet',
+    reviewsTitle: 'Traveller reviews',
+    operatorReply: 'Operator’s reply',
     accessible: 'Wheelchair accessible',
     pickup: 'Hotel pickup',
     gallery: 'Photographs',
@@ -101,6 +106,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     related: 'También te puede gustar',
     reviews: 'opiniones',
     noReviews: 'Aún sin opiniones',
+    reviewsTitle: 'Opiniones de los viajeros',
+    operatorReply: 'Respuesta del operador',
     accessible: 'Accesible en silla de ruedas',
     pickup: 'Recogida en el hotel',
     gallery: 'Fotografías',
@@ -158,9 +165,10 @@ export default async function ExperiencePage({
   // compliance state.
   if (!experience) notFound();
 
-  const [departures, related] = await Promise.all([
+  const [departures, related, reviews] = await Promise.all([
     fetchDepartures(slug, 2, forFor),
     fetchRelated(slug, locale, forFor),
+    fetchReviews(experience.experienceId, forFor),
   ]);
 
   const copy = COPY[locale];
@@ -405,6 +413,33 @@ export default async function ExperiencePage({
             )}
           </aside>
         </div>
+
+        {reviews.length > 0 ? (
+          <section className="section">
+            <h2>{copy['reviewsTitle']}</h2>
+            <ul className="reviews">
+              {reviews.map((review) => (
+                <li key={review.id}>
+                  <p className="meta">
+                    <span className="rating">
+                      <span className="star" aria-hidden="true">
+                        ★
+                      </span>
+                      {review.rating}
+                    </span>
+                    {review.title ? <strong>{review.title}</strong> : null}
+                  </p>
+                  {review.body ? <p>{review.body}</p> : null}
+                  {review.operatorReply ? (
+                    <p className="operator-reply">
+                      <strong>{copy['operatorReply']}</strong> — {review.operatorReply}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {related.length > 0 ? (
           <section className="section">

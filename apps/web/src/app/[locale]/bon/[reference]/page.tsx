@@ -4,6 +4,7 @@ import type { TravellerLocale } from '@aslivo/seo';
 import { isTravellerLocale } from '@aslivo/seo';
 import { fetchVoucher, formatDeparture, formatDuration } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
+import { ReviewForm } from '@/components/review-form';
 
 /**
  * The voucher.
@@ -181,6 +182,20 @@ export default async function VoucherPage({
       {voucher.scannedAt ? <p className="scanned">{copy['scanned']}</p> : null}
 
       <p className="muted">{copy['offline']}</p>
+
+      {/*
+        Scanning is exactly `canReview`'s eligibility rule server-side, so a
+        voucher that reached this branch is already a booking the API will
+        accept a review for — the form itself still handles a refusal (an
+        existing review, a closed window) rather than assume it.
+      */}
+      {voucher.scannedAt ? (
+        <ReviewForm
+          apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+          bookingReference={voucher.reference}
+          locale={locale}
+        />
+      ) : null}
     </main>
   );
 }

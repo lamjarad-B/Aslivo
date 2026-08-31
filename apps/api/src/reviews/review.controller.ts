@@ -63,6 +63,16 @@ export class ReviewController {
   }
 
   @Public()
+  @Get('experiences/:experienceId')
+  @ApiOperation({ summary: 'Published reviews for one experience, most recent first' })
+  async list(@Param('experienceId') experienceId: string, @ClientIp() clientIp: string) {
+    // Same budget as the summary: the two are read together by the same page.
+    await this.rateLimit.consume('review-summary', clientIp, RATE_LIMITS.reviewSummary);
+
+    return this.reviews.listForExperience(experienceId);
+  }
+
+  @Public()
   @Post(':id/report')
   @HttpCode(202)
   @ApiOperation({ summary: 'Reports a review for moderation' })
