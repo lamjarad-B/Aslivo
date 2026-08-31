@@ -4,9 +4,11 @@ import { eq, sql } from 'drizzle-orm';
 import {
   conciergeBookingSchema,
   conciergeSearchSchema,
+  conciergeVoucherSendSchema,
   type AccessTokenClaims,
   type ConciergeBooking,
   type ConciergeSearch,
+  type ConciergeVoucherSend,
 } from '@aslivo/contracts';
 import {
   AvailabilityRepository,
@@ -32,6 +34,7 @@ import { DATABASE, type Db } from '../database/database.module';
 import { JobDispatcher } from '../queue/job-dispatcher.service';
 import { CashReconciliationJob } from '../admin/cash-reconciliation.job';
 import { InvoicingService } from '../payments/invoicing.service';
+import { VoucherDeliveryJob } from '../voucher/voucher-delivery.job';
 import { ConciergeService } from './concierge.service';
 
 /**
@@ -59,6 +62,7 @@ export class ConciergeController {
     private readonly jobs: JobDispatcher,
     private readonly cash: CashReconciliationJob,
     private readonly invoicing: InvoicingService,
+    private readonly voucherDelivery: VoucherDeliveryJob,
   ) {
     this.availability = new AvailabilityRepository(db);
     this.ledger = new LedgerRepository(db);
@@ -161,7 +165,8 @@ export class ConciergeController {
             phone: body.guest.phone,
             email: body.guest.email ?? null,
             isResident: body.guest.isResident,
-            language: 'fr',
+            language: body.guest.language ?? 'fr',
+            nationality: body.guest.nationality ?? null,
           })
           .returning({ id: customers.id });
 
@@ -222,7 +227,13 @@ export class ConciergeController {
             hotelCommissionCents: commission.hotelCommissionCents,
             operatorAmountCents: commission.operatorAmountCents,
             priceBreakdown: { unitAdultCents: Number(slot.priceAdultCents), pax },
-            customerNote: body.guest.note ?? null,
+            // Room number has no column of its own — it is where the desk finds
+            // the guest again, not part of the price or the trip — so it rides
+            // ahead of the note rather than force a schema change for one field.
+            customerNote:
+              [body.guest.roomNumber ? `Chambre ${body.guest.roomNumber}` : null, body.guest.note]
+                .filter(Boolean)
+                .join(' — ') || null,
             confirmedAt: new Date(),
           })
           .returning({ id: bookings.id, reference: bookings.reference });
@@ -329,6 +340,57 @@ export class ConciergeController {
       await this.availability.releaseHold(hold.holdId).catch(() => undefined);
       throw error;
     }
+  }
+
+  @Post('vouchers/send')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sends the voucher to the guest’s own phone or inbox (EF-236)' })
+  async sendVoucher(
+    @Principal() principal: AccessTokenClaims,
+    @Body(new ZodValidationPipe(conciergeVoucherSendSchema)) body: ConciergeVoucherSend,
+  ) {
+    const hotelId = requireHotel(principal);
+
+    // Scoped to the signed-in establishment through the order the booking
+    // belongs to, the same guard every other route in this controller uses —
+    // a receptionist at one riad must not be able to resend another's guest a
+    // voucher just by guessing a booking id.
+    const [row] = await this.db
+      .select({
+        hotelId: orders.hotelId,
+        phone: customers.phone,
+        email: customers.email,
+        language: customers.language,
+      })
+      .from(bookings)
+      .innerJoin(orders, eq(orders.id, bookings.orderId))
+      .innerJoin(customers, eq(customers.id, bookings.customerId))
+      .where(eq(bookings.id, body.bookingId))
+      .limit(1);
+
+    if (!row || row.hotelId !== hotelId) throw ApiException.notFound('Booking');
+
+    const to = body.channel === 'WHATSAPP' ? row.phone : row.email;
+
+    if (!to) {
+      throw ApiException.validation([
+        {
+          path: 'channel',
+          message:
+            body.channel === 'WHATSAPP'
+              ? 'Aucun numéro de téléphone enregistré pour ce client.'
+              : 'Aucun courriel enregistré pour ce client.',
+        },
+      ]);
+    }
+
+    const outcome = await this.voucherDelivery.sendTo(body.bookingId, body.channel, to, row.language);
+
+    if (outcome.status === 'FAILED') {
+      throw new ApiException('CHANGE_NOT_ALLOWED', outcome.error);
+    }
+
+    return { status: outcome.status };
   }
 }
 

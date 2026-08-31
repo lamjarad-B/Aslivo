@@ -53,6 +53,8 @@ interface Props {
   apiUrl: string;
   copy: CheckoutCopy;
   initialTotalCents: number;
+  /** Set when an establishment's embedded widget linked here (EF-239). */
+  widgetSlug?: string;
 }
 
 interface Quote {
@@ -67,6 +69,7 @@ export function CheckoutForm({
   apiUrl,
   copy,
   initialTotalCents,
+  widgetSlug,
 }: Props): React.ReactElement {
   const ids = useId();
 
@@ -140,6 +143,7 @@ export function CheckoutForm({
             ...(form.get('note') ? { note: String(form.get('note')) } : {}),
           },
           source: 'DIRECT',
+          ...(widgetSlug ? { widgetSlug } : {}),
           ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
           // Generated here, so a traveller whose connection drops as they
           // submit and presses the button again gets their original order back

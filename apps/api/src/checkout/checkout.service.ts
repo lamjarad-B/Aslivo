@@ -69,11 +69,14 @@ export class CheckoutService {
     const existing = await this.findByIdempotencyKey(input.idempotencyKey);
     if (existing) return existing;
 
+    const hotelId = input.widgetSlug ? await this.resolveWidgetHotel(input.widgetSlug) : null;
+
     const basket = await this.pricing.price({
       lines: input.lines,
       isResident: input.traveller.isResident,
       ...(input.promoCode ? { promoCode: input.promoCode } : {}),
       ...(input.operatorLinkId ? { viaOperatorId: input.operatorLinkId } : {}),
+      ...(hotelId ? { channel: 'WIDGET' as const } : {}),
     });
 
     // A code the traveller typed and that does not apply is refused loudly
@@ -101,7 +104,7 @@ export class CheckoutService {
     }
 
     try {
-      return await this.write(input, basket, held.holds);
+      return await this.write(input, basket, held.holds, hotelId);
     } catch (error) {
       // The seats must come back now rather than at the reaper's next pass: the
       // traveller is still on the page and will try again, and their own seats
@@ -121,10 +124,35 @@ export class CheckoutService {
     }
   }
 
+  /**
+   * The establishment behind a widget slug, or null.
+   *
+   * A slug that names no hotel, one that is suspended, or one whose widget is
+   * switched off resolves to null rather than refusing the order: the traveller
+   * is on the public checkout page and their booking is perfectly valid — only
+   * the attribution is not. Refusing here would turn a stale embed on a
+   * hotel's own website into an outage for the traveller.
+   */
+  private async resolveWidgetHotel(slug: string): Promise<string | null> {
+    const rows = await this.db.execute<{ id: string }>(sql`
+      SELECT id FROM hotels
+      WHERE access_slug = ${slug} AND status = 'ACTIVE' AND widget_enabled = true
+      LIMIT 1
+    `);
+
+    if (!rows[0]) {
+      this.logger.warn({ slug }, 'Checkout carried a widget slug that resolves to no live widget');
+      return null;
+    }
+
+    return rows[0].id;
+  }
+
   private async write(
     input: CreateOrder,
     basket: PricedBasket,
     holds: { slotId: string; holdId: string }[],
+    hotelId: string | null,
   ): Promise<OrderView> {
     const holdBySlot = new Map(holds.map((hold) => [hold.slotId, hold.holdId]));
 
@@ -153,13 +181,21 @@ export class CheckoutService {
 
       const reference = referenceRows[0]!.reference;
 
+      // A widget booking is a hotel's booking, and the source says so as well
+      // as the channel: `source` answers "where did this traveller come from",
+      // which the marketing cost-per-booking query groups on, and an
+      // establishment's embed is not the platform's own direct traffic.
+      const channel = hotelId ? 'WIDGET' : 'WEB';
+      const source = hotelId ? 'HOTEL' : input.source;
+
       const orderRows = await tx.execute<{ id: string }>(sql`
         INSERT INTO orders (
-          reference, customer_id, source, channel, status, currency_displayed,
+          reference, customer_id, source, channel, hotel_id, status, currency_displayed,
           gross_amount_cents, discount_amount_cents, idempotency_key, promotion_id
         )
         VALUES (
-          ${reference}, ${customerId}, ${input.source}::booking_source, 'WEB',
+          ${reference}, ${customerId}, ${source}::booking_source,
+          ${channel}::booking_channel, ${hotelId},
           -- PENDING, and it stays PENDING until money moves. An order counted
           -- as sold before it is paid inflates every figure the platform
           -- reports about itself.
@@ -193,7 +229,7 @@ export class CheckoutService {
             -- time, and one code for the whole order could be presented twice.
             ${`${reference}-${index + 1}`},
             ${resolved.experienceId}, ${resolved.operatorId}, ${resolved.slotId}, ${customerId},
-            'PENDING', 'WEB', ${priced.rateBps},
+            'PENDING', ${channel}::booking_channel, ${priced.rateBps},
             ${resolved.adults}, ${resolved.children}, ${resolved.infants},
             ${resolved.grossAmountCents}, ${priced.commissionCents}, 0,
             ${priced.operatorAmountCents},

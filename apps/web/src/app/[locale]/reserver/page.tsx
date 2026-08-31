@@ -144,6 +144,11 @@ export default async function CheckoutPage({
   const slotId = typeof query['slot'] === 'string' ? query['slot'] : undefined;
   if (!slotId) notFound();
 
+  // Set by an establishment's embedded widget, which links here rather than
+  // booking in place. Attribution only — the rate is the standard online one
+  // either way — so an absent or stale value changes nothing for the traveller.
+  const widgetSlug = typeof query['w'] === 'string' ? query['w'] : undefined;
+
   const copy = COPY[locale];
   const ui = messages[locale];
 
@@ -186,6 +191,7 @@ export default async function CheckoutPage({
         <CheckoutForm
           slotId={slotId}
           locale={locale}
+          {...(widgetSlug ? { widgetSlug } : {})}
           // The browser's view of the API, not the renderer's: this component
           // runs on the visitor's machine, where the Docker service name
           // resolves to nothing.

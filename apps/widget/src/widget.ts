@@ -164,7 +164,7 @@ async function mount(script: HTMLScriptElement): Promise<void> {
       `${API_ORIGIN}/api/v1/widget/${encodeURIComponent(slug)}/offer?horizonDays=21&pax=2`,
     );
 
-    render(root, config, offers, locale);
+    render(root, config, offers, locale, slug);
   } catch {
     setStatus(root, COPY[locale].error, true);
   }
@@ -185,7 +185,13 @@ function setStatus(root: HTMLElement, message: string, isError: boolean): void {
   root.appendChild(status);
 }
 
-function render(root: HTMLElement, config: WidgetConfig, offers: OfferRow[], locale: Locale): void {
+function render(
+  root: HTMLElement,
+  config: WidgetConfig,
+  offers: OfferRow[],
+  locale: Locale,
+  slug: string,
+): void {
   const copy = COPY[locale];
   root.innerHTML = '';
 
@@ -215,7 +221,7 @@ function render(root: HTMLElement, config: WidgetConfig, offers: OfferRow[], loc
     list.className = 'aw-list';
 
     for (const offer of offers) {
-      list.appendChild(renderItem(offer, locale, copy));
+      list.appendChild(renderItem(offer, locale, copy, slug));
     }
 
     root.appendChild(list);
@@ -227,7 +233,7 @@ function render(root: HTMLElement, config: WidgetConfig, offers: OfferRow[], loc
   root.appendChild(footer);
 }
 
-function renderItem(offer: OfferRow, locale: Locale, copy: Copy): HTMLLIElement {
+function renderItem(offer: OfferRow, locale: Locale, copy: Copy, slug: string): HTMLLIElement {
   const item = document.createElement('li');
   item.className = 'aw-item';
 
@@ -249,7 +255,13 @@ function renderItem(offer: OfferRow, locale: Locale, copy: Copy): HTMLLIElement 
 
   const link = document.createElement('a');
   link.className = 'aw-book';
-  link.href = `${WEB_ORIGIN}/${locale}/reserver/?slot=${encodeURIComponent(offer.slot_id)}`;
+  // The slug travels with the link, because the booking completes on the
+  // traveller site rather than here — by then the origin this widget
+  // authenticates with is gone, and this is all that says the booking came
+  // from an establishment's own page rather than an organic search.
+  link.href =
+    `${WEB_ORIGIN}/${locale}/reserver/?slot=${encodeURIComponent(offer.slot_id)}` +
+    `&w=${encodeURIComponent(slug)}`;
   // A new tab, not the same one: the guest is reading the hotel's own page,
   // and completing a booking should not navigate them away from it.
   link.target = '_blank';

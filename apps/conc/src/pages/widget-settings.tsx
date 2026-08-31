@@ -11,6 +11,18 @@ import { fetchWidgetSettings, updateWidgetSettings } from '@/lib/establishment-a
  * is no session. What is entered here is therefore not decoration: an origin
  * left off this list is a domain the widget will refuse to run on.
  */
+/**
+ * `apps/widget` builds to a single `widget.js`; the address it is served from
+ * is a deployment decision (not yet wired into the production compose file),
+ * so this is a build-time setting rather than a discovered value.
+ */
+const WIDGET_SCRIPT_URL =
+  (import.meta.env['VITE_WIDGET_URL'] as string | undefined) ?? 'https://widget.aslivo.ma/widget.js';
+
+function embedSnippet(accessSlug: string): string {
+  return `<script src="${WIDGET_SCRIPT_URL}" data-slug="${accessSlug}"></script>`;
+}
+
 export function WidgetSettingsPage() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ['widget-settings'], queryFn: fetchWidgetSettings });
@@ -22,6 +34,7 @@ export function WidgetSettingsPage() {
   const [logoUrl, setLogoUrl] = useState('');
   const [locale, setLocale] = useState<'fr' | 'en' | 'es'>('fr');
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // Populated once the read arrives, rather than as `defaultValue` on each
   // field: the query can resolve after this component has already mounted.
@@ -75,6 +88,33 @@ export function WidgetSettingsPage() {
       <p className="muted">
         Adresse de votre widget : <strong>{settings.data.accessSlug}</strong>
       </p>
+
+      {/*
+        The one thing on this screen a hotelier actually comes back to copy —
+        `accessSlug` never changes once assigned, but until this existed
+        nowhere on the page turned it into the tag a webmaster can paste.
+      */}
+      <div className="panel">
+        <p className="muted">
+          Collez cette ligne dans le site de votre établissement, à l’endroit où le widget doit
+          apparaître :
+        </p>
+        <pre>
+          <code>{embedSnippet(settings.data.accessSlug)}</code>
+        </pre>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            void navigator.clipboard.writeText(embedSnippet(settings.data.accessSlug)).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 3000);
+            });
+          }}
+        >
+          {copied ? 'Copié !' : 'Copier'}
+        </button>
+      </div>
 
       <form
         onSubmit={(event) => {

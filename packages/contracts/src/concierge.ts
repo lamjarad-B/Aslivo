@@ -55,6 +55,16 @@ export const conciergeGuestSchema = z.object({
   note: z.string().trim().max(500).optional(),
   /** Drives resident pricing from Phase 17; captured from V1 regardless. */
   isResident: z.boolean().default(false),
+  /**
+   * Optional, same as everything below. A guide reads this out at the
+   * meeting point in the language it names; the concierge desk has no reason
+   * to force the question when the receptionist and the guest already share
+   * one, so this defaults to the desk's own language rather than blocking.
+   */
+  language: z.enum(['fr', 'en', 'ar', 'es']).optional(),
+  nationality: z.string().trim().max(80).optional(),
+  /** So the porter or the front desk can find the guest again after booking. */
+  roomNumber: z.string().trim().max(20).optional(),
 });
 
 /**
@@ -96,3 +106,5 @@ export const conciergeVoucherSendSchema = z.object({
   bookingId: z.string().uuid(),
   channel: z.enum(['WHATSAPP', 'EMAIL']),
 });
+
+export type ConciergeVoucherSend = z.infer<typeof conciergeVoucherSendSchema>;

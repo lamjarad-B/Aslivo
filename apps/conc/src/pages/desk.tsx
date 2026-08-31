@@ -169,6 +169,9 @@ function BookingPanel({
             fullName: String(form.get('fullName') ?? ''),
             phone: String(form.get('phone') ?? ''),
             ...(form.get('email') ? { email: String(form.get('email')) } : {}),
+            ...(form.get('language') ? { language: String(form.get('language')) } : {}),
+            ...(form.get('nationality') ? { nationality: String(form.get('nationality')) } : {}),
+            ...(form.get('roomNumber') ? { roomNumber: String(form.get('roomNumber')) } : {}),
             isResident: false,
           },
           paymentMethod: method,
@@ -213,10 +216,12 @@ function BookingPanel({
         }}
       >
         {/*
-          Three fields, and only two required. A name because the guide calls it
-          out at the meeting point, a phone because something will go wrong and
+          Two required, the rest optional. A name because the guide calls it out
+          at the meeting point, a phone because something will go wrong and
           somebody will need to call. A receptionist who has to ask a guest for
-          their nationality before booking stops using the tool.
+          their nationality before booking stops using the tool — so language,
+          nationality and room number (EF-233) are here to capture when the
+          receptionist already has them at hand, never to hold up the booking.
         */}
         <label htmlFor="fullName">Nom du client</label>
         <input id="fullName" name="fullName" autoComplete="off" required />
@@ -226,6 +231,21 @@ function BookingPanel({
 
         <label htmlFor="email">Courriel (pour le bon)</label>
         <input id="email" name="email" type="email" autoComplete="off" />
+
+        <label htmlFor="language">Langue du guide</label>
+        <select id="language" name="language" defaultValue="">
+          <option value="">—</option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+          <option value="ar">العربية</option>
+        </select>
+
+        <label htmlFor="nationality">Nationalité</label>
+        <input id="nationality" name="nationality" autoComplete="off" />
+
+        <label htmlFor="roomNumber">Chambre</label>
+        <input id="roomNumber" name="roomNumber" autoComplete="off" />
 
         <fieldset>
           <legend>Règlement</legend>

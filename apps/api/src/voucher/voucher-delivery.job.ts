@@ -4,7 +4,7 @@ import { loadApiEnv } from '@aslivo/config';
 import { bookings, customers, vouchers } from '@aslivo/database';
 import { OBJECT_STORAGE, type ObjectStorage } from '@aslivo/integrations';
 import { DATABASE, type Db } from '../database/database.module';
-import { NotificationService } from '../notifications/notification.service';
+import { NotificationService, type NotificationOutcome } from '../notifications/notification.service';
 import { VoucherPdfService } from './voucher-pdf.service';
 import { VoucherService } from './voucher.service';
 
@@ -39,10 +39,6 @@ export class VoucherDeliveryJob {
   }
 
   async run(bookingId: string): Promise<{ delivered: boolean }> {
-    // Idempotent: a booking has exactly one voucher. A retry must not mint a
-    // second short code and invalidate the one already in the customer's inbox.
-    const voucher = await this.vouchers.issue(bookingId);
-
     const [recipient] = await this.db
       .select({ email: customers.email, language: customers.language })
       .from(bookings)
@@ -52,12 +48,41 @@ export class VoucherDeliveryJob {
 
     if (!recipient?.email) {
       // A booking taken at a hotel desk may carry no email. The voucher still
-      // exists and the concierge prints it; there is simply nothing to send.
+      // exists and the concierge prints it, or sends it over WhatsApp instead
+      // (`sendTo`) — there is simply nothing for the automatic path to send.
+      await this.vouchers.issue(bookingId);
       this.logger.log({ bookingId }, 'Voucher issued but no email on file');
       return { delivered: false };
     }
 
-    const locale = recipient.language === 'en' ? 'en' : 'fr';
+    const outcome = await this.sendTo(bookingId, 'EMAIL', recipient.email, recipient.language);
+
+    // A retryable failure must reach BullMQ as a throw, or the job is marked
+    // complete and the customer never receives their voucher.
+    if (outcome.status === 'FAILED' && outcome.retryable) {
+      throw new Error(`Voucher delivery failed for ${bookingId}: ${outcome.error}`);
+    }
+
+    return { delivered: outcome.status === 'SENT' };
+  }
+
+  /**
+   * Sends (or resends) the voucher to a specific address, on a channel the
+   * caller chose (EF-236) — the concierge desk, whose guest usually has a
+   * phone and no email at all, the automatic path above never reaches.
+   */
+  async sendTo(
+    bookingId: string,
+    channel: 'EMAIL' | 'WHATSAPP',
+    to: string,
+    preferredLanguage: string,
+  ): Promise<NotificationOutcome> {
+    // Idempotent: a booking has exactly one voucher. A retry, or a second
+    // channel, must not mint a new short code and invalidate the one already
+    // sent.
+    const voucher = await this.vouchers.issue(bookingId);
+
+    const locale = preferredLanguage === 'en' ? 'en' : 'fr';
     const data = await this.vouchers.documentData(bookingId, locale);
 
     if (!data) throw new Error(`Voucher data missing for booking ${bookingId}`);
@@ -131,15 +156,19 @@ export class VoucherDeliveryJob {
       link,
     });
 
-    const outcome = await this.notifications.send({
-      dedupeKey: `booking:${bookingId}:VOUCHER`,
+    // A dedupe key per channel: WhatsApp and email are two different promises
+    // to the guest ("it's on your phone" vs "it's in your inbox"), and sending
+    // one must not silently skip the other because the automatic path already
+    // claimed the bare `VOUCHER` key.
+    return this.notifications.send({
+      dedupeKey: `booking:${bookingId}:VOUCHER:${channel}`,
       recipientType: 'CUSTOMER',
       recipientId: null,
       bookingId,
       type: 'VOUCHER',
-      channel: 'EMAIL',
+      channel,
       message: {
-        to: recipient.email,
+        to,
         subject: body.subject,
         text: body.text,
         attachments: [
@@ -151,14 +180,6 @@ export class VoucherDeliveryJob {
         ],
       },
     });
-
-    // A retryable failure must reach BullMQ as a throw, or the job is marked
-    // complete and the customer never receives their voucher.
-    if (outcome.status === 'FAILED' && outcome.retryable) {
-      throw new Error(`Voucher delivery failed for ${bookingId}: ${outcome.error}`);
-    }
-
-    return { delivered: outcome.status === 'SENT' };
   }
 }
 

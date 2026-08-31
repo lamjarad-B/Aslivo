@@ -71,6 +71,14 @@ export interface PriceBasketInput {
   promoCode?: string;
   /** The operator whose share link brought the traveller here, if any. */
   viaOperatorId?: string;
+  /**
+   * `WIDGET` when an establishment's embed sent the traveller here.
+   *
+   * Both rates are the standard online one — a widget booking earns no rebate,
+   * the subscription having already paid for that channel — so this changes
+   * what the line records, not what anybody is charged.
+   */
+  channel?: 'WEB' | 'WIDGET';
   now?: Date;
 }
 
@@ -83,6 +91,7 @@ export class CheckoutPricingService {
 
   async price(input: PriceBasketInput): Promise<PricedBasket> {
     const now = input.now ?? new Date();
+    const channel = input.channel ?? 'WEB';
 
     // Structural validity first — an empty basket, two lines on one departure,
     // more lines than an order may carry — before any database work.
@@ -98,7 +107,7 @@ export class CheckoutPricingService {
           infants: line.infants,
         }),
         grossAmountCents: 0,
-        channel: 'WEB' as const,
+        channel,
         viaOperatorOwnLink: false,
       })),
     );
@@ -120,7 +129,7 @@ export class CheckoutPricingService {
       slotId: line.slotId,
       pax: line.pax,
       grossAmountCents: line.grossAmountCents,
-      channel: 'WEB' as const,
+      channel,
       // Zero commission applies to the operator's *own* link, per line. A cart
       // entered through operator A's link containing operator B's experience
       // pays B's full rate — which is RG-203, and the reason the flag is
@@ -142,7 +151,11 @@ export class CheckoutPricingService {
       {
         standardRateBps: STANDARD_RATE_BPS,
         conciergeRateBps: CONCIERGE_RATE_BPS,
-        // No establishment is involved on the web channel, so no rebate.
+        // No rebate on either channel this service prices. On the web there is
+        // no establishment at all; on a widget there is one, but nobody at that
+        // establishment recommended anything — the subscription is what pays
+        // for that channel, and a rebate on top would pay twice for one
+        // acquisition.
         hotelRebateBps: 0,
       },
       discountCents,
