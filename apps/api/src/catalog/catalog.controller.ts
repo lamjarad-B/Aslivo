@@ -21,6 +21,7 @@ import {
   CatalogService,
   type CatalogCard,
   type CatalogCategory,
+  type DisplayCurrency,
   type CatalogDetail,
   type CatalogPage,
   type Departure,
@@ -102,6 +103,17 @@ export class CatalogController {
     await this.rateLimit.consume('catalog-related', clientIp, RATE_LIMITS.catalogPublic);
 
     return this.catalog.related(parseSlug(slug), query.lang, query.limit);
+  }
+
+  @Get('currencies')
+  @ApiOperation({ summary: 'Currencies prices may be displayed in (EF-165, RG-164)' })
+  // Cached hard, and deliberately: rates are entered by hand and move on the
+  // scale of a week, so an hour of staleness costs nothing while a request per
+  // page view for four numbers costs every visitor.
+  @Header('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400')
+  async currencies(@ClientIp() clientIp: string): Promise<DisplayCurrency[]> {
+    await this.rateLimit.consume('catalog-currencies', clientIp, RATE_LIMITS.catalogPublic);
+    return this.catalog.displayCurrencies();
   }
 
   @Get('categories')

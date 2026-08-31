@@ -269,6 +269,25 @@ export async function fetchCategories(
   return (await get<CatalogCategory[]>(`/catalog/categories?lang=${lang}`, 3600, visitorIp)) ?? [];
 }
 
+export interface DisplayCurrency {
+  currency: string;
+  referenceRate: number;
+  marginBps: number;
+  updatedAt: string;
+}
+
+/**
+ * Currencies the site may show prices in (EF-165).
+ *
+ * Cached for an hour. Rates are entered by hand and move on the scale of a
+ * week; a request per page view for four numbers would be paid for by every
+ * visitor. An empty list is the correct answer when every rate has gone stale,
+ * and the site then quotes dirhams — which is what it charges.
+ */
+export async function fetchCurrencies(visitorIp?: string): Promise<DisplayCurrency[]> {
+  return (await get<DisplayCurrency[]>('/catalog/currencies', 3600, visitorIp)) ?? [];
+}
+
 export interface EditorialSummary {
   slug: string;
   filterValue: string;

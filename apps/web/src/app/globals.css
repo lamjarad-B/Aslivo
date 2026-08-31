@@ -1538,3 +1538,41 @@ main.wide {
   margin-top: 0.3rem;
   color: var(--clay-deep);
 }
+
+/* -----------------------------------------------------------------------------
+ * Displayed currency (EF-165, RG-164)
+ *
+ * Below the content and above the footer: it is a reading aid, not a price
+ * control, and the dirham figure it annotates is the one that is charged.
+ * -------------------------------------------------------------------------- */
+
+.currency-switch {
+  max-width: var(--container);
+  margin: 2rem auto 0;
+  padding: 0 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.currency-switch select {
+  min-height: 44px;
+}
+
+.currency-terms {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+/* The conversion is secondary to the dirham price beside it, and reads that
+   way: lighter, smaller, never bold. It is not a second price. */
+.converted {
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}

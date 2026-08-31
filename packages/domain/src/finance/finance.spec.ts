@@ -9,7 +9,9 @@ import {
 import {
   DEFAULT_POLICY,
   PLATFORM_MINIMUM_HOURS,
+  FX_RATE_MAX_AGE_DAYS,
   convertForDisplay,
+  isRateFresh,
   evaluateCancellation,
   validatePolicy,
   type CancellationRequest,
@@ -288,6 +290,24 @@ describe('currency display', () => {
   it('always settles in dirhams', () => {
     expect(convertForDisplay(62_000, 'USD', 0.1, 250).settlementCurrency).toBe('MAD');
     expect(convertForDisplay(62_000, 'USD', 0.1, 250).settlementCents).toBe(62_000);
+  });
+
+  it('offers a rate confirmed inside the window, and stops at its edge', () => {
+    const now = new Date('2026-08-31T12:00:00Z');
+    const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000);
+
+    expect(isRateFresh(daysAgo(0), now)).toBe(true);
+    expect(isRateFresh(daysAgo(FX_RATE_MAX_AGE_DAYS), now)).toBe(true);
+    expect(isRateFresh(daysAgo(FX_RATE_MAX_AGE_DAYS + 0.01), now)).toBe(false);
+  });
+
+  it('refuses a rate stamped in the future', () => {
+    const now = new Date('2026-08-31T12:00:00Z');
+
+    // Clock skew, or a bad import. Either way not a number to quote prices
+    // from, and treating it as the freshest rate on file is the worst possible
+    // reading of it.
+    expect(isRateFresh(new Date(now.getTime() + 3_600_000), now)).toBe(false);
   });
 
   it('rounds the displayed amount up', () => {

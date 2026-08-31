@@ -87,7 +87,12 @@ export function ExperienceCard({
 
             <span className="price">
               <span className="from">{copy['from']} </span>
-              <strong>{formatMoney(card.fromPriceCents, locale)}</strong>
+              {/* data-mad: the currency switch annotates these, and reads the
+                  figure from the attribute rather than parsing three locales
+                  of formatted text back out of the DOM. */}
+              <strong data-mad={card.fromPriceCents}>
+                {formatMoney(card.fromPriceCents, locale)}
+              </strong>
               <span className="from">
                 {' '}
                 {card.priceBasis === 'PER_GROUP' ? copy['perGroup'] : copy['perPerson']}

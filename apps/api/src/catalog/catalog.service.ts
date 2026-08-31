@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import type { CatalogDepartures, CatalogSearch, TravellerLanguage } from '@aslivo/contracts';
-import { quote, type PriceBreakdown, type PricingRule } from '@aslivo/domain';
+import { FX_RATE_MAX_AGE_DAYS, quote, type PriceBreakdown, type PricingRule } from '@aslivo/domain';
 import { buildImageSources } from '@aslivo/integrations';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
@@ -182,6 +182,23 @@ const ORDERINGS: Record<CatalogSearch['sort'], SQL> = {
 };
 
 /** One filterable category, with what is actually for sale in it. */
+/**
+ * A currency the site will display prices in (EF-165, RG-164).
+ *
+ * Everything is charged and settled in dirhams; this is presentation. The rate
+ * and its margin travel together and are both shown, because a hidden exchange
+ * margin is a fee by another name and the whole proposition is that the price
+ * shown is the price paid.
+ */
+export interface DisplayCurrency {
+  currency: string;
+  /** Units of the target currency for one dirham, before margin. */
+  referenceRate: number;
+  marginBps: number;
+  /** When a person last set it, so a page can say how current it is. */
+  updatedAt: string;
+}
+
 export interface CatalogCategory {
   slug: string;
   name: string;
@@ -243,6 +260,38 @@ export class CatalogService {
    * category with no listings behind it is a dead end a reader has to discover
    * by clicking, so this counts what is actually bookable and drops the rest.
    */
+  /**
+   * Currencies the site may show prices in, with their rate and margin.
+   *
+   * Stale rates are not returned at all. They are entered by hand, so one that
+   * has not been looked at in a fortnight is a number nobody has confirmed —
+   * and a converted price computed from it looks exactly as authoritative on
+   * the page as a good one. Offering nothing makes the site quote dirhams,
+   * which is what it charges.
+   */
+  async displayCurrencies(): Promise<DisplayCurrency[]> {
+    const rows = await this.db.execute<{
+      currency: string;
+      reference_rate: string;
+      margin_bps: number;
+      updated_at: string;
+    }>(sql`
+      SELECT currency, reference_rate, margin_bps, updated_at
+      FROM fx_rates
+      WHERE enabled
+        AND updated_at <= now()
+        AND updated_at > now() - make_interval(days => ${FX_RATE_MAX_AGE_DAYS})
+      ORDER BY currency
+    `);
+
+    return rows.map((row) => ({
+      currency: row.currency,
+      referenceRate: Number(row.reference_rate),
+      marginBps: Number(row.margin_bps),
+      updatedAt: new Date(row.updated_at).toISOString(),
+    }));
+  }
+
   async categories(lang: TravellerLanguage): Promise<CatalogCategory[]> {
     const rows = await this.db.execute<{
       slug: string;

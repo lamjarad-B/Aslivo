@@ -109,6 +109,26 @@ export interface DisplayPrice {
  * Rounded up: rounding down would leave the platform short of the settlement
  * amount by a centime on some conversions, and that gap accumulates.
  */
+/**
+ * How old a reference rate may be and still be shown.
+ *
+ * Fourteen days. Rates are entered by hand in the back office, so this is the
+ * interval within which somebody is expected to look at them; past it the
+ * currency stops being offered rather than being converted at a number nobody
+ * has checked since. A stale converted price is worse than none at all,
+ * because on the page it looks exactly as authoritative as a good one.
+ */
+export const FX_RATE_MAX_AGE_DAYS = 14;
+
+/** Whether a rate entered at `updatedAt` may still be displayed. */
+export function isRateFresh(updatedAt: Date, now: Date): boolean {
+  const age = now.getTime() - updatedAt.getTime();
+
+  // A rate stamped in the future is not fresh, it is wrong: a clock skew or a
+  // bad import, and either way not something to quote prices from.
+  return age >= 0 && age <= FX_RATE_MAX_AGE_DAYS * 86_400_000;
+}
+
 export function convertForDisplay(
   settlementCents: number,
   targetCurrency: string,

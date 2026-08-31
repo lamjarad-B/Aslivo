@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ import {
   type PromotionCreate,
   type ReviewModeration,
 } from '@aslivo/contracts';
-import { auditLog, hotels, marketingSpend, operators } from '@aslivo/database';
+import { auditLog, fxRates, hotels, marketingSpend, operators } from '@aslivo/database';
 import {
   channelExceedsCeiling,
   costPerBookingCents,
@@ -71,6 +71,32 @@ const hotelStatusSchema = z.object({
 const hotelBillingSchema = z.object({
   billingModel: z.enum(['COMMISSION_REBATE', 'SUBSCRIPTION']),
   rebateRateBps: z.number().int().min(0).max(10_000).optional(),
+});
+
+/**
+ * A displayed-currency rate (EF-165, RG-164).
+ *
+ * The margin is required rather than defaulted. A rate saved with no explicit
+ * margin is a rate whose margin somebody has to go and look up, and RG-164 says
+ * it is shown to the customer — so it is a number an operator of this form has
+ * to have decided, every time.
+ */
+const fxRateSchema = z.object({
+  currency: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{3}$/, 'Code ISO 4217 à trois lettres attendu')
+    .refine((value) => value !== 'MAD', 'Le dirham est la devise de règlement'),
+  // Units of the target currency for one dirham. Sent as a string so the
+  // decimal that reaches the numeric column is the one that was typed.
+  referenceRate: z
+    .string()
+    .trim()
+    .regex(/^d+(.d{1,6})?$/, 'Taux décimal attendu, six décimales au plus')
+    .refine((value) => Number(value) > 0, 'Le taux doit être positif'),
+  marginBps: z.number().int().min(0).max(1000),
+  enabled: z.boolean().default(true),
 });
 
 const marketingSpendSchema = z.object({
@@ -434,6 +460,102 @@ export class AdminController {
       daysRemaining: row.days_remaining === null ? null : Number(row.days_remaining),
       experiencesAtRisk: Number(row.at_risk),
     }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Displayed currencies
+  // ---------------------------------------------------------------------------
+
+  @Get('fx-rates')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'Displayed-currency rates and their margins (EF-165)' })
+  async listFxRates() {
+    const rows = await this.db.select().from(fxRates).orderBy(fxRates.currency);
+
+    return rows.map((row) => ({
+      currency: row.currency,
+      referenceRate: row.referenceRate,
+      marginBps: row.marginBps,
+      enabled: row.enabled,
+      updatedAt: row.updatedAt,
+    }));
+  }
+
+  /**
+   * Sets the rate for one currency (EF-165, RG-164).
+   *
+   * A PUT, and an upsert, because there is exactly one live rate per currency:
+   * the history of what was displayed is not the record that matters
+   * afterwards — what a customer was charged is in dirhams on their booking.
+   *
+   * Audited like every other back-office change. A rate is a commercial
+   * commitment that moves the price shown to every visitor, so who set it and
+   * when is not a detail.
+   */
+  @Put('fx-rates/:currency')
+  @RequireRoles('ADMIN')
+  @ApiOperation({ summary: 'Sets a displayed-currency rate and its margin (RG-164)' })
+  async setFxRate(
+    @Principal() principal: AccessTokenClaims,
+    @Param('currency') currency: string,
+    @Body(new ZodValidationPipe(fxRateSchema)) body: z.infer<typeof fxRateSchema>,
+  ) {
+    // The path names the resource; the body must agree with it. Accepting a
+    // body that disagreed would let one call edit a currency the URL — and so
+    // the audit entry — says it did not.
+    if (currency.toUpperCase() !== body.currency) {
+      throw ApiException.validation([
+        { path: 'currency', message: 'Le code dans l’adresse et dans le corps doivent coïncider' },
+      ]);
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [before] = await tx
+        .select({ referenceRate: fxRates.referenceRate, marginBps: fxRates.marginBps })
+        .from(fxRates)
+        .where(eq(fxRates.currency, body.currency))
+        .limit(1);
+
+      await tx
+        .insert(fxRates)
+        .values({
+          currency: body.currency,
+          referenceRate: body.referenceRate,
+          marginBps: body.marginBps,
+          enabled: body.enabled,
+          updatedBy: principal.sub,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: fxRates.currency,
+          set: {
+            referenceRate: body.referenceRate,
+            marginBps: body.marginBps,
+            enabled: body.enabled,
+            updatedBy: principal.sub,
+            // Refreshed on every save, including one that changes nothing:
+            // confirming a rate is still right is exactly what keeps it out of
+            // the staleness window, and it is a real act.
+            updatedAt: new Date(),
+          },
+        });
+
+      await tx.insert(auditLog).values({
+        actorId: principal.sub,
+        actorType: 'ADMIN',
+        action: 'FX_RATE_SET',
+        entityType: 'fx_rate',
+        entityId: null,
+        diff: {
+          currency: body.currency,
+          rate: { from: before?.referenceRate ?? null, to: body.referenceRate },
+          marginBps: { from: before?.marginBps ?? null, to: body.marginBps },
+          enabled: body.enabled,
+        },
+      });
+
+      return { currency: body.currency, updated: true };
+    });
   }
 
   // ---------------------------------------------------------------------------

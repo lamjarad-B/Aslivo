@@ -433,7 +433,9 @@ export default async function ExperiencePage({
           <aside className="booking-panel" aria-labelledby="departs">
             <p className="price">
               <span className="from">{copy['from']} </span>
-              <strong>{formatMoney(experience.fromPriceCents, locale)}</strong>
+              <strong data-mad={experience.fromPriceCents}>
+                {formatMoney(experience.fromPriceCents, locale)}
+              </strong>
               <span className="from">
                 {' '}
                 {experience.priceBasis === 'PER_GROUP' ? copy['forGroup'] : copy['perPerson']}
@@ -465,7 +467,9 @@ export default async function ExperiencePage({
 
                     <span>
                       <span className="price">
-                        <strong>{formatMoney(departure.totalCents, locale)}</strong>
+                        <strong data-mad={departure.totalCents}>
+                          {formatMoney(departure.totalCents, locale)}
+                        </strong>
                       </span>
                       <br />
                       <Link

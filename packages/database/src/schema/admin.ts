@@ -1,11 +1,14 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
+  char,
   check,
   date,
   index,
   inet,
   integer,
   jsonb,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -172,5 +175,37 @@ export const marketingSpend = pgTable(
     // one channel would be summed, doubling the spend and making the channel
     // look twice as expensive as it is. Drizzle cannot express EXCLUDE, so the
     // constraint is written by hand there.
+  ],
+);
+
+/**
+ * Displayed currencies (EF-165, RG-164).
+ *
+ * Entered by a person in the back office, never fetched from a feed: a
+ * displayed price is a commercial commitment, and the margin over the reference
+ * rate is a pricing decision the interface is required to show. `updatedAt` is
+ * load-bearing — a rate past its freshness window is not offered, because a
+ * converted price from a stale rate looks exactly as authoritative as a good
+ * one.
+ */
+export const fxRates = pgTable(
+  'fx_rates',
+  {
+    /** ISO 4217. One live rate per currency, replaced in place. */
+    currency: char('currency', { length: 3 }).primaryKey(),
+    /** Units of the target currency for one dirham, before margin. */
+    referenceRate: numeric('reference_rate', { precision: 12, scale: 6 }).notNull(),
+    /** Shown beside every converted price. Never hidden — that is RG-164. */
+    marginBps: integer('margin_bps').notNull().default(0),
+    /** Disabled rather than deleted, so turning one off does not lose the rate. */
+    enabled: boolean('enabled').notNull().default(true),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => adminUsers.id),
+  },
+  (table) => [
+    check('fx_rates_currency_iso', sql`${table.currency} ~ '^[A-Z]{3}$'`),
+    check('fx_rates_rate_positive', sql`${table.referenceRate} > 0`),
+    check('fx_rates_margin_range', sql`${table.marginBps} BETWEEN 0 AND 1000`),
+    check('fx_rates_not_settlement', sql`${table.currency} <> 'MAD'`),
   ],
 );

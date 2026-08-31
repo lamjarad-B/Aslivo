@@ -13,6 +13,8 @@ import { messages, site } from '@/lib/site';
 import { ServiceWorkerRegistration } from '@/components/service-worker';
 import { SiteHeader } from '@/components/site-header';
 import { SiteFooter } from '@/components/site-footer';
+import { CurrencySwitch } from '@/components/currency-switch';
+import { fetchCurrencies } from '@/lib/api';
 
 /**
  * Locale segment layout.
@@ -61,6 +63,10 @@ export default async function LocaleLayout({
   // under /es/ would be a duplicate page in the wrong language.
   if (!isTravellerLocale(locale)) notFound();
 
+  // Fetched in the layout so the choice is on every page, and cached for an
+  // hour: rates are entered by hand and move on the scale of a week.
+  const currencies = await fetchCurrencies();
+
   const organisation = organisationJsonLd({ name: site.name, url: site.url });
   const website = webSiteJsonLd({ name: site.name, url: site.url });
 
@@ -82,6 +88,16 @@ export default async function LocaleLayout({
         <SiteHeader locale={locale} />
 
         {children}
+
+        {/*
+          Prices stay in dirhams in the HTML — that is what is charged, settled
+          and indexed. This annotates them client-side for a reader who wants a
+          familiar number, and states the rate and its margin beside the choice
+          (RG-164). Rendering the chosen currency on the server instead would
+          make every catalogue page vary by a stored preference, costing the
+          static rendering the whole SEO plan is built on.
+        */}
+        <CurrencySwitch locale={locale} currencies={currencies} />
 
         <SiteFooter locale={locale} />
 
