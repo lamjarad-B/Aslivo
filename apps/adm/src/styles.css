@@ -370,3 +370,51 @@ select {
   max-width: none;
   margin: 0.75rem 0 1rem;
 }
+
+textarea {
+  inline-size: 100%;
+  min-height: 10rem;
+  padding: 0.6rem;
+  font: inherit;
+  border: 1px solid var(--colour-border);
+  border-radius: 4px;
+  background: var(--colour-background);
+  color: var(--colour-text);
+  resize: vertical;
+}
+
+/*
+ * Audit diffs and embed snippets. Scrolls inside itself rather than widening
+ * the page: a long uuid in a diff must not push the whole table sideways.
+ */
+pre {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  padding: 0.6rem 0.75rem;
+  background: #f4f4f4;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  margin: 0.5rem 0 0;
+}
+
+pre code {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.findings pre {
+  grid-column: 1 / -1;
+}
+
+/* A link that has to sit in a row of buttons and match their height. */
+.actions a.secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0.7rem 1.25rem;
+  border: 2px solid var(--colour-link);
+  border-radius: 4px;
+  color: var(--colour-link);
+  text-decoration: none;
+  font-size: 1.05rem;
+}

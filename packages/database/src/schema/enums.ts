@@ -277,6 +277,13 @@ export const currency = pgEnum('currency', ['MAD', 'EUR', 'USD', 'GBP']);
 export const reviewStatus = pgEnum('review_status', ['PUBLISHED', 'PENDING', 'REJECTED']);
 
 // -----------------------------------------------------------------------------
+// Editorial
+// -----------------------------------------------------------------------------
+
+/** Destination and theme landing pages (EF-143, EF-298). */
+export const editorialPageKind = pgEnum('editorial_page_kind', ['DESTINATION', 'THEME']);
+
+// -----------------------------------------------------------------------------
 // Disputes and incidents
 // -----------------------------------------------------------------------------
 

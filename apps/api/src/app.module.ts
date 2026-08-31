@@ -14,6 +14,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { ResourcesModule } from './resources/resources.module';
 import { HotelNetworkModule } from './hotel-network/hotel-network.module';
+import { EditorialModule } from './editorial/editorial.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -50,6 +51,7 @@ import { CorrelationMiddleware } from './common';
     DisputesModule,
     ResourcesModule,
     HotelNetworkModule,
+    EditorialModule,
     HealthModule,
   ],
 })

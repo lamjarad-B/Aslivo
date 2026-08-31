@@ -9,3 +9,4 @@ export * from './reviews';
 export * from './disputes';
 export * from './resources';
 export * from './hotel-network';
+export * from './editorial';

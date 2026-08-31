@@ -5,10 +5,12 @@ import { z } from 'zod';
 import {
   disputeResolutionSchema,
   disputeStatusChangeSchema,
+  promotionCreateSchema,
   reviewModerationSchema,
   type AccessTokenClaims,
   type DisputeResolution,
   type DisputeStatusChange,
+  type PromotionCreate,
   type ReviewModeration,
 } from '@aslivo/contracts';
 import { auditLog, hotels, marketingSpend, operators } from '@aslivo/database';
@@ -27,6 +29,7 @@ import { DisputeService } from '../disputes/dispute.service';
 import { ReviewService } from '../reviews/review.service';
 import { ReconciliationService } from './reconciliation.service';
 import { PayoutBatchService } from './payout-batch.service';
+import { ResourceService } from '../resources/resource.service';
 
 /**
  * The back-office.
@@ -89,6 +92,7 @@ export class AdminController {
     private readonly reviews: ReviewService,
     private readonly disputes: DisputeService,
     private readonly payoutBatches: PayoutBatchService,
+    private readonly resources: ResourceService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -523,6 +527,243 @@ export class AdminController {
         exceedsCeiling: channelExceedsCeiling(spendCents, bookings),
       };
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pilot dashboard (EF-296)
+  // ---------------------------------------------------------------------------
+
+  @Get('insights')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'Volume and revenue by city, category and channel (EF-296)' })
+  async insights(@Query('from') from: string, @Query('to') to: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(to ?? '')) {
+      throw ApiException.validation([{ path: 'from', message: 'Deux dates AAAA-MM-JJ attendues' }]);
+    }
+
+    // One scan of the period, grouped three ways in the application rather
+    // than three round trips. The three breakdowns must cover exactly the same
+    // bookings, or a reader comparing "Marrakech" against "CONCIERGE" is
+    // comparing two different populations and will not be told.
+    const rows = await this.db.execute<{
+      city: string;
+      category: string;
+      channel: string;
+      bookings: string;
+      gross_cents: string;
+      commission_cents: string;
+      travellers: string;
+    }>(sql`
+      SELECT e.city,
+             coalesce(ci.name, c.slug, 'non classé')       AS category,
+             b.commission_channel::text                    AS channel,
+             count(*)::text                                AS bookings,
+             sum(b.gross_amount_cents)::text               AS gross_cents,
+             sum(b.commission_cents)::text                 AS commission_cents,
+             sum(b.pax_adult + b.pax_child)::text          AS travellers
+      FROM bookings b
+      JOIN experiences e ON e.id = b.experience_id
+      LEFT JOIN categories c ON c.id = e.category_id
+      LEFT JOIN category_i18n ci ON ci.category_id = c.id AND ci.lang = 'fr'
+      WHERE b.confirmed_at >= ${from}::date
+        AND b.confirmed_at < (${to}::date + 1)
+        AND b.status NOT LIKE 'CANCELLED%'
+      GROUP BY e.city, coalesce(ci.name, c.slug, 'non classé'), b.commission_channel
+    `);
+
+    const parsed = rows.map((row) => ({
+      city: row.city,
+      category: row.category,
+      channel: row.channel,
+      bookings: Number(row.bookings),
+      grossCents: Number(row.gross_cents),
+      commissionCents: Number(row.commission_cents),
+      travellers: Number(row.travellers),
+    }));
+
+    const rollUp = (key: 'city' | 'category' | 'channel') => {
+      const totals = new Map<string, { bookings: number; grossCents: number; commissionCents: number }>();
+
+      for (const row of parsed) {
+        const current = totals.get(row[key]) ?? { bookings: 0, grossCents: 0, commissionCents: 0 };
+        current.bookings += row.bookings;
+        current.grossCents += row.grossCents;
+        current.commissionCents += row.commissionCents;
+        totals.set(row[key], current);
+      }
+
+      return [...totals.entries()]
+        .map(([label, value]) => ({ label, ...value }))
+        // Largest first: a pilot dashboard is read to find where the volume is,
+        // and alphabetical order buries that under whichever city starts with A.
+        .sort((a, b) => b.grossCents - a.grossCents);
+    };
+
+    return {
+      from,
+      to,
+      totals: {
+        bookings: parsed.reduce((sum, row) => sum + row.bookings, 0),
+        grossCents: parsed.reduce((sum, row) => sum + row.grossCents, 0),
+        commissionCents: parsed.reduce((sum, row) => sum + row.commissionCents, 0),
+        travellers: parsed.reduce((sum, row) => sum + row.travellers, 0),
+      },
+      byCity: rollUp('city'),
+      byCategory: rollUp('category'),
+      byChannel: rollUp('channel'),
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Promotions (EF-303)
+  // ---------------------------------------------------------------------------
+
+  @Get('promotions')
+  @RequireRoles('ADMIN', 'OPS')
+  @ApiOperation({ summary: 'Campaigns, with what each has actually cost' })
+  async listPromotions() {
+    const rows = await this.db.execute<{
+      id: string;
+      code: string;
+      label: string;
+      rate_bps: number | null;
+      amount_cents: number | null;
+      valid_from: string | null;
+      valid_to: string | null;
+      max_redemptions: number | null;
+      redemptions: number;
+      funding: string;
+      operator_funded_bps: number;
+      active: boolean;
+      spent_cents: string;
+    }>(sql`
+      SELECT p.id, p.code, p.label, p.rate_bps, p.amount_cents,
+             p.valid_from::text, p.valid_to::text, p.max_redemptions, p.redemptions,
+             p.funding::text, p.operator_funded_bps, p.active,
+             -- What the platform actually bore, not the headline discount: the
+             -- operator's co-funded share is somebody else's cost and adding
+             -- the two would overstate every campaign.
+             coalesce((SELECT sum(r.platform_cents) FROM promotion_redemptions r
+                       WHERE r.promotion_id = p.id), 0)::text AS spent_cents
+      FROM promotions p
+      ORDER BY p.active DESC, p.created_at DESC
+      LIMIT 200
+    `);
+
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      label: row.label,
+      rateBps: row.rate_bps,
+      amountCents: row.amount_cents,
+      validFrom: row.valid_from,
+      validTo: row.valid_to,
+      maxRedemptions: row.max_redemptions,
+      redemptions: row.redemptions,
+      funding: row.funding,
+      operatorFundedBps: row.operator_funded_bps,
+      active: row.active,
+      platformSpentCents: Number(row.spent_cents),
+    }));
+  }
+
+  @Post('promotions')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Creates a promotional code (EF-303)' })
+  async createPromotion(
+    @Principal() principal: AccessTokenClaims,
+    @Body(new ZodValidationPipe(promotionCreateSchema)) body: PromotionCreate,
+  ) {
+    // Through the resource service, which already holds the funding rules the
+    // database constraints mirror. A second insert path here would be the one
+    // that eventually writes an operator share on a platform-funded campaign.
+    const created = await this.resources.createPromotion(body, principal.sub);
+
+    await this.db.insert(auditLog).values({
+      actorId: principal.sub,
+      actorType: 'ADMIN',
+      action: 'PROMOTION_CREATED',
+      entityType: 'promotion',
+      entityId: created.id,
+      diff: { code: created.code, funding: body.funding },
+    });
+
+    return created;
+  }
+
+  @Post('promotions/:id/active')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Switches a campaign on or off' })
+  async setPromotionActive(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(z.object({ active: z.boolean() }))) body: { active: boolean },
+  ) {
+    // Switched off, never deleted. `promotion_redemptions` references it, and
+    // an order priced under a campaign has to stay explicable after the
+    // campaign ends.
+    const updated = await this.db.execute<{ id: string; code: string }>(sql`
+      UPDATE promotions SET active = ${body.active}, updated_at = now()
+      WHERE id = ${id} RETURNING id, code
+    `);
+
+    if (updated.length === 0) throw ApiException.notFound('Promotion');
+
+    await this.db.insert(auditLog).values({
+      actorId: principal.sub,
+      actorType: 'ADMIN',
+      action: body.active ? 'PROMOTION_ACTIVATED' : 'PROMOTION_DEACTIVATED',
+      entityType: 'promotion',
+      entityId: id,
+      diff: { active: body.active },
+    });
+
+    return { id, active: body.active };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reference data (EF-300)
+  // ---------------------------------------------------------------------------
+
+  @Get('reference')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT', 'CONTENT')
+  @ApiOperation({ summary: 'The categories, languages and currencies the platform knows' })
+  async reference() {
+    const categories = await this.db.execute<{
+      id: string;
+      slug: string;
+      level: number;
+      parent_id: string | null;
+      name: string | null;
+      experiences: string;
+    }>(sql`
+      SELECT c.id, c.slug, c.level, c.parent_id, i.name,
+             (SELECT count(*) FROM experiences e
+              WHERE e.category_id = c.id AND e.deleted_at IS NULL)::text AS experiences
+      FROM categories c
+      LEFT JOIN category_i18n i ON i.category_id = c.id AND i.lang = 'fr'
+      ORDER BY c.level, i.name NULLS LAST, c.slug
+    `);
+
+    return {
+      categories: categories.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        level: row.level,
+        parentId: row.parent_id,
+        name: row.name,
+        experiences: Number(row.experiences),
+      })),
+      // Read from the enums rather than a table, because that is where they
+      // actually live: adding one is a migration, and a screen that let
+      // somebody type a fourth currency would be offering something the
+      // database would refuse.
+      languages: ['fr', 'en', 'ar', 'es'],
+      currencies: ['MAD', 'EUR', 'USD', 'GBP'],
+      cancellationPolicyHours: [24, 48, 72],
+    };
   }
 
   // ---------------------------------------------------------------------------

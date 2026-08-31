@@ -9,6 +9,12 @@ import { DisputesPage } from '@/pages/disputes';
 import { BookingsPage } from '@/pages/bookings';
 import { PayoutsPage } from '@/pages/payouts';
 import { HotelsPage } from '@/pages/hotels';
+import { OperatorsPage } from '@/pages/operators';
+import { ReviewsPage } from '@/pages/reviews';
+import { PromotionsPage } from '@/pages/promotions';
+import { EditorialPage } from '@/pages/editorial';
+import { InsightsPage } from '@/pages/insights';
+import { AuditPage } from '@/pages/audit';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
 
@@ -39,12 +45,18 @@ const queryClient = new QueryClient({
 
 const VIEWS = [
   { id: 'reconciliation', label: 'Réconciliation', render: () => <ReconciliationPage /> },
+  { id: 'insights', label: 'Pilotage', render: () => <InsightsPage /> },
   { id: 'bookings', label: 'Réservations', render: () => <BookingsPage /> },
   { id: 'payouts', label: 'Règlements', render: () => <PayoutsPage /> },
+  { id: 'operators', label: 'Opérateurs', render: () => <OperatorsPage /> },
   { id: 'catalog', label: 'Revue catalogue', render: () => <CatalogReviewPage /> },
+  { id: 'reviews', label: 'Avis', render: () => <ReviewsPage /> },
   { id: 'compliance', label: 'Conformité', render: () => <CompliancePage /> },
   { id: 'hotels', label: 'Établissements', render: () => <HotelsPage /> },
+  { id: 'promotions', label: 'Promotions', render: () => <PromotionsPage /> },
+  { id: 'editorial', label: 'Éditorial', render: () => <EditorialPage /> },
   { id: 'disputes', label: 'Litiges', render: () => <DisputesPage /> },
+  { id: 'audit', label: 'Audit', render: () => <AuditPage /> },
 ] as const;
 
 type ViewId = (typeof VIEWS)[number]['id'];
