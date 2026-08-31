@@ -1,3 +1,8 @@
+/* Leaflet's own stylesheet, ahead of everything else: `@import` must lead a
+   stylesheet, and the interactive map (EF-146) is unusable without it — no
+   tile sizing, no marker positioning. */
+@import 'leaflet/dist/leaflet.css';
+
 /*
  * Aslivo — the traveller site's visual system.
  *
@@ -1031,4 +1036,40 @@ main.wide {
     max-width: none;
     padding: 0;
   }
+}
+
+/* ===========================================================================
+   Interactive map (EF-146)
+   =========================================================================== */
+
+.view-toggle {
+  margin-block-end: 1rem;
+}
+
+.experiences-map {
+  block-size: 32rem;
+  max-block-size: 70vh;
+  border-radius: var(--radius, 0.5rem);
+  border: 1px solid var(--border);
+  /* Leaflet lays out its panes assuming a defined size is already present when
+     it measures the container; without one the tiles render into a
+     zero-height box and the map appears blank until the window resizes. */
+  overflow: hidden;
+}
+
+/* A plain coloured dot rather than Leaflet's default pin image: the default
+   references image files whose bundled URL a Next.js build does not resolve
+   the way `L.icon()` expects, and a CSS shape sidesteps that entirely. */
+.map-pin {
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: var(--clay);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.leaflet-popup-content a {
+  color: var(--petrol);
+  font-weight: 700;
 }

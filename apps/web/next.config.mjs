@@ -71,7 +71,12 @@ function contentSecurityPolicy() {
     "script-src 'self' 'unsafe-inline'",
     // Next injects critical CSS inline; the same nonce argument applies.
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${media ? ` ${media}` : ''}`,
+    // The interactive map (EF-146) tiles from OpenStreetMap's own servers —
+    // `a`/`b`/`c`.tile.openstreetmap.org — which is the one origin this policy
+    // allows that the platform does not control the content of. A production
+    // deployment at real traffic should move to a paid tile provider under
+    // this same origin rather than raise OSM's free, best-effort usage limits.
+    `img-src 'self' data: blob: https://*.tile.openstreetmap.org${media ? ` ${media}` : ''}`,
     "font-src 'self' data:",
     `connect-src 'self' ${api}`,
     "object-src 'none'",

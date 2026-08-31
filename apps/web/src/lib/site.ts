@@ -272,3 +272,21 @@ export const CITIES = [
   'Rabat',
   'Tanger',
 ] as const;
+
+/**
+ * Where each city sits, `[longitude, latitude]` — the order PostGIS and the
+ * `/catalog/map` viewport both use. Only a default centre for the interactive
+ * map (EF-146): the pins themselves come from each experience's own meeting
+ * point, not from this table.
+ */
+export const CITY_COORDS: Record<(typeof CITIES)[number], [number, number]> = {
+  Marrakech: [-7.9811, 31.6295],
+  Fès: [-5.0003, 34.0331],
+  Chefchaouen: [-5.2636, 35.1688],
+  Merzouga: [-4.0134, 31.0997],
+  Essaouira: [-9.7595, 31.5085],
+  Agadir: [-9.5981, 30.4278],
+  Ouarzazate: [-6.937, 30.9335],
+  Rabat: [-6.8416, 34.0209],
+  Tanger: [-5.834, 35.7595],
+};

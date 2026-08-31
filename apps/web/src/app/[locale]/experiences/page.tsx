@@ -7,6 +7,7 @@ import { CITIES, messages, site } from '@/lib/site';
 import { searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { ExperienceCard } from '@/components/experience-card';
+import { CatalogueViewToggle } from '@/components/catalogue-view-toggle';
 
 /**
  * The catalogue.
@@ -177,18 +178,24 @@ export default async function CatalogPage({
             </p>
           </div>
         ) : (
-          <ul className="cards">
-            {results.items.map((card, index) => (
-              <ExperienceCard
-                key={card.slug}
-                card={card}
-                locale={locale}
-                // Only the first card is above the fold. Eager-loading the grid
-                // downloads a screenful of photographs nobody has reached.
-                priority={index === 0}
-              />
-            ))}
-          </ul>
+          <CatalogueViewToggle
+            apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+            lang={locale}
+            city={city}
+          >
+            <ul className="cards">
+              {results.items.map((card, index) => (
+                <ExperienceCard
+                  key={card.slug}
+                  card={card}
+                  locale={locale}
+                  // Only the first card is above the fold. Eager-loading the grid
+                  // downloads a screenful of photographs nobody has reached.
+                  priority={index === 0}
+                />
+              ))}
+            </ul>
+          </CatalogueViewToggle>
         )}
 
         {lastPage > 1 ? (
