@@ -165,8 +165,37 @@ function describeIssues(error: z.ZodError): string {
     .join('\n');
 }
 
+/**
+ * An unset variable, whatever the orchestrator says.
+ *
+ * Docker Compose materialises `${FOO:-}` as an **empty string**, not as an
+ * absent variable — so a setting nobody configured arrives here as `''`, and
+ * `.optional()` does not cover it: it admits `undefined` and nothing else.
+ * The first optional URL to be added this way took the whole API down at boot
+ * with "ALERT_WEBHOOK_URL: Invalid URL", on a deployment that had deliberately
+ * not set it.
+ *
+ * Emptied here rather than in each schema entry, because the trap is not a
+ * property of any one variable: it catches the next optional setting somebody
+ * adds, and it catches it in production, where the compose file has the
+ * placeholder and no value.
+ *
+ * A variable whose value is genuinely the empty string does not survive this —
+ * and nothing in this schema wants one. Every field either has a default, a
+ * minimum length, or a format; an empty string satisfies none of them.
+ */
+function withoutBlanks(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const cleaned: NodeJS.ProcessEnv = {};
+
+  for (const [key, value] of Object.entries(source)) {
+    if (value !== '') cleaned[key] = value;
+  }
+
+  return cleaned;
+}
+
 function parseOrExit<T>(schema: z.ZodType<T>, source: NodeJS.ProcessEnv): T {
-  const result = schema.safeParse(source);
+  const result = schema.safeParse(withoutBlanks(source));
   if (!result.success) {
     // Values are deliberately omitted: the environment holds secrets.
     throw new Error(`Invalid environment configuration:\n${describeIssues(result.error)}`);

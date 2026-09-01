@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { clearCart } from '@/lib/cart';
 import type { TravellerLocale } from '@aslivo/seo';
 
@@ -23,6 +23,15 @@ import type { TravellerLocale } from '@aslivo/seo';
  * traveller adjusting the party size or trying a code takes no seats; only
  * pressing the final button does, and it does so under the same lock the desk
  * uses.
+ *
+ * **This form owns the price, and it is the only thing on the page that shows
+ * one.** A page that also prints a server-rendered total above the form has two
+ * prices on it, and the large one at the top is the one that never moves — so
+ * somebody who adds five travellers reads the two-person figure in the heading
+ * while the true total sits below the fold. The page states RG-160 in words
+ * ("le prix affiché est le prix final"); a stale heading makes that sentence
+ * false. The number lives here, beside the steppers that change it, and it is
+ * repeated on the button that charges it.
  */
 
 export interface CheckoutCopy {
@@ -31,6 +40,7 @@ export interface CheckoutCopy {
   children: string;
   infants: string;
   infantsHint: string;
+  contactLegend: string;
   name: string;
   email: string;
   phone: string;
@@ -45,6 +55,9 @@ export interface CheckoutCopy {
   paymentCardMa: string;
   paymentWallet: string;
   total: string;
+  priceDetail: string;
+  discount: string;
+  pricing: string;
   submit: string;
   submitting: string;
   errors: string;
@@ -85,10 +98,46 @@ interface Props {
   privately?: boolean;
 }
 
+/** One priced row of a quote: three adults at 420, two children at 210. */
+interface BreakdownLine {
+  label: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents: number;
+}
+
+interface QuoteLine {
+  title?: string;
+  breakdown?: { lines?: BreakdownLine[] } | null;
+  surcharge?: { label?: string; amountCents?: number } | null;
+}
+
 interface Quote {
   totalCents: number;
   discountCents: number;
   promotion: { applied: boolean; reason?: string } | null;
+  lines?: QuoteLine[];
+}
+
+const LOCALE_TAG: Record<TravellerLocale, string> = {
+  fr: 'fr-FR',
+  en: 'en-GB',
+  es: 'es-ES',
+};
+
+/**
+ * Dirhams, grouped, without centimes.
+ *
+ * Formatted here rather than imported from the catalogue helpers: those run in
+ * server components and pulling the module in would drag the whole API client
+ * into a bundle the browser downloads before it can show a price.
+ */
+function money(cents: number, locale: TravellerLocale): string {
+  return new Intl.NumberFormat(LOCALE_TAG[locale], {
+    style: 'currency',
+    currency: 'MAD',
+    maximumFractionDigits: 0,
+  }).format(cents / 100);
 }
 
 export function CheckoutForm({
@@ -113,8 +162,9 @@ export function CheckoutForm({
   const [infants, setInfants] = useState(single?.infants ?? 0);
   const [isResident, setResident] = useState(false);
   const [promoCode, setPromoCode] = useState('');
-  const [paymentMethod, setPaymentMethod] =
-    useState<'CARD_INTL' | 'CARD_MA' | 'WALLET_MA'>('CARD_INTL');
+  const [paymentMethod, setPaymentMethod] = useState<'CARD_INTL' | 'CARD_MA' | 'WALLET_MA'>(
+    'CARD_INTL',
+  );
 
   const [quote, setQuote] = useState<Quote>({
     totalCents: initialTotalCents,
@@ -122,7 +172,12 @@ export function CheckoutForm({
     promotion: null,
   });
 
-  const [busy, setBusy] = useState(false);
+  // Two busy states, not one. Re-pricing and paying both have to lock the
+  // button — nobody should be able to buy at a figure being recomputed — but
+  // only one of them is "Traitement…", and a label that says so while somebody
+  // is still choosing how many people are coming reads as a payment underway.
+  const [pricing, setPricing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const lines = (): CheckoutLine[] =>
@@ -138,22 +193,41 @@ export function CheckoutForm({
         ]
       : input;
 
+  /**
+   * Which quote is the current one.
+   *
+   * Debouncing thins the requests out; it does not order the answers. Two
+   * quotes in flight can come back in either order, and the loser landing last
+   * would leave the wrong total on screen — with nothing to indicate it, since
+   * both are valid responses to something the traveller did ask for.
+   */
+  const sequence = useRef(0);
+
   // Re-priced whenever the party or the residency changes, not only when a
   // promotional code is applied. The page says, in so many words, that the
   // displayed price is the final price (RG-160); a total that stayed at the
   // two-adult figure while somebody added two children was not that, and the
   // number they agreed to on screen would not be the number on their card.
   //
-  // Debounced, because the steppers fire per press: three taps on "adults"
-  // would otherwise be three quotes, and the last one to come back wins
-  // whether or not it is the newest.
+  // Debounced, because the steppers fire per keystroke: typing "12" would
+  // otherwise quote once for 1 and once for 12.
+  const mounted = useRef(false);
   useEffect(() => {
+    // Not on mount. The server already priced this party, and the figure it
+    // rendered is the one on screen — re-asking for it buys nothing and makes
+    // the first paint of every checkout wait on a round trip.
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+
     const timer = setTimeout(() => void refreshQuote(), 350);
     return () => clearTimeout(timer);
   }, [adults, children, infants, isResident]);
 
   async function refreshQuote(): Promise<void> {
-    setBusy(true);
+    const ticket = (sequence.current += 1);
+    setPricing(true);
     setError(null);
 
     try {
@@ -167,23 +241,27 @@ export function CheckoutForm({
         }),
       });
 
+      if (ticket !== sequence.current) return;
+
       if (!response.ok) {
         setError(copy.quoteFailed);
         return;
       }
 
       const priced = (await response.json()) as Quote;
+      if (ticket !== sequence.current) return;
+
       setQuote(priced);
     } catch {
-      setError(copy.quoteFailed);
+      if (ticket === sequence.current) setError(copy.quoteFailed);
     } finally {
-      setBusy(false);
+      if (ticket === sequence.current) setPricing(false);
     }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    setBusy(true);
+    setSubmitting(true);
     setError(null);
 
     const form = new FormData(event.currentTarget);
@@ -253,9 +331,52 @@ export function CheckoutForm({
     } catch {
       setError(copy.refused);
     } finally {
-      setBusy(false);
+      setSubmitting(false);
     }
   }
+
+  const busy = pricing || submitting;
+
+  // Adult, child, infant — the words the form already uses for the steppers, so
+  // the breakdown reads back what was set rather than naming the same people a
+  // second way.
+  const partyLabel: Record<string, string> = {
+    ADULT: copy.adults,
+    CHILD: copy.children,
+    INFANT: copy.infants,
+  };
+
+  const breakdown = (quote.lines ?? []).flatMap((line, index) => {
+    const rows = (line.breakdown?.lines ?? []).filter((row) => row.quantity > 0);
+    const surcharge = line.surcharge;
+
+    return [
+      // Only a basket needs to say which experience a row belongs to. On a
+      // fiche there is one, and its title is the heading above the form.
+      ...(input.length > 1 && line.title
+        ? [{ key: `t${index}`, heading: line.title, detail: '', amount: '' }]
+        : []),
+      ...rows.map((row) => ({
+        key: `${index}-${row.label}`,
+        heading: '',
+        detail: `${row.quantity} × ${partyLabel[row.label] ?? row.label} · ${money(
+          row.unitPriceCents,
+          locale,
+        )}`,
+        amount: money(row.totalCents, locale),
+      })),
+      ...(surcharge && surcharge.amountCents
+        ? [
+            {
+              key: `s${index}`,
+              heading: '',
+              detail: surcharge.label ?? '',
+              amount: money(surcharge.amountCents, locale),
+            },
+          ]
+        : []),
+    ];
+  });
 
   return (
     <form onSubmit={submit} className="checkout" noValidate>
@@ -266,138 +387,213 @@ export function CheckoutForm({
         whichever line happened to be first.
       */}
       {single ? (
-        <fieldset>
+        <fieldset className="checkout-block">
           <legend>{copy.travellersLegend}</legend>
 
-          <Counter
-            id={`${ids}-adults`}
-            label={copy.adults}
-            value={adults}
-            min={1}
-            onChange={setAdults}
-          />
-          <Counter
-            id={`${ids}-children`}
-            label={copy.children}
-            value={children}
-            min={0}
-            onChange={setChildren}
-          />
-          <Counter
-            id={`${ids}-infants`}
-            label={copy.infants}
-            hint={copy.infantsHint}
-            value={infants}
-            min={0}
-            onChange={setInfants}
-          />
+          <div className="counters">
+            <Counter
+              id={`${ids}-adults`}
+              label={copy.adults}
+              value={adults}
+              min={1}
+              onChange={setAdults}
+            />
+            <Counter
+              id={`${ids}-children`}
+              label={copy.children}
+              value={children}
+              min={0}
+              onChange={setChildren}
+            />
+            <Counter
+              id={`${ids}-infants`}
+              label={copy.infants}
+              hint={copy.infantsHint}
+              value={infants}
+              min={0}
+              onChange={setInfants}
+            />
+          </div>
+
+          <p className="checkout-check">
+            <input
+              id={`${ids}-resident`}
+              type="checkbox"
+              checked={isResident}
+              onChange={(event) => setResident(event.target.checked)}
+            />
+            <label htmlFor={`${ids}-resident`}>
+              {copy.resident}
+              <span className="muted"> {copy.residentHint}</span>
+            </label>
+          </p>
         </fieldset>
       ) : null}
 
-      <p>
-        <label htmlFor={`${ids}-resident`}>
-          <input
-            id={`${ids}-resident`}
-            type="checkbox"
-            checked={isResident}
-            onChange={(event) => setResident(event.target.checked)}
-          />{' '}
-          {copy.resident}
-        </label>
-        <span className="muted"> {copy.residentHint}</span>
-      </p>
-
-      <p>
-        <label htmlFor={`${ids}-promo`}>{copy.promo}</label>
-        <input
-          id={`${ids}-promo`}
-          value={promoCode}
-          onChange={(event) => setPromoCode(event.target.value)}
-          autoComplete="off"
-        />
-        <button type="button" onClick={() => void refreshQuote()} disabled={busy}>
-          {copy.promoApply}
-        </button>
-      </p>
-
       {/*
-        The refused code is reported with its reason rather than silently
-        dropped. Charging the full price after somebody entered a code is the
-        version of this they discover on their card statement.
+        The price, where the controls that change it are. Announced politely, so
+        a screen-reader user who adjusts the party hears the new total instead
+        of having to go looking for it (WCAG 4.1.3).
       */}
-      {quote.promotion && !quote.promotion.applied ? (
-        <p role="status" className="scanned">
-          {quote.promotion.reason}
+      <div className="checkout-price">
+        <p className="checkout-total" aria-live="polite" aria-busy={pricing}>
+          <span>{copy.total}</span>
+          <strong>{money(quote.totalCents, locale)}</strong>
         </p>
-      ) : null}
 
-      <fieldset>
+        {pricing ? (
+          <p className="checkout-pricing" role="status">
+            {copy.pricing}
+          </p>
+        ) : null}
+
+        {breakdown.length > 0 ? (
+          <>
+            <h3 className="checkout-detail-head">{copy.priceDetail}</h3>
+            <ul className="checkout-breakdown">
+              {breakdown.map((row) =>
+                row.heading ? (
+                  <li key={row.key} className="checkout-breakdown-head">
+                    {row.heading}
+                  </li>
+                ) : (
+                  <li key={row.key}>
+                    <span>{row.detail}</span>
+                    <span>{row.amount}</span>
+                  </li>
+                ),
+              )}
+              {quote.discountCents > 0 ? (
+                <li className="checkout-discount">
+                  <span>{copy.discount}</span>
+                  <span>−{money(quote.discountCents, locale)}</span>
+                </li>
+              ) : null}
+            </ul>
+          </>
+        ) : null}
+
+        <div className="promo-row">
+          <label htmlFor={`${ids}-promo`}>{copy.promo}</label>
+          <input
+            id={`${ids}-promo`}
+            value={promoCode}
+            onChange={(event) => setPromoCode(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void refreshQuote()}
+            disabled={busy}
+          >
+            {copy.promoApply}
+          </button>
+        </div>
+
+        {/*
+          The refused code is reported with its reason rather than silently
+          dropped. Charging the full price after somebody entered a code is the
+          version of this they discover on their card statement.
+        */}
+        {quote.promotion && !quote.promotion.applied ? (
+          <p role="status" className="notice notice-error">
+            {quote.promotion.reason}
+          </p>
+        ) : null}
+      </div>
+
+      <fieldset className="checkout-block">
+        <legend>{copy.contactLegend}</legend>
+
+        <div className="checkout-fields">
+          <Field
+            id={`${ids}-name`}
+            name="fullName"
+            label={copy.name}
+            autoComplete="name"
+            required
+          />
+          <Field
+            id={`${ids}-email`}
+            name="email"
+            type="email"
+            label={copy.email}
+            autoComplete="email"
+            required
+          />
+          <Field
+            id={`${ids}-phone`}
+            name="phone"
+            type="tel"
+            label={copy.phone}
+            autoComplete="tel"
+            required
+          />
+          <Field
+            id={`${ids}-note`}
+            name="note"
+            label={copy.note}
+            hint={copy.noteHint}
+            wide
+            multiline
+          />
+        </div>
+      </fieldset>
+
+      <fieldset className="checkout-block">
         <legend>{copy.paymentLegend}</legend>
 
-        {(
-          [
-            ['CARD_INTL', copy.paymentCardIntl],
-            ['CARD_MA', copy.paymentCardMa],
-            ['WALLET_MA', copy.paymentWallet],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value} htmlFor={`${ids}-pay-${value}`}>
-            <input
-              id={`${ids}-pay-${value}`}
-              type="radio"
-              name="paymentMethod"
-              checked={paymentMethod === value}
-              onChange={() => setPaymentMethod(value)}
-            />{' '}
-            {label}
-          </label>
-        ))}
+        {/*
+          A whole row is the target, not the six-millimetre circle inside it
+          (WCAG 2.5.5). These are three choices on a phone, at the last step
+          before money moves.
+        */}
+        <div className="pay-choices">
+          {(
+            [
+              ['CARD_INTL', copy.paymentCardIntl],
+              ['CARD_MA', copy.paymentCardMa],
+              ['WALLET_MA', copy.paymentWallet],
+            ] as const
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              htmlFor={`${ids}-pay-${value}`}
+              className={paymentMethod === value ? 'pay-choice is-chosen' : 'pay-choice'}
+            >
+              <input
+                id={`${ids}-pay-${value}`}
+                type="radio"
+                name="paymentMethod"
+                checked={paymentMethod === value}
+                onChange={() => setPaymentMethod(value)}
+              />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
-
-      <fieldset>
-        <legend>{copy.name}</legend>
-
-        <Field id={`${ids}-name`} name="fullName" label={copy.name} autoComplete="name" required />
-        <Field
-          id={`${ids}-email`}
-          name="email"
-          type="email"
-          label={copy.email}
-          autoComplete="email"
-          required
-        />
-        <Field
-          id={`${ids}-phone`}
-          name="phone"
-          type="tel"
-          label={copy.phone}
-          autoComplete="tel"
-          required
-        />
-        <Field id={`${ids}-note`} name="note" label={copy.note} hint={copy.noteHint} />
-      </fieldset>
-
-      {/*
-        Announced when it changes, so a screen-reader user who adjusts the party
-        size hears the new total instead of having to go looking for it
-        (WCAG 4.1.3).
-      */}
-      <p aria-live="polite" className="total">
-        {copy.total} <strong>{(quote.totalCents / 100).toFixed(0)} MAD</strong>
-      </p>
 
       {/*
         role="alert" rather than aria-live: a refusal has to interrupt. Somebody
         who has just pressed the button is not reading the rest of the page.
       */}
       {error ? (
-        <p role="alert" className="scanned">
+        <p role="alert" className="notice notice-error">
           {error}
         </p>
       ) : null}
 
-      <button type="submit" className="book" disabled={busy}>
-        {busy ? copy.submitting : copy.submit}
+      {/*
+        The amount is on the button. It is the last thing read before the card
+        page opens, and it is the figure being charged — repeating it here costs
+        nothing and removes the one place a traveller could press "pay" while
+        looking at a number further up the page.
+      */}
+      <button type="submit" className="btn btn-block book" disabled={busy}>
+        {submitting ? copy.submitting : `${copy.submit} · ${money(quote.totalCents, locale)}`}
       </button>
     </form>
   );
@@ -419,7 +615,7 @@ function Counter({
   onChange: (next: number) => void;
 }): React.ReactElement {
   return (
-    <p>
+    <p className="counter">
       <label htmlFor={id}>{label}</label>
       {/*
         A number input rather than plus and minus buttons. It is one control
@@ -434,11 +630,17 @@ function Counter({
         min={min}
         max={50}
         value={value}
-        onChange={(event) => onChange(Math.max(min, Number(event.target.value) || min))}
+        onChange={(event) =>
+          // Clamped at both ends. The attributes are advisory until the form is
+          // submitted, and this one is never submitted — it is sent as JSON —
+          // so a typed 900 would otherwise be quoted, refused by the API, and
+          // reported as "the price could not be calculated".
+          onChange(Math.min(50, Math.max(min, Number(event.target.value) || min)))
+        }
         {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
       />
       {hint ? (
-        <span id={`${id}-hint`} className="muted">
+        <span id={`${id}-hint`} className="hint">
           {hint}
         </span>
       ) : null}
@@ -454,6 +656,8 @@ function Field({
   type = 'text',
   autoComplete,
   required,
+  wide,
+  multiline,
 }: {
   id: string;
   name: string;
@@ -462,9 +666,11 @@ function Field({
   type?: string;
   autoComplete?: string;
   required?: boolean;
+  wide?: boolean;
+  multiline?: boolean;
 }): React.ReactElement {
   return (
-    <p>
+    <p className={wide ? 'checkout-field is-wide' : 'checkout-field'}>
       {/*
         A real label, always. A placeholder is not a label: it disappears the
         moment somebody types, which leaves a form nobody can re-read — and
@@ -474,16 +680,25 @@ function Field({
         {label}
         {required ? <span aria-hidden="true"> *</span> : null}
       </label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        {...(autoComplete ? { autoComplete } : {})}
-        {...(required ? { required: true } : {})}
-        {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
-      />
+      {multiline ? (
+        <textarea
+          id={id}
+          name={name}
+          rows={3}
+          {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
+        />
+      ) : (
+        <input
+          id={id}
+          name={name}
+          type={type}
+          {...(autoComplete ? { autoComplete } : {})}
+          {...(required ? { required: true } : {})}
+          {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
+        />
+      )}
       {hint ? (
-        <span id={`${id}-hint`} className="muted">
+        <span id={`${id}-hint`} className="hint">
           {hint}
         </span>
       ) : null}

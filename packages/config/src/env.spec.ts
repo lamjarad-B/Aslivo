@@ -123,6 +123,40 @@ describe('loadApiEnv', () => {
   });
 });
 
+describe('an empty variable is an unset one', () => {
+  /**
+   * Compose writes `${ALERT_WEBHOOK_URL:-}` as an empty string, and this
+   * exact combination refused to boot the API on a deployment that had
+   * deliberately not configured an alert webhook.
+   */
+  it('does not reject an optional URL that the orchestrator left blank', () => {
+    const env = loadApiEnv({
+      ...minimalApiEnv,
+      ALERT_WEBHOOK_URL: '',
+    } as unknown as NodeJS.ProcessEnv);
+
+    expect(env.ALERT_WEBHOOK_URL).toBeUndefined();
+  });
+
+  it('falls back to the default rather than accepting a blank', () => {
+    const env = loadApiEnv({
+      ...minimalApiEnv,
+      API_CORS_ORIGINS: '',
+    } as unknown as NodeJS.ProcessEnv);
+
+    expect(env.API_CORS_ORIGINS).toBe('http://localhost:3000');
+  });
+
+  it('still refuses a required secret that is blank', () => {
+    expect(() =>
+      loadApiEnv({
+        ...minimalApiEnv,
+        VOUCHER_SIGNING_SECRET: '',
+      } as unknown as NodeJS.ProcessEnv),
+    ).toThrow(/VOUCHER_SIGNING_SECRET/);
+  });
+});
+
 describe('parseCorsOrigins', () => {
   it('splits and trims a comma-separated list', () => {
     expect(parseCorsOrigins('http://a.test, http://b.test ', 'development')).toEqual([

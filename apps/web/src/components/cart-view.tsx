@@ -3,13 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { TravellerLocale } from '@aslivo/seo';
-import {
-  readCart,
-  removeLine,
-  setParty,
-  toQuoteLines,
-  type CartLine,
-} from '@/lib/cart';
+import { readCart, removeLine, setParty, toQuoteLines, type CartLine } from '@/lib/cart';
 import { CheckoutForm, type CheckoutCopy } from '@/components/checkout-form';
 
 /**
@@ -199,7 +193,9 @@ export function CartView({
                     // A line the quote did not answer for is a departure that
                     // is no longer sellable. Said plainly, next to the line it
                     // is about, rather than as a failure of the whole basket.
-                    <span className="seats-low">{failed ? copy.priceFailed : copy.unavailable}</span>
+                    <span className="seats-low">
+                      {failed ? copy.priceFailed : copy.unavailable}
+                    </span>
                   )}
                 </p>
 
@@ -217,10 +213,12 @@ export function CartView({
         })}
       </ul>
 
-      <p className="cart-total price">
-        {copy.total} <strong>{quote ? formatMoney(quote.totalCents) : '—'}</strong>
-      </p>
-
+      {/*
+        No total here. The form below prints one, from the same quote, beside
+        the promotional code that changes it and above the button that charges
+        it — and two totals a centimetre apart read as a discrepancy the moment
+        one of them lags, which is exactly what a second copy is for.
+      */}
       {quote ? (
         <CheckoutForm
           lines={lines.map((line) => ({

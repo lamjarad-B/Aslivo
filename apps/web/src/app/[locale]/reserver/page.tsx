@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import type { TravellerLocale } from '@aslivo/seo';
 import { isTravellerLocale } from '@aslivo/seo';
 import { messages } from '@/lib/site';
-import { formatDeparture, formatMoney, quoteSlot } from '@/lib/api';
+import { formatDeparture, quoteSlot } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { CheckoutForm, type CheckoutCopy } from '@/components/checkout-form';
 
@@ -34,6 +34,7 @@ const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
     children: 'Enfants',
     infants: 'Bébés',
     infantsHint: 'Portés, ils ne prennent pas de place.',
+    contactLegend: 'Vos coordonnées',
     name: 'Nom complet',
     email: 'Courriel',
     phone: 'Téléphone',
@@ -48,6 +49,9 @@ const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
     paymentCardMa: 'Carte bancaire marocaine (CMI)',
     paymentWallet: 'Portefeuille électronique marocain',
     total: 'Total à régler',
+    priceDetail: 'Détail du prix',
+    discount: 'Remise',
+    pricing: 'Calcul du tarif…',
     submit: 'Payer',
     submitting: 'Traitement…',
     errors: 'Corrigez les champs signalés.',
@@ -66,6 +70,7 @@ const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
     children: 'Children',
     infants: 'Infants',
     infantsHint: 'Carried, they take no seat.',
+    contactLegend: 'Your details',
     name: 'Full name',
     email: 'Email',
     phone: 'Phone',
@@ -80,6 +85,9 @@ const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
     paymentCardMa: 'Moroccan card (CMI)',
     paymentWallet: 'Moroccan e-wallet',
     total: 'Total to pay',
+    priceDetail: 'Price breakdown',
+    discount: 'Discount',
+    pricing: 'Working out the price…',
     submit: 'Pay',
     submitting: 'Working…',
     errors: 'Please correct the fields marked.',
@@ -98,6 +106,7 @@ const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
     children: 'Niños',
     infants: 'Bebés',
     infantsHint: 'En brazos, no ocupan plaza.',
+    contactLegend: 'Sus datos',
     name: 'Nombre completo',
     email: 'Correo electrónico',
     phone: 'Teléfono',
@@ -112,6 +121,9 @@ const COPY: Record<TravellerLocale, CheckoutCopy & Record<string, string>> = {
     paymentCardMa: 'Tarjeta marroquí (CMI)',
     paymentWallet: 'Monedero electrónico marroquí',
     total: 'Total a pagar',
+    priceDetail: 'Detalle del precio',
+    discount: 'Descuento',
+    pricing: 'Calculando el precio…',
     submit: 'Pagar',
     submitting: 'Procesando…',
     errors: 'Corrija los campos indicados.',
@@ -187,17 +199,20 @@ export default async function CheckoutPage({
       <main id="contenu">
         <h1>{copy['pageTitle']}</h1>
 
-        <h2>{initial.title}</h2>
-        <p className="meta">
-          {copy['departure']} : {formatDeparture(initial.startsAt, locale)}
-        </p>
+        {/*
+          What is being bought, rendered on the server so it is on screen before
+          any script runs — and carrying no price. The total belongs to the form
+          below, which is the only thing on the page that knows the party.
+        */}
+        <div className="checkout-summary">
+          <h2>{initial.title}</h2>
+          <p className="meta">
+            {copy['departure']} : {formatDeparture(initial.startsAt, locale)}
+          </p>
 
-        {/* RG-160, said out loud where it matters most. */}
-        <p className="muted">{copy['finalPrice']}</p>
-
-        <p className="price">
-          <strong>{formatMoney(initial.totalCents, locale)}</strong>
-        </p>
+          {/* RG-160, said out loud where it matters most. */}
+          <p className="muted">{copy['finalPrice']}</p>
+        </div>
 
         <CheckoutForm
           lines={[{ slotId, adults: 2, children: 0, infants: 0 }]}

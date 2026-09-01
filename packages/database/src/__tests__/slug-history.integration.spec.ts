@@ -113,12 +113,21 @@ describe.skipIf(!canRun)('slug history', () => {
     const second = await experience(slug);
 
     expect(await history(slug)).toBeNull();
-    expect(await history(slug + '-old')).toBe(first);
 
     const [live] = await db.execute<{ id: string }>(sql`
       SELECT id FROM experiences WHERE slug = ${slug}
     `);
     expect(live!.id).toBe(second);
+
+    // And the listing that was renamed away is still reachable, at the slug it
+    // now lives on — which carries no redirect of its own, because a live slug
+    // that is also a redirect is the failure this whole test guards against.
+    expect(await history(slug + '-old')).toBeNull();
+
+    const [moved] = await db.execute<{ id: string }>(sql`
+      SELECT id FROM experiences WHERE slug = ${slug + '-old'}
+    `);
+    expect(moved!.id).toBe(first);
   });
 
   it('follows the most recent owner when a slug is retired twice', async () => {
