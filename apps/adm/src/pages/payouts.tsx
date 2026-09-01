@@ -53,13 +53,17 @@ export function PayoutsPage() {
 
   const detail = useQuery({
     queryKey: ['payouts', 'batch', selectedId],
-    queryFn: () => api<{ batch: BatchSummary; lines: BatchLine[] }>(`/admin/payouts/batches/${selectedId}`),
+    queryFn: () =>
+      api<{ batch: BatchSummary; lines: BatchLine[] }>(`/admin/payouts/batches/${selectedId}`),
     enabled: selectedId !== null,
   });
 
   const create = useMutation({
     mutationFn: () =>
-      api<BatchSummary>('/admin/payouts/batches', { method: 'POST', body: { periodStart, periodEnd } }),
+      api<BatchSummary>('/admin/payouts/batches', {
+        method: 'POST',
+        body: { periodStart, periodEnd },
+      }),
     onSuccess: (batch) => {
       setSelectedId(batch.id);
       void queryClient.invalidateQueries({ queryKey: ['payouts', 'batches'] });
@@ -182,7 +186,8 @@ export function PayoutsPage() {
               disabled={execute.isPending}
               onClick={() => execute.mutate(detail.data.batch.id)}
             >
-              Exécuter — {money(detail.data.batch.totalCents)} à {detail.data.lines.length} opérateur(s)
+              Exécuter — {money(detail.data.batch.totalCents)} à {detail.data.lines.length}{' '}
+              opérateur(s)
             </button>
           ) : (
             <p className="verdict ok">Ce lot a déjà été exécuté.</p>

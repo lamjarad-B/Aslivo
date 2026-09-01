@@ -145,7 +145,9 @@ export function CurrencySwitch({
         <p className="currency-terms">
           {copy['rate']} : 1 MAD ={' '}
           {(active.referenceRate * (1 + active.marginBps / 10_000)).toFixed(4)} {active.currency}{' '}
-          {active.marginBps > 0 ? `(${copy['margin']} ${(active.marginBps / 100).toFixed(2)} %)` : null}{' '}
+          {active.marginBps > 0
+            ? `(${copy['margin']} ${(active.marginBps / 100).toFixed(2)} %)`
+            : null}{' '}
           · {copy['updated']} {new Date(active.updatedAt).toLocaleDateString(locale)} ·{' '}
           {copy['settled']}
         </p>

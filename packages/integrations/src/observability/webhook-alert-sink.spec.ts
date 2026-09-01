@@ -72,9 +72,7 @@ describe('webhook alerting (ENF-03)', () => {
   it('never rejects when the webhook is down', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('ECONNREFUSED')));
 
-    await expect(
-      sink().report({ severity: 'FATAL', title: 'Anything' }),
-    ).resolves.toBeUndefined();
+    await expect(sink().report({ severity: 'FATAL', title: 'Anything' })).resolves.toBeUndefined();
   });
 
   it('carries a one-line summary every receiver can render', async () => {

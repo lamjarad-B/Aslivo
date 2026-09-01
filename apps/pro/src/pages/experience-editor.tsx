@@ -255,7 +255,12 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
     >
       <fieldset disabled={!editable}>
         <label htmlFor="categoryId">{t('basics.category')}</label>
-        <select id="categoryId" name="categoryId" required defaultValue={experience.categoryId ?? ''}>
+        <select
+          id="categoryId"
+          name="categoryId"
+          required
+          defaultValue={experience.categoryId ?? ''}
+        >
           <option value="" disabled>
             —
           </option>
@@ -268,7 +273,14 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
         </select>
 
         <label htmlFor="city">{t('basics.city')}</label>
-        <input id="city" name="city" required minLength={2} maxLength={100} defaultValue={experience.city} />
+        <input
+          id="city"
+          name="city"
+          required
+          minLength={2}
+          maxLength={100}
+          defaultValue={experience.city}
+        />
 
         <label htmlFor="durationMinutes">{t('basics.duration')}</label>
         <input
@@ -327,11 +339,7 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
           than an error anybody sees.
         */}
         <label className="checkbox">
-          <input
-            type="checkbox"
-            name="privatisable"
-            defaultChecked={experience.privatisable}
-          />
+          <input type="checkbox" name="privatisable" defaultChecked={experience.privatisable} />
           {t('basics.privatisable')}
         </label>
         <p className="hint">{t('basics.privatisableHint')}</p>
@@ -524,7 +532,10 @@ function ContentTab({ experience, editable }: { experience: ExperienceDetail; ed
 // -----------------------------------------------------------------------------
 
 function centsToMad(cents: number): string {
-  return (cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return (cents / 100).toLocaleString('fr-FR', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
 }
 
 function madToCents(value: FormDataEntryValue | null): number | null {
@@ -621,7 +632,15 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         </select>
 
         <label htmlFor="adult">{t('pricing.adult')}</label>
-        <input id="adult" name="adult" type="number" inputMode="decimal" min={0} step="0.01" required />
+        <input
+          id="adult"
+          name="adult"
+          type="number"
+          inputMode="decimal"
+          min={0}
+          step="0.01"
+          required
+        />
 
         <div className="field-row">
           <div>
@@ -630,7 +649,14 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
           </div>
           <div>
             <label htmlFor="infant">{t('pricing.infant')}</label>
-            <input id="infant" name="infant" type="number" inputMode="decimal" min={0} step="0.01" />
+            <input
+              id="infant"
+              name="infant"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+            />
           </div>
         </div>
 
@@ -652,7 +678,13 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         {mode === 'TIERED' ? (
           <>
             <label htmlFor="tiers">{t('pricing.tiers')}</label>
-            <textarea id="tiers" name="tiers" rows={3} placeholder="1,4,250&#10;5,10,200" required />
+            <textarea
+              id="tiers"
+              name="tiers"
+              rows={3}
+              placeholder="1,4,250&#10;5,10,200"
+              required
+            />
           </>
         ) : null}
 
@@ -851,7 +883,9 @@ function MediaCard({
           {t(`media.reviewStatus.${item.reviewStatus}` as TranslationKey)}
         </span>
         {item.isPortrait !== null ? (
-          <span className="muted">{item.isPortrait ? t('media.portrait') : t('media.landscape')}</span>
+          <span className="muted">
+            {item.isPortrait ? t('media.portrait') : t('media.landscape')}
+          </span>
         ) : null}
         {item.credit ? <p className="muted">© {item.credit}</p> : null}
         <button type="button" className="secondary" onClick={onRemove} disabled={removing}>
@@ -932,7 +966,9 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
   return (
     <div>
       <div className="panel">
-        <p>{t('availability.upcomingCount').replace('{n}', String(experience.upcomingDepartures))}</p>
+        <p>
+          {t('availability.upcomingCount').replace('{n}', String(experience.upcomingDepartures))}
+        </p>
       </div>
 
       <form
@@ -1051,13 +1087,7 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
  * is only answerable if the operator can see which of those numbers is in the
  * way.
  */
-function ExternalBlockForm({
-  experienceId,
-  onDone,
-}: {
-  experienceId: string;
-  onDone: () => void;
-}) {
+function ExternalBlockForm({ experienceId, onDone }: { experienceId: string; onDone: () => void }) {
   const t = useTranslate();
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
 

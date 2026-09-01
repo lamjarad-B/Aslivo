@@ -60,7 +60,10 @@ const sealed = encryptBackup(plaintext, KEY);
 check('l’archive porte l’en-tête Aslivo', isEncryptedBackup(sealed));
 check('un dump en clair n’est pas confondu avec une archive', !isEncryptedBackup(plaintext));
 check('aller-retour identique à l’octet près', decryptBackup(sealed, KEY).equals(plaintext));
-check('le sel et le nonce changent à chaque archive', !encryptBackup(plaintext, KEY).equals(sealed));
+check(
+  'le sel et le nonce changent à chaque archive',
+  !encryptBackup(plaintext, KEY).equals(sealed),
+);
 
 // The ciphertext must not contain the plaintext. A trivial check, and the one
 // that would catch a future "optimisation" that stopped encrypting part of it.

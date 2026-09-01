@@ -151,7 +151,9 @@ export function describePaymentProviderContract(config: {
 
     describe('webhook signatures', () => {
       const body = Buffer.from(
-        JSON.stringify(config.captureEvent({ eventId: 'evt_1', paymentRef: 'ref_1', amountCents: 62_000 })),
+        JSON.stringify(
+          config.captureEvent({ eventId: 'evt_1', paymentRef: 'ref_1', amountCents: 62_000 }),
+        ),
       );
 
       it('accepts a correctly signed payload', () => {

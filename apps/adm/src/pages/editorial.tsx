@@ -167,9 +167,7 @@ function PageForm({ pageId, onDone }: { pageId?: string; onDone: () => void }) {
 
   const update = (index: number, field: keyof Translation, value: string) =>
     setTranslations((current) =>
-      current.map((entry, position) =>
-        position === index ? { ...entry, [field]: value } : entry,
-      ),
+      current.map((entry, position) => (position === index ? { ...entry, [field]: value } : entry)),
     );
 
   const used = new Set(translations.map((entry) => entry.lang));
@@ -264,9 +262,7 @@ function PageForm({ pageId, onDone }: { pageId?: string; onDone: () => void }) {
               type="button"
               className="secondary"
               onClick={() =>
-                setTranslations((current) =>
-                  current.filter((_, position) => position !== index),
-                )
+                setTranslations((current) => current.filter((_, position) => position !== index))
               }
             >
               Retirer cette langue

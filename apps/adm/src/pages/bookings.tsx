@@ -87,7 +87,8 @@ export function BookingsPage() {
     },
   });
 
-  const cancellable = detail.data && !detail.data.status.startsWith('CANCELLED') && detail.data.status !== 'REFUNDED';
+  const cancellable =
+    detail.data && !detail.data.status.startsWith('CANCELLED') && detail.data.status !== 'REFUNDED';
 
   return (
     <section>
@@ -127,7 +128,8 @@ export function BookingsPage() {
             <span className="amount">{money(row.grossAmountCents)}</span>
             <span className="muted">
               {row.orderReference} · {row.bookingReference} · {row.customerName} ·{' '}
-              {row.operatorName} · {formatDate(row.startsAt)} · {STATUS_LABEL[row.status] ?? row.status}
+              {row.operatorName} · {formatDate(row.startsAt)} ·{' '}
+              {STATUS_LABEL[row.status] ?? row.status}
             </span>
             <span className="actions">
               <button
@@ -182,7 +184,8 @@ export function BookingsPage() {
               <tr>
                 <th scope="row">Montant</th>
                 <td className="amount">
-                  {money(detail.data.grossAmountCents)} (commission {money(detail.data.commissionCents)})
+                  {money(detail.data.grossAmountCents)} (commission{' '}
+                  {money(detail.data.commissionCents)})
                 </td>
               </tr>
               <tr>
@@ -221,11 +224,16 @@ export function BookingsPage() {
 
           {cancel.isSuccess ? (
             <p className="verdict ok">
-              Réservation annulée. {cancel.data.free ? 'Sans frais.' : `Remboursé : ${money(cancel.data.refundCents)}.`}
+              Réservation annulée.{' '}
+              {cancel.data.free ? 'Sans frais.' : `Remboursé : ${money(cancel.data.refundCents)}.`}
             </p>
           ) : null}
 
-          {cancel.isError ? <p role="alert" className="error">L’annulation a échoué.</p> : null}
+          {cancel.isError ? (
+            <p role="alert" className="error">
+              L’annulation a échoué.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>

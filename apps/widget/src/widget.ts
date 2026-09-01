@@ -17,8 +17,12 @@
  * beyond running on the domain the establishment registered.
  */
 
-const API_ORIGIN = ((import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:3101').replace(/\/+$/, '');
-const WEB_ORIGIN = ((import.meta.env['VITE_WEB_URL'] as string | undefined) ?? 'http://localhost:3100').replace(/\/+$/, '');
+const API_ORIGIN = (
+  (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:3101'
+).replace(/\/+$/, '');
+const WEB_ORIGIN = (
+  (import.meta.env['VITE_WEB_URL'] as string | undefined) ?? 'http://localhost:3100'
+).replace(/\/+$/, '');
 
 type Locale = 'fr' | 'en' | 'es';
 
@@ -156,9 +160,12 @@ async function mount(script: HTMLScriptElement): Promise<void> {
   let locale: Locale = 'fr';
 
   try {
-    const config = await fetchJson<WidgetConfig>(`${API_ORIGIN}/api/v1/widget/${encodeURIComponent(slug)}/config`);
+    const config = await fetchJson<WidgetConfig>(
+      `${API_ORIGIN}/api/v1/widget/${encodeURIComponent(slug)}/config`,
+    );
     locale = config.theme.locale ?? 'fr';
-    if (config.theme.primaryColour) root.style.setProperty('--aw-primary', config.theme.primaryColour);
+    if (config.theme.primaryColour)
+      root.style.setProperty('--aw-primary', config.theme.primaryColour);
 
     const offers = await fetchJson<OfferRow[]>(
       `${API_ORIGIN}/api/v1/widget/${encodeURIComponent(slug)}/offer?horizonDays=21&pax=2`,

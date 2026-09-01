@@ -195,8 +195,12 @@ export class PayoutBatchService {
     }
 
     const now = new Date();
-    const lines: { operatorId: string; grossCents: number; commissionCents: number; netCents: number }[] =
-      [];
+    const lines: {
+      operatorId: string;
+      grossCents: number;
+      commissionCents: number;
+      netCents: number;
+    }[] = [];
 
     for (const [operatorId, candidateRows] of byOperator) {
       const decision = selectPayable(

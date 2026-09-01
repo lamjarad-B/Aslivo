@@ -126,9 +126,7 @@ export function setParty(
   slotId: string,
   party: { adults: number; children: number; infants: number },
 ): CartLine[] {
-  return write(
-    readCart().map((line) => (line.slotId === slotId ? { ...line, ...party } : line)),
-  );
+  return write(readCart().map((line) => (line.slotId === slotId ? { ...line, ...party } : line)));
 }
 
 export function clearCart(): CartLine[] {

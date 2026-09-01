@@ -158,9 +158,7 @@ export async function generateVariants(
   // shares this decode instead of each re-parsing `original` from scratch.
   const rotated = source.rotate();
 
-  const combinations = formats.flatMap((format) =>
-    applicable.map((width) => ({ format, width })),
-  );
+  const combinations = formats.flatMap((format) => applicable.map((width) => ({ format, width })));
 
   // In parallel, not one encode awaited before the next starts: up to ten
   // CPU-bound encodes (two formats × five widths) otherwise run strictly in

@@ -58,9 +58,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       entry({ destination: 'destinations', theme: page.slug }, 0.7),
     ),
     ...themes.flatMap((page) => entry({ destination: 'themes', theme: page.slug }, 0.7)),
-    ...experiences.flatMap((slug) =>
-      entry({ destination: 'experiences', experience: slug }, 0.6),
-    ),
+    ...experiences.flatMap((slug) => entry({ destination: 'experiences', experience: slug }, 0.6)),
   ];
 }
 

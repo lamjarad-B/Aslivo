@@ -50,8 +50,7 @@ function project(latitude: number, longitude: number, zoom: number): { x: number
 
   return {
     x: ((longitude + 180) / 360) * scale,
-    y:
-      ((1 - Math.log(Math.tan(radians) + 1 / Math.cos(radians)) / Math.PI) / 2) * scale,
+    y: ((1 - Math.log(Math.tan(radians) + 1 / Math.cos(radians)) / Math.PI) / 2) * scale,
   };
 }
 
@@ -85,7 +84,12 @@ export function MeetingMap({
       // Only the vertical axis can run off the world; longitude wraps.
       if (y < 0 || y >= 2 ** ZOOM) continue;
       const wrapped = ((x % 2 ** ZOOM) + 2 ** ZOOM) % 2 ** ZOOM;
-      tiles.push({ key: `${x}:${y}`, x: column * TILE, y: row * TILE, url: `https://tile.openstreetmap.org/${ZOOM}/${wrapped}/${y}.png` });
+      tiles.push({
+        key: `${x}:${y}`,
+        x: column * TILE,
+        y: row * TILE,
+        url: `https://tile.openstreetmap.org/${ZOOM}/${wrapped}/${y}.png`,
+      });
     }
   }
 

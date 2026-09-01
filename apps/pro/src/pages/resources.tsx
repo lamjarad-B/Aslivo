@@ -97,9 +97,7 @@ export function ResourcesPage() {
   const calendar = useQuery({
     queryKey: ['resources', 'calendar', window_.from, window_.to],
     queryFn: () =>
-      api<CalendarRow[]>(
-        `/operator/resources/calendar?from=${window_.from}&to=${window_.to}`,
-      ),
+      api<CalendarRow[]>(`/operator/resources/calendar?from=${window_.from}&to=${window_.to}`),
   });
 
   const conflicts = useQuery({

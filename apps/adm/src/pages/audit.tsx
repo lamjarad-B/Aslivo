@@ -32,7 +32,9 @@ export function AuditPage() {
   const entries = useQuery({
     queryKey: ['audit', applied],
     queryFn: () =>
-      api<AuditEntry[]>(applied ? `/admin/audit?entityId=${encodeURIComponent(applied)}` : '/admin/audit'),
+      api<AuditEntry[]>(
+        applied ? `/admin/audit?entityId=${encodeURIComponent(applied)}` : '/admin/audit',
+      ),
   });
 
   return (
@@ -40,8 +42,8 @@ export function AuditPage() {
       <h2>Journal d’audit</h2>
 
       <p className="muted">
-        Registre inaltérable des actions administratives. Rien ici ne peut être modifié ni
-        supprimé — c’est ce qui lui donne sa valeur.
+        Registre inaltérable des actions administratives. Rien ici ne peut être modifié ni supprimé
+        — c’est ce qui lui donne sa valeur.
       </p>
 
       <form

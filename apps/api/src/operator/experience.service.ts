@@ -827,8 +827,7 @@ export class ExperienceService {
         priority: rule.priority,
         priceAdultCents: Number(rule.price_adult_cents),
         priceChildCents: rule.price_child_cents === null ? null : Number(rule.price_child_cents),
-        priceInfantCents:
-          rule.price_infant_cents === null ? null : Number(rule.price_infant_cents),
+        priceInfantCents: rule.price_infant_cents === null ? null : Number(rule.price_infant_cents),
         priceGroupCents: rule.price_group_cents === null ? null : Number(rule.price_group_cents),
         validFrom: rule.valid_from,
         validTo: rule.valid_to,

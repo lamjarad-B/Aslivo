@@ -235,8 +235,8 @@ export function DisputeDetailPage({ id, onClose }: { id: string; onClose: () => 
             {resolve.isPending ? 'Enregistrement…' : 'Régler le litige'}
           </button>
           <p className="hint">
-            Définitif : un litige réglé ne se rouvre pas, et un remboursement déjà versé ne
-            s’annule pas.
+            Définitif : un litige réglé ne se rouvre pas, et un remboursement déjà versé ne s’annule
+            pas.
           </p>
         </form>
       )}

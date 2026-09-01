@@ -43,7 +43,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
       'Ouvrez le lien reçu par courriel : il contient le code qui accompagne la référence.',
     notFound: 'Bon introuvable.',
     notFoundHint: 'Vérifiez la référence et le code, tels qu’ils figurent sur votre courriel.',
-    changeClosed: 'Le changement de date en ligne n’est plus possible pour cette réservation. Appelez l’opérateur.',
+    changeClosed:
+      'Le changement de date en ligne n’est plus possible pour cette réservation. Appelez l’opérateur.',
   },
   en: {
     title: 'Voucher',
@@ -60,7 +61,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     missingHint: 'Open the link from your email: it carries the code that goes with the reference.',
     notFound: 'Voucher not found.',
     notFoundHint: 'Check the reference and the code exactly as they appear in your email.',
-    changeClosed: 'Changing the date online is no longer possible for this booking. Call the operator.',
+    changeClosed:
+      'Changing the date online is no longer possible for this booking. Call the operator.',
   },
   es: {
     title: 'Bono de canje',
@@ -77,7 +79,8 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     missingHint: 'Abra el enlace de su correo: contiene el código que acompaña a la referencia.',
     notFound: 'Bono no encontrado.',
     notFoundHint: 'Compruebe la referencia y el código tal como aparecen en su correo.',
-    changeClosed: 'Ya no es posible cambiar la fecha en línea para esta reserva. Llame al operador.',
+    changeClosed:
+      'Ya no es posible cambiar la fecha en línea para esta reserva. Llame al operador.',
   },
 };
 

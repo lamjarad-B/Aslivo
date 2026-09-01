@@ -16,9 +16,9 @@ quelqu'un a été prévenu, sans avoir eu à regarder ?**
 
 ### Sondes
 
-| Sonde | Chemin | Ce qu'elle affirme |
-|---|---|---|
-| Liveness | `GET /health/live` | Le processus répond. Ne touche **aucune** dépendance : une base lente ferait tuer un conteneur parfaitement sain. |
+| Sonde     | Chemin              | Ce qu'elle affirme                                                                                                      |
+| --------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Liveness  | `GET /health/live`  | Le processus répond. Ne touche **aucune** dépendance : une base lente ferait tuer un conteneur parfaitement sain.       |
 | Readiness | `GET /health/ready` | Les dépendances répondent. `503` quand ce n'est pas le cas, ce qui est ce qu'un répartiteur de charge sait interpréter. |
 
 Les quatre bundles statiques (`web`, `pro`, `conc`, `adm`, `widget`) exposent
@@ -35,11 +35,11 @@ devrait conditionner la capacité de la plateforme à dire qu'elle est en panne.
 
 Sont transmis :
 
-| Événement | Sévérité | Source |
-|---|---|---|
-| Exception non capturée, rejet non traité (API et worker) | `FATAL` | `main.ts`, `main.worker.ts` |
-| Réponse 5xx | `ERROR` | `ApiExceptionFilter` |
-| Job définitivement abandonné, toutes tentatives épuisées | `ERROR` | `main.worker.ts` |
+| Événement                                                | Sévérité | Source                      |
+| -------------------------------------------------------- | -------- | --------------------------- |
+| Exception non capturée, rejet non traité (API et worker) | `FATAL`  | `main.ts`, `main.worker.ts` |
+| Réponse 5xx                                              | `ERROR`  | `ApiExceptionFilter`        |
+| Job définitivement abandonné, toutes tentatives épuisées | `ERROR`  | `main.worker.ts`            |
 
 **Un job en première tentative ne déclenche rien.** Un échec transitoire — SMTP
 qui expire, redélivrance d'un webhook — est ordinaire, et alerter dessus
@@ -80,13 +80,13 @@ Ces points relèvent de l'exploitation et ne peuvent pas vivre dans le code.
 
 ## Seuils
 
-| Signal | Seuil | Ce que cela veut dire |
-|---|---|---|
-| `GET /health/ready` en 503 | 2 minutes consécutives | Une dépendance est tombée. Le trafic est déjà retiré de l'instance ; si toutes le sont, le site est hors ligne. |
-| Alertes `FATAL` | 1 | Le processus est dans un état inconnu et va être remplacé. À regarder, toujours. |
-| Alertes `ERROR` du même intitulé | 3 fenêtres consécutives (15 min) | Ce n'est pas un incident isolé : quelque chose est cassé et le reste. |
-| Jobs abandonnés | 1 | Chacun est une promesse non tenue — un bon, un règlement, un rappel — et rien ne les rejouera. |
-| p95 API (ENF-04) | > 350 ms sur 10 minutes | Dégradation avant panne. C'est la fenêtre où l'on peut encore agir. |
+| Signal                           | Seuil                            | Ce que cela veut dire                                                                                           |
+| -------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `GET /health/ready` en 503       | 2 minutes consécutives           | Une dépendance est tombée. Le trafic est déjà retiré de l'instance ; si toutes le sont, le site est hors ligne. |
+| Alertes `FATAL`                  | 1                                | Le processus est dans un état inconnu et va être remplacé. À regarder, toujours.                                |
+| Alertes `ERROR` du même intitulé | 3 fenêtres consécutives (15 min) | Ce n'est pas un incident isolé : quelque chose est cassé et le reste.                                           |
+| Jobs abandonnés                  | 1                                | Chacun est une promesse non tenue — un bon, un règlement, un rappel — et rien ne les rejouera.                  |
+| p95 API (ENF-04)                 | > 350 ms sur 10 minutes          | Dégradation avant panne. C'est la fenêtre où l'on peut encore agir.                                             |
 
 ---
 

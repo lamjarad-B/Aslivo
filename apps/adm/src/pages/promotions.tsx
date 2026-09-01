@@ -93,7 +93,8 @@ export function PromotionsPage() {
                 ? ` (${(promotion.operatorFundedBps / 100).toFixed(0)} % opérateur)`
                 : ''}{' '}
               · {promotion.redemptions}
-              {promotion.maxRedemptions === null ? '' : `/${promotion.maxRedemptions}`} utilisation(s)
+              {promotion.maxRedemptions === null ? '' : `/${promotion.maxRedemptions}`}{' '}
+              utilisation(s)
               {promotion.validTo ? ` · jusqu’au ${promotion.validTo.slice(0, 10)}` : ''} ·{' '}
               {promotion.active ? 'active' : 'inactive'}
             </span>
@@ -198,9 +199,7 @@ function NewPromotionForm({ onDone }: { onDone: () => void }) {
       <select
         id="funding"
         value={funding}
-        onChange={(event) =>
-          setFunding(event.target.value as 'PLATFORM' | 'OPERATOR' | 'SHARED')
-        }
+        onChange={(event) => setFunding(event.target.value as 'PLATFORM' | 'OPERATOR' | 'SHARED')}
       >
         <option value="PLATFORM">Plateforme</option>
         <option value="OPERATOR">Opérateur</option>

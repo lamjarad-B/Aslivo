@@ -136,12 +136,7 @@ async function get<T>(
 }
 
 export type CatalogSort =
-  | 'RECOMMENDED'
-  | 'PRICE_ASC'
-  | 'PRICE_DESC'
-  | 'RATING'
-  | 'DEPARTURE'
-  | 'DURATION';
+  'RECOMMENDED' | 'PRICE_ASC' | 'PRICE_DESC' | 'RATING' | 'DEPARTURE' | 'DURATION';
 
 export interface CatalogQuery {
   /** The reader this render is for, so budgets count people rather than servers. */
@@ -248,10 +243,16 @@ export interface ReviewItem {
 }
 
 /** Published reviews for one experience, most recent first. */
-export async function fetchReviews(experienceId: string, visitorIp?: string): Promise<ReviewItem[]> {
+export async function fetchReviews(
+  experienceId: string,
+  visitorIp?: string,
+): Promise<ReviewItem[]> {
   return (
-    (await get<ReviewItem[]>(`/reviews/experiences/${encodeURIComponent(experienceId)}`, 60, visitorIp)) ??
-    []
+    (await get<ReviewItem[]>(
+      `/reviews/experiences/${encodeURIComponent(experienceId)}`,
+      60,
+      visitorIp,
+    )) ?? []
   );
 }
 

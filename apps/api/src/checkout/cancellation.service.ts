@@ -187,7 +187,9 @@ export class CancellationService {
 
     this.logger.log(
       { bookingId: booking.id, refundCents: refunded, free: outcome.free, actorType },
-      actorType === 'ADMIN' ? 'Booking cancelled by an administrator' : 'Booking cancelled by the traveller',
+      actorType === 'ADMIN'
+        ? 'Booking cancelled by an administrator'
+        : 'Booking cancelled by the traveller',
     );
 
     return {

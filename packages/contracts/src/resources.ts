@@ -144,7 +144,10 @@ export const rescheduleSchema = z.object({
    * a name and a meeting point. Without it, a stranger could walk the sequence
    * and move an operator's week onto whatever dates they liked.
    */
-  shortCode: z.string().trim().regex(/^\d{6}$/, 'Code à six chiffres attendu'),
+  shortCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Code à six chiffres attendu'),
   targetSlotId: z.string().uuid(),
 });
 export type RescheduleInput = z.infer<typeof rescheduleSchema>;

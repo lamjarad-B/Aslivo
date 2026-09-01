@@ -251,9 +251,7 @@ export function OperatorsPage() {
                           decideDocument.mutate({
                             id: document.id,
                             decision: 'APPROVE',
-                            ...(expiries[document.id]
-                              ? { expiresAt: expiries[document.id] }
-                              : {}),
+                            ...(expiries[document.id] ? { expiresAt: expiries[document.id] } : {}),
                           })
                         }
                       >

@@ -132,7 +132,10 @@ export function PrivacyRequest({ apiUrl, locale }: { apiUrl: string; locale: Tra
 
       if (action === 'erase') {
         const result = (await response.json()) as { retained?: string };
-        setDone({ message: copy.erased, ...(result.retained ? { retained: result.retained } : {}) });
+        setDone({
+          message: copy.erased,
+          ...(result.retained ? { retained: result.retained } : {}),
+        });
         return;
       }
 

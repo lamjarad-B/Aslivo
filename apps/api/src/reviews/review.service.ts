@@ -151,23 +151,25 @@ export class ReviewService {
       operatorRepliedAt: Date | null;
     }[]
   > {
-    return this.db
-      .select({
-        id: reviews.id,
-        rating: reviews.rating,
-        title: reviews.title,
-        body: reviews.body,
-        submittedAt: reviews.submittedAt,
-        operatorReply: reviews.operatorReply,
-        operatorRepliedAt: reviews.operatorRepliedAt,
-      })
-      .from(reviews)
-      // PUBLISHED only, matching `reviews_experience_published_idx` — a
-      // reported review disappears from this list the instant it is reported,
-      // which is the entire reason reporting exists.
-      .where(and(eq(reviews.experienceId, experienceId), eq(reviews.status, 'PUBLISHED')))
-      .orderBy(desc(reviews.submittedAt))
-      .limit(limit);
+    return (
+      this.db
+        .select({
+          id: reviews.id,
+          rating: reviews.rating,
+          title: reviews.title,
+          body: reviews.body,
+          submittedAt: reviews.submittedAt,
+          operatorReply: reviews.operatorReply,
+          operatorRepliedAt: reviews.operatorRepliedAt,
+        })
+        .from(reviews)
+        // PUBLISHED only, matching `reviews_experience_published_idx` — a
+        // reported review disappears from this list the instant it is reported,
+        // which is the entire reason reporting exists.
+        .where(and(eq(reviews.experienceId, experienceId), eq(reviews.status, 'PUBLISHED')))
+        .orderBy(desc(reviews.submittedAt))
+        .limit(limit)
+    );
   }
 
   async summaryForOperator(operatorId: string, now = new Date()): Promise<RatingSummary> {

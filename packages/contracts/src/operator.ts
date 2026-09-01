@@ -91,8 +91,14 @@ export const documentRegistrationSchema = z.object({
   docType: documentTypeSchema,
   /** The storage key returned with the upload target. */
   storageKey: z.string().trim().min(1).max(500),
-  issuedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  expiresAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  issuedAt: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  expiresAt: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 });
 
 export type DocumentRegistration = z.infer<typeof documentRegistrationSchema>;

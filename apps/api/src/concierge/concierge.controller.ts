@@ -417,7 +417,12 @@ export class ConciergeController {
       ]);
     }
 
-    const outcome = await this.voucherDelivery.sendTo(body.bookingId, body.channel, to, row.language);
+    const outcome = await this.voucherDelivery.sendTo(
+      body.bookingId,
+      body.channel,
+      to,
+      row.language,
+    );
 
     if (outcome.status === 'FAILED') {
       throw new ApiException('CHANGE_NOT_ALLOWED', outcome.error);

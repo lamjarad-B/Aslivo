@@ -19,7 +19,11 @@ import { ApiException } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { AllowPrincipals } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
-import { ExperienceService, type ExperienceDetail, type ExperienceSummary } from './experience.service';
+import {
+  ExperienceService,
+  type ExperienceDetail,
+  type ExperienceSummary,
+} from './experience.service';
 import { MediaStorageService } from './media-storage.service';
 
 /** The only thing the upload-target route needs, and the only thing it accepts. */

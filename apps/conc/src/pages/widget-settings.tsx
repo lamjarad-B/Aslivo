@@ -17,7 +17,8 @@ import { fetchWidgetSettings, updateWidgetSettings } from '@/lib/establishment-a
  * so this is a build-time setting rather than a discovered value.
  */
 const WIDGET_SCRIPT_URL =
-  (import.meta.env['VITE_WIDGET_URL'] as string | undefined) ?? 'https://widget.aslivo.ma/widget.js';
+  (import.meta.env['VITE_WIDGET_URL'] as string | undefined) ??
+  'https://widget.aslivo.ma/widget.js';
 
 function embedSnippet(accessSlug: string): string {
   return `<script src="${WIDGET_SCRIPT_URL}" data-slug="${accessSlug}"></script>`;
@@ -216,10 +217,7 @@ export function WidgetSettingsPage() {
         </button>
 
         {feedback ? (
-          <p
-            role="status"
-            className={feedback.tone === 'error' ? 'error' : 'feedback-ok'}
-          >
+          <p role="status" className={feedback.tone === 'error' ? 'error' : 'feedback-ok'}>
             {feedback.message}
           </p>
         ) : null}

@@ -196,9 +196,7 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
                 // Ten characters, matching what the API requires. Disabling
                 // rather than failing after the click means the reviewer learns
                 // the rule before committing to it.
-                disabled={
-                  decideMedia.isPending || (reasons[photo.id]?.trim().length ?? 0) < 10
-                }
+                disabled={decideMedia.isPending || (reasons[photo.id]?.trim().length ?? 0) < 10}
                 onClick={() =>
                   decideMedia.mutate({
                     mediaId: photo.id,

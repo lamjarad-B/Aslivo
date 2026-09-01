@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import {
-  VARIANT_WIDTHS,
-  buildImageSources,
-  generateVariants,
-  variantKey,
-} from './image-variants';
+import { VARIANT_WIDTHS, buildImageSources, generateVariants, variantKey } from './image-variants';
 
 /**
  * The encoder, against real pixels.

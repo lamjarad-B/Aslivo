@@ -99,7 +99,8 @@ const fr = {
   'newExperience.minPax': 'Participants — minimum',
   'newExperience.maxPax': 'Participants — maximum',
   'newExperience.requiresLicense': 'Nécessite un guide agréé',
-  'newExperience.languages': 'Langues parlées sur place (codes séparés par une virgule, ex. fr, en)',
+  'newExperience.languages':
+    'Langues parlées sur place (codes séparés par une virgule, ex. fr, en)',
   'newExperience.title.field': 'Titre (en français)',
   'newExperience.summary': 'Résumé (accroche courte)',
   'newExperience.description': 'Description complète',
@@ -439,7 +440,8 @@ const ar: Record<TranslationKey, string> = {
   'wizard.tabs.media': 'الصور',
   'wizard.tabs.availability': 'المواعيد',
 
-  'wizard.readOnlyNotice': 'هذه التجربة منشورة أو متوقفة مؤقتاً: أوقفها مؤقتاً لتعديل معلوماتها ومحتواها.',
+  'wizard.readOnlyNotice':
+    'هذه التجربة منشورة أو متوقفة مؤقتاً: أوقفها مؤقتاً لتعديل معلوماتها ومحتواها.',
   'wizard.save': 'حفظ',
   'wizard.submit': 'إرسال للمراجعة',
   'wizard.pause': 'إيقاف مؤقت',

@@ -171,10 +171,12 @@ describe('offering the change at all (EF-167)', () => {
   });
 
   it('withholds it once the free move is spent', () => {
-    expect(selfServiceRescheduleOffer(booking({ movesUsed: MAX_SELF_SERVICE_MOVES }), NOW)).toEqual({
-      offered: false,
-      reason: 'LIMIT_REACHED',
-    });
+    expect(selfServiceRescheduleOffer(booking({ movesUsed: MAX_SELF_SERVICE_MOVES }), NOW)).toEqual(
+      {
+        offered: false,
+        reason: 'LIMIT_REACHED',
+      },
+    );
   });
 
   it('withholds it inside the cutoff, and offers it just outside', () => {
@@ -186,7 +188,10 @@ describe('offering the change at all (EF-167)', () => {
     ).toEqual({ offered: false, reason: 'TOO_LATE' });
 
     expect(
-      selfServiceRescheduleOffer(booking({ currentStartsAt: inHours(RESCHEDULE_CUTOFF_HOURS) }), NOW),
+      selfServiceRescheduleOffer(
+        booking({ currentStartsAt: inHours(RESCHEDULE_CUTOFF_HOURS) }),
+        NOW,
+      ),
     ).toEqual({ offered: true });
   });
 

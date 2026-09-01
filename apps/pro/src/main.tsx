@@ -120,7 +120,10 @@ function Shell({
         <span className="brand">{t('app.name')}</span>
 
         <nav className="chrome-nav">
-          <NavLink to="/roadsheet" className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
+          <NavLink
+            to="/roadsheet"
+            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+          >
             {t('nav.roadsheet')}
           </NavLink>
           <NavLink

@@ -146,7 +146,11 @@ export class CatalogReviewController {
       ORDER BY position
     `);
 
-    const orientationOf = (row: { is_portrait: boolean | null; width: number | null; height: number | null }) => {
+    const orientationOf = (row: {
+      is_portrait: boolean | null;
+      width: number | null;
+      height: number | null;
+    }) => {
       if (row.is_portrait === true) return 'PORTRAIT' as const;
       if (row.width !== null && row.height !== null && row.width === row.height) {
         return 'SQUARE' as const;

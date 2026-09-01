@@ -29,7 +29,10 @@ const subjectRequestSchema = z.object({
     .min(8)
     .max(64)
     .regex(/^[A-Z0-9-]+$/i, 'Référence de bon attendue'),
-  shortCode: z.string().trim().regex(/^\d{6}$/, 'Code à six chiffres attendu'),
+  shortCode: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Code à six chiffres attendu'),
 });
 
 const erasureSchema = subjectRequestSchema.extend({

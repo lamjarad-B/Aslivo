@@ -189,9 +189,9 @@ export function PrearrivalPage() {
       <h2>Message avant l’arrivée</h2>
 
       <p className="muted">
-        Vos clients reçoivent, cinq jours avant leur arrivée, une suggestion d’activités choisies par
-        vous. Ce sont vos clients : Aslivo traite la liste pour votre compte, et chaque personne peut
-        refuser d’un clic. Les coordonnées sont effacées trente jours après l’arrivée.
+        Vos clients reçoivent, cinq jours avant leur arrivée, une suggestion d’activités choisies
+        par vous. Ce sont vos clients : Aslivo traite la liste pour votre compte, et chaque personne
+        peut refuser d’un clic. Les coordonnées sont effacées trente jours après l’arrivée.
       </p>
 
       <fieldset>
@@ -300,9 +300,7 @@ export function PrearrivalPage() {
           <p>
             <button
               type="button"
-              disabled={
-                send.isPending || parsed.rows.length === 0 || reference.trim().length < 4
-              }
+              disabled={send.isPending || parsed.rows.length === 0 || reference.trim().length < 4}
               onClick={() => send.mutate(parsed.rows)}
             >
               {send.isPending ? 'Import en cours…' : `Importer ${parsed.rows.length} personne(s)`}

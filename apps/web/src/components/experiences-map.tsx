@@ -30,7 +30,11 @@ interface Pin {
 }
 
 const COPY: Record<TravellerLocale, { loading: string; error: string; from: string }> = {
-  fr: { loading: 'Chargement de la carte…', error: 'La carte n’a pas pu être chargée.', from: 'À partir de' },
+  fr: {
+    loading: 'Chargement de la carte…',
+    error: 'La carte n’a pas pu être chargée.',
+    from: 'À partir de',
+  },
   en: { loading: 'Loading the map…', error: 'The map could not be loaded.', from: 'From' },
   es: { loading: 'Cargando el mapa…', error: 'No se pudo cargar el mapa.', from: 'Desde' },
 };
@@ -145,7 +149,9 @@ function popupContent(pin: Pin, lang: TravellerLocale, fromLabel: string): HTMLE
   wrapper.appendChild(link);
 
   wrapper.appendChild(document.createElement('br'));
-  wrapper.appendChild(document.createTextNode(`${fromLabel} ${formatMoney(pin.fromPriceCents, lang)}`));
+  wrapper.appendChild(
+    document.createTextNode(`${fromLabel} ${formatMoney(pin.fromPriceCents, lang)}`),
+  );
 
   return wrapper;
 }

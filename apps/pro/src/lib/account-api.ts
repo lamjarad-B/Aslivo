@@ -11,13 +11,7 @@ import { api } from '@/lib/api';
  */
 
 export type DocumentType =
-  | 'RC'
-  | 'CIN'
-  | 'GUIDE_LICENSE'
-  | 'RCP_INSURANCE'
-  | 'AUTO_ENTREPRENEUR'
-  | 'VEHICLE_PERMIT'
-  | 'RIB';
+  'RC' | 'CIN' | 'GUIDE_LICENSE' | 'RCP_INSURANCE' | 'AUTO_ENTREPRENEUR' | 'VEHICLE_PERMIT' | 'RIB';
 
 export type DocumentStatus = 'PENDING' | 'VALID' | 'REJECTED' | 'EXPIRED';
 

@@ -36,7 +36,10 @@ const documentDecisionSchema = z
      * withdraws experiences from sale without asking anyone — so the value it
      * reads should be the one a person confirmed.
      */
-    expiresAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    expiresAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
   })
   .refine((value) => value.decision !== 'REJECT' || Boolean(value.reason?.trim()), {
     path: ['reason'],

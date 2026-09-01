@@ -704,7 +704,10 @@ export class AdminController {
     }));
 
     const rollUp = (key: 'city' | 'category' | 'channel') => {
-      const totals = new Map<string, { bookings: number; grossCents: number; commissionCents: number }>();
+      const totals = new Map<
+        string,
+        { bookings: number; grossCents: number; commissionCents: number }
+      >();
 
       for (const row of parsed) {
         const current = totals.get(row[key]) ?? { bookings: 0, grossCents: 0, commissionCents: 0 };
@@ -714,11 +717,13 @@ export class AdminController {
         totals.set(row[key], current);
       }
 
-      return [...totals.entries()]
-        .map(([label, value]) => ({ label, ...value }))
-        // Largest first: a pilot dashboard is read to find where the volume is,
-        // and alphabetical order buries that under whichever city starts with A.
-        .sort((a, b) => b.grossCents - a.grossCents);
+      return (
+        [...totals.entries()]
+          .map(([label, value]) => ({ label, ...value }))
+          // Largest first: a pilot dashboard is read to find where the volume is,
+          // and alphabetical order buries that under whichever city starts with A.
+          .sort((a, b) => b.grossCents - a.grossCents)
+      );
     };
 
     return {

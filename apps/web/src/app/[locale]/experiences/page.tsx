@@ -189,12 +189,7 @@ export default async function CatalogPage({
           </ul>
         </nav>
 
-        <CatalogueFilters
-          locale={locale}
-          action={base}
-          values={filters}
-          categories={categories}
-        />
+        <CatalogueFilters locale={locale} action={base} values={filters} categories={categories} />
 
         {/*
           Announced politely, so a screen-reader user who changes the filter

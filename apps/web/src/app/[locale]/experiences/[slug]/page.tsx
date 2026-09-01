@@ -207,7 +207,9 @@ export default async function ExperiencePage({
   // moves the reader and hands the ranking to the new URL rather than losing
   // it.
   if (experience.slug !== slug) {
-    permanentRedirect(buildPath({ locale, destination: 'experiences', experience: experience.slug }));
+    permanentRedirect(
+      buildPath({ locale, destination: 'experiences', experience: experience.slug }),
+    );
   }
 
   const [departures, related, reviews] = await Promise.all([

@@ -368,9 +368,7 @@ export class OperatorController {
     const [document] = await this.db
       .select({ fileUrl: operatorDocuments.fileUrl })
       .from(operatorDocuments)
-      .where(
-        and(eq(operatorDocuments.id, id), eq(operatorDocuments.operatorId, principal.sub)),
-      )
+      .where(and(eq(operatorDocuments.id, id), eq(operatorDocuments.operatorId, principal.sub)))
       .limit(1);
 
     if (!document) throw ApiException.notFound('Document');

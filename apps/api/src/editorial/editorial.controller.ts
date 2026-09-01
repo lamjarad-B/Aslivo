@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { editorialPageSchema, type EditorialPageInput } from '@aslivo/contracts';
 import { ApiException } from '../common';
@@ -34,11 +44,7 @@ export class EditorialController {
   @Get(':kind/:slug')
   @Header('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600')
   @ApiOperation({ summary: 'One published editorial page' })
-  async page(
-    @Param('kind') kind: string,
-    @Param('slug') slug: string,
-    @Query('lang') lang = 'fr',
-  ) {
+  async page(@Param('kind') kind: string, @Param('slug') slug: string, @Query('lang') lang = 'fr') {
     const page = await this.editorial.bySlug(parseKind(kind), slug, normaliseLang(lang));
 
     // A draft and a slug that does not exist answer identically. Telling them
