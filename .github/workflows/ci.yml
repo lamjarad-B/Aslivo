@@ -373,6 +373,14 @@ jobs:
     name: Security
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # On a pull request, the secret scanner asks the API which commits the
+    # request contains, and the workflow-wide `contents: read` does not cover
+    # that call — the job failed with a 403 that reads like a scanner error and
+    # is a permission. Granted here rather than at the top of the file, so the
+    # other jobs keep the narrower token.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v5
         with:
