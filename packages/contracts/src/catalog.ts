@@ -106,6 +106,22 @@ export const catalogDetailQuerySchema = z.object({
 export type CatalogDetailQuery = z.infer<typeof catalogDetailQuerySchema>;
 
 /**
+ * The categories worth offering, optionally narrowed to one city.
+ *
+ * Its own schema rather than a third field on the detail query, which is shared
+ * with the experience endpoint and has no business carrying a city. The city is
+ * optional because the unscoped list is still the right answer on a page that
+ * has not chosen one — and when it is given, a category with nothing bookable
+ * in that city is a dead end a reader would have to discover by clicking.
+ */
+export const catalogCategoriesQuerySchema = z.object({
+  lang: travellerLanguageSchema.default('fr'),
+  city: z.string().trim().min(1).max(120).optional(),
+});
+
+export type CatalogCategoriesQuery = z.infer<typeof catalogCategoriesQuerySchema>;
+
+/**
  * Departures for one experience over a window.
  *
  * Capped at 90 days. An unbounded window invites a caller to ask for a year of

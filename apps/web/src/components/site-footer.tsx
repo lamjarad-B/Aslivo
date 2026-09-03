@@ -64,6 +64,9 @@ export function SiteFooter({ locale }: { locale: TravellerLocale }) {
                 {copy['footerOperator']}
               </a>
             </li>
+            <li>
+              <Link href={`/${locale}/hebergements/`}>{copy['hotelBandTitle']}</Link>
+            </li>
           </ul>
         </div>
 
@@ -71,7 +74,9 @@ export function SiteFooter({ locale }: { locale: TravellerLocale }) {
           <h2>{copy['footerHelp']}</h2>
           <ul>
             <li>
-              <Link href={`/${locale}/`}>{copy['footerContact']}</Link>
+              {/* A real destination as of this pass: the contact page carries
+                  whichever support channels are configured. */}
+              <Link href={`/${locale}/contact/`}>{copy['footerContact']}</Link>
             </li>
             <li>
               <Link href={`/${locale}/`}>{copy['footerTerms']}</Link>

@@ -2,12 +2,14 @@ import { Controller, Get, Header, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   catalogDeparturesSchema,
+  catalogCategoriesQuerySchema,
   catalogDetailQuerySchema,
   catalogSearchSchema,
   mapViewportSchema,
   relatedQuerySchema,
   slugSchema,
   type CatalogDepartures,
+  type CatalogCategoriesQuery,
   type CatalogDetailQuery,
   type CatalogSearch,
   type MapViewport,
@@ -21,6 +23,8 @@ import {
   CatalogService,
   type CatalogCard,
   type CatalogCategory,
+  type CatalogActivity,
+  type CatalogCity,
   type DisplayCurrency,
   type CatalogDetail,
   type CatalogPage,
@@ -117,17 +121,39 @@ export class CatalogController {
   }
 
   @Get('categories')
-  @ApiOperation({ summary: 'Categories with published experiences (EF-141)' })
+  @ApiOperation({ summary: 'Categories with published experiences, optionally in one city' })
   // An hour. The set of categories changes when the platform adds one, which is
   // a deliberate act a few times a year, not something inventory moves.
   @Header('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400')
   async categories(
-    @Query(new ZodValidationPipe(catalogDetailQuerySchema)) query: CatalogDetailQuery,
+    @Query(new ZodValidationPipe(catalogCategoriesQuerySchema)) query: CatalogCategoriesQuery,
     @ClientIp() clientIp: string,
   ): Promise<CatalogCategory[]> {
     await this.rateLimit.consume('catalog-categories', clientIp, RATE_LIMITS.catalogPublic);
 
-    return this.catalog.categories(query.lang);
+    return this.catalog.categories(query.lang, query.city);
+  }
+
+  @Get('cities')
+  @ApiOperation({ summary: 'Departure cities with something bookable in them' })
+  // The same hour as the categories beside it: this list moves when a city
+  // gains or loses its last listing, not when a seat is sold.
+  @Header('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400')
+  async cities(@ClientIp() clientIp: string): Promise<CatalogCity[]> {
+    await this.rateLimit.consume('catalog-cities', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.cities();
+  }
+
+  @Get('activity')
+  @ApiOperation({ summary: 'Bookings confirmed over the last seven days, as one number' })
+  // Fifteen minutes. It is a week-long window: a fresher figure would be the
+  // same figure, bought with a query on every home render.
+  @Header('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=3600')
+  async activity(@ClientIp() clientIp: string): Promise<CatalogActivity> {
+    await this.rateLimit.consume('catalog-activity', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.activity();
   }
 
   @Get('map')
