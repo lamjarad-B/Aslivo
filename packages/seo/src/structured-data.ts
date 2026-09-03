@@ -188,3 +188,33 @@ export function assertNoFabricatedRating(jsonLd: JsonLd): void {
     throw new Error('A published rating must fall within the 1–5 scale it declares.');
   }
 }
+
+export interface FaqEntry {
+  question: string;
+  answer: string;
+}
+
+/**
+ * A page of questions and answers.
+ *
+ * Every entry must be visible on the page that carries this markup: search
+ * engines check, and a `FAQPage` describing answers a reader cannot see is
+ * treated as deceptive rather than as an oversight. That is why the caller
+ * passes the same array it renders, rather than a second list kept beside it.
+ *
+ * Worth setting expectations: since 2023 Google shows FAQ rich results only for
+ * a narrow set of authoritative sites, so this is valid markup that will very
+ * probably not draw a rich result on a new domain. It still describes the page
+ * correctly to every other consumer of structured data, and it costs nothing.
+ */
+export function faqJsonLd(entries: FaqEntry[]): JsonLd {
+  return {
+    '@context': SCHEMA_CONTEXT,
+    '@type': 'FAQPage',
+    mainEntity: entries.map((entry) => ({
+      '@type': 'Question',
+      name: entry.question,
+      acceptedAnswer: { '@type': 'Answer', text: entry.answer },
+    })),
+  };
+}

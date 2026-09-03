@@ -214,6 +214,25 @@ export interface CatalogCategory {
   experiences: number;
 }
 
+export interface CatalogCity {
+  city: string;
+  experiences: number;
+}
+
+export interface CatalogActivity {
+  /** Bookings confirmed over the window, or 0 when too few to publish. */
+  bookings: number;
+  windowDays: number;
+}
+
+/**
+ * Below five, the count is not published.
+ *
+ * The catalogue is public and small: "3 réservations cette semaine" beside a
+ * catalogue of twelve experiences narrows the field far more than it reassures.
+ */
+const ACTIVITY_FLOOR = 5;
+
 /** One row of catalogue output, however it was queried. */
 interface CardRow {
   slug: string;
@@ -301,7 +320,18 @@ export class CatalogService {
     }));
   }
 
-  async categories(lang: TravellerLanguage): Promise<CatalogCategory[]> {
+  /**
+   * The categories a reader can filter by, optionally within one city.
+   *
+   * Scoped to a city, this answers "what can I do in Marrakech" rather than
+   * "what does the platform sell": a theme offered on a city page with nothing
+   * bookable behind it in that city is a dead end the reader discovers by
+   * clicking. Bound as a parameter like every other filter, so a city name with
+   * a quote in it stays a city name.
+   */
+  async categories(lang: TravellerLanguage, city?: string): Promise<CatalogCategory[]> {
+    const inCity = city ? sql`AND e.city ILIKE ${city}` : sql``;
+
     const rows = await this.db.execute<{
       slug: string;
       name: string;
@@ -315,6 +345,7 @@ export class CatalogService {
       LEFT JOIN category_i18n fallback ON fallback.category_id = c.id AND fallback.lang = 'fr'
       JOIN experiences e
         ON e.category_id = c.id AND e.status = 'ACTIVE' AND e.deleted_at IS NULL
+        ${inCity}
       GROUP BY c.id, c.slug, c.sort_order, i.name, fallback.name
       HAVING count(e.id) > 0
       ORDER BY c.sort_order, name
@@ -325,6 +356,54 @@ export class CatalogService {
       name: row.name,
       experiences: Number(row.experiences),
     }));
+  }
+
+  /**
+   * How much was actually booked over the last seven days.
+   *
+   * The social proof every large catalogue prints, computed instead of
+   * asserted — and deliberately reduced to a single number. No experience, no
+   * city, no hour: an "X vient de réserver Y" ticker is a stream of other
+   * people's purchases, and on a catalogue this size it would be re-identifying
+   * within a week.
+   *
+   * Suppressed below a small floor rather than published as "2". A count of one
+   * or two, on a site whose catalogue is public, is close enough to naming the
+   * booking; zero is returned instead and the block that reads this simply does
+   * not render.
+   */
+  async activity(): Promise<CatalogActivity> {
+    const rows = await this.db.execute<{ bookings: string }>(sql`
+      SELECT count(*) AS bookings
+      FROM bookings
+      WHERE status IN ('CONFIRMED', 'EXECUTED')
+        AND confirmed_at > now() - interval '7 days'
+    `);
+
+    const bookings = Number(rows[0]?.bookings ?? 0);
+
+    return { bookings: bookings >= ACTIVITY_FLOOR ? bookings : 0, windowDays: 7 };
+  }
+
+  /**
+   * The cities with something for sale in them, and how much.
+   *
+   * The home page invites a reader to pick a departure city before it can show
+   * them anything useful, and an invitation with a real count behind it — "38
+   * expériences" — is the difference between a menu and a decoration. Counted
+   * from what is actually bookable, so a city whose last listing was delisted
+   * this morning stops being offered today rather than at the next deploy.
+   */
+  async cities(): Promise<CatalogCity[]> {
+    const rows = await this.db.execute<{ city: string; experiences: string }>(sql`
+      SELECT e.city, count(*) AS experiences
+      FROM experiences e
+      WHERE e.status = 'ACTIVE' AND e.deleted_at IS NULL
+      GROUP BY e.city
+      ORDER BY count(*) DESC, e.city
+    `);
+
+    return rows.map((row) => ({ city: row.city, experiences: Number(row.experiences) }));
   }
 
   async search(input: CatalogSearch): Promise<CatalogPage> {
