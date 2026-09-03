@@ -18,9 +18,11 @@ import {
   fetchRelated,
   fetchReviews,
   formatDeparture,
+  formatDepartureTime,
   formatDuration,
   formatMoney,
 } from '@/lib/api';
+import type { ItineraryStep } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { CatalogueImage } from '@/components/catalogue-image';
 import { ExperienceCard } from '@/components/experience-card';
@@ -54,10 +56,25 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     from: 'À partir de',
     perPerson: 'par personne',
     forGroup: 'pour le groupe',
+    serviceFee: 'Frais de service Aslivo',
+    finalPrice: 'Le prix affiché est le prix payé',
+    verifiedTitle: 'Opérateur vérifié avant la mise en vente',
+    verifiedBody:
+      'Registre du commerce, assurance responsabilité civile professionnelle et carte de guide quand elle est exigée. Un document qui expire retire l’expérience de la vente le jour même.',
     highlights: 'Points forts',
     included: 'Compris',
     notIncluded: 'Non compris',
     toBring: 'À prévoir',
+    priceCovers: 'Ce que le prix comprend',
+    itinerary: 'Le déroulé',
+    stepMeet: 'Rendez-vous',
+    stepProgramme: 'Au programme',
+    stepEnd: 'Fin de l’expérience',
+    stepEndBody: 'Durée annoncée : {duration}.',
+    stepMeetFallback: 'Le point de rendez-vous est confirmé sur votre bon.',
+    reviewsOf5: 'sur 5',
+    reviewsSpread: 'Répartition des {n} avis publiés sur cette page.',
+    stars: 'étoiles',
     meeting: 'Point de rendez-vous',
     departures: 'Prochains départs',
     noDepartures: 'Aucun départ ouvert pour le moment.',
@@ -86,10 +103,25 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     from: 'From',
     perPerson: 'per person',
     forGroup: 'for the group',
+    serviceFee: 'Aslivo service fee',
+    finalPrice: 'The displayed price is the price paid',
+    verifiedTitle: 'Operator verified before listing',
+    verifiedBody:
+      'Trade register, professional civil liability cover and a guide licence where one is required. A document that expires takes the experience off sale the same day.',
     highlights: 'Highlights',
     included: 'Included',
     notIncluded: 'Not included',
     toBring: 'What to bring',
+    priceCovers: 'What the price covers',
+    itinerary: 'How the day runs',
+    stepMeet: 'Meeting point',
+    stepProgramme: 'What happens',
+    stepEnd: 'End of the experience',
+    stepEndBody: 'Stated duration: {duration}.',
+    stepMeetFallback: 'The meeting point is confirmed on your voucher.',
+    reviewsOf5: 'out of 5',
+    reviewsSpread: 'Spread of the {n} reviews published on this page.',
+    stars: 'stars',
     meeting: 'Meeting point',
     departures: 'Next departures',
     noDepartures: 'No departures open at the moment.',
@@ -118,10 +150,25 @@ const COPY: Record<TravellerLocale, Record<string, string>> = {
     from: 'Desde',
     perPerson: 'por persona',
     forGroup: 'por grupo',
+    serviceFee: 'Comisión de servicio Aslivo',
+    finalPrice: 'El precio mostrado es el precio pagado',
+    verifiedTitle: 'Operador verificado antes de publicarse',
+    verifiedBody:
+      'Registro mercantil, seguro de responsabilidad civil profesional y licencia de guía cuando se exige. Un documento que caduca retira la experiencia de la venta el mismo día.',
     highlights: 'Lo mejor',
     included: 'Incluido',
     notIncluded: 'No incluido',
     toBring: 'Qué llevar',
+    priceCovers: 'Qué incluye el precio',
+    itinerary: 'El desarrollo',
+    stepMeet: 'Punto de encuentro',
+    stepProgramme: 'El programa',
+    stepEnd: 'Fin de la experiencia',
+    stepEndBody: 'Duración indicada: {duration}.',
+    stepMeetFallback: 'El punto de encuentro se confirma en su bono.',
+    reviewsOf5: 'sobre 5',
+    reviewsSpread: 'Distribución de las {n} opiniones publicadas en esta página.',
+    stars: 'estrellas',
     meeting: 'Punto de encuentro',
     departures: 'Próximas salidas',
     noDepartures: 'No hay salidas abiertas por ahora.',
@@ -220,6 +267,44 @@ export default async function ExperiencePage({
 
   const copy = COPY[locale];
   const ui = messages[locale];
+
+  /*
+   * The two hours the timeline is allowed to print.
+   *
+   * The first open departure is a row in the database; the end is that hour
+   * plus the duration the listing itself states. Everything between them is
+   * unclocked until the API carries an itinerary, and with no departure open
+   * the timeline keeps its shape and drops its clock rather than guessing one.
+   */
+  const first = departures[0] ?? null;
+  const atOffset = (minutes: number): string =>
+    formatDepartureTime(
+      new Date(new Date(first!.startsAt).getTime() + minutes * 60_000).toISOString(),
+      locale,
+    );
+
+  const startsAt = first ? formatDepartureTime(first.startsAt, locale) : null;
+  const endsAt = first ? atOffset(experience.durationMinutes) : null;
+
+  const steps: ItineraryStep[] = experience.itinerary ?? [];
+
+  /** A step's own hour — null until the step carries an offset and a departure exists. */
+  const stepClock = (step: ItineraryStep): string | null =>
+    first && step.offsetMinutes !== null && step.offsetMinutes !== undefined
+      ? atOffset(step.offsetMinutes)
+      : null;
+
+  /*
+   * The spread under the score, counted from the reviews published on this page
+   * — not from `ratingCount`, which is the API's aggregate over a population
+   * this page never received. The line under the bars says which of the two
+   * they describe, because 4,5 out of two hundred and 4,5 out of four are not
+   * the same claim.
+   */
+  const spread = [5, 4, 3, 2, 1].map((score) => ({
+    score,
+    count: reviews.filter((review) => Math.round(review.rating) === score).length,
+  }));
 
   // An operator's own share link (EF-206), carried through to checkout so the
   // booking is priced at their zero rate. Not in the canonical, which stays the
@@ -411,9 +496,112 @@ export default async function ExperiencePage({
               <p key={paragraph.slice(0, 40)}>{paragraph}</p>
             ))}
 
-            <Section title={copy['highlights']!} items={experience.highlights} />
-            <Section title={copy['included']!} items={experience.included} />
-            <Section title={copy['notIncluded']!} items={experience.notIncluded} />
+            {/*
+              Le déroulé.
+
+              Two hours are printed and both are real: the first open departure,
+              and that hour plus the duration the listing states. What happens
+              between them is listed in the operator's own order and left
+              unclocked — nothing on the listing says when each step falls, and
+              a plausible 16:45 invented here is a promise a guide has to keep.
+
+              When `itinerary` arrives (see `ItineraryStep` in lib/api), each
+              step prints its own hour through this same markup and the
+              highlights go back to being a list of their own.
+            */}
+            <h2>{copy['itinerary']}</h2>
+
+            <ol className="timeline">
+              <li className="is-edge">
+                {startsAt ? <span className="at">{startsAt}</span> : null}
+                <h3>{copy['stepMeet']}</h3>
+                <p>{experience.meetingInstructions ?? copy['stepMeetFallback']}</p>
+              </li>
+
+              {steps.length > 0
+                ? steps.map((step, index) => (
+                    <li key={`${index}-${step.label}`}>
+                      {stepClock(step) ? (
+                        <span className="at">{stepClock(step)}</span>
+                      ) : (
+                        <span className="step">{index + 1}</span>
+                      )}
+                      <h3>{step.label}</h3>
+                      {step.description ? <p>{step.description}</p> : null}
+                    </li>
+                  ))
+                : null}
+
+              {steps.length === 0 && experience.highlights.length > 0 ? (
+                <li>
+                  <h3>{copy['stepProgramme']}</h3>
+                  <ul>
+                    {experience.highlights.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </li>
+              ) : null}
+
+              <li className="is-edge">
+                {endsAt ? <span className="at">{endsAt}</span> : null}
+                <h3>{copy['stepEnd']}</h3>
+                <p>
+                  {copy['stepEndBody']!.replace(
+                    '{duration}',
+                    formatDuration(experience.durationMinutes, locale),
+                  )}
+                </p>
+              </li>
+            </ol>
+
+            {/* Only when the timeline did not already carry them. */}
+            {steps.length > 0 ? (
+              <Section title={copy['highlights']!} items={experience.highlights} />
+            ) : null}
+
+            {experience.included.length > 0 || experience.notIncluded.length > 0 ? (
+              <>
+                <h2>{copy['priceCovers']}</h2>
+                <div className="inout">
+                  {experience.included.length > 0 ? (
+                    <div className="in">
+                      <h3>{copy['included']}</h3>
+                      <ul>
+                        {experience.included.map((item) => (
+                          <li key={item}>
+                            {/* The column is titled and the glyph is a shape,
+                                so neither the meaning nor the sorting rests on
+                                the colour (WCAG 1.4.1). */}
+                            <span className="mark" aria-hidden="true">
+                              +
+                            </span>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {experience.notIncluded.length > 0 ? (
+                    <div className="out">
+                      <h3>{copy['notIncluded']}</h3>
+                      <ul>
+                        {experience.notIncluded.map((item) => (
+                          <li key={item}>
+                            <span className="mark" aria-hidden="true">
+                              −
+                            </span>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+
             <Section title={copy['toBring']!} items={experience.toBring} />
 
             {experience.meetingInstructions || experience.latitude !== null ? (
@@ -445,9 +633,19 @@ export default async function ExperiencePage({
               </li>
             </ul>
 
-            <p className="muted">
-              {copy['operator']} <strong>{experience.operatorName}</strong>
-            </p>
+            {/*
+              What "verified" means, said on the page that sells rather than in
+              a footer. The catalogue refuses an operator without these papers
+              (module 1); that check is the product's main claim over a listing
+              found on a hotel counter.
+            */}
+            <div className="verified">
+              <p>
+                {copy['operator']} <strong>{experience.operatorName}</strong> —{' '}
+                {copy['verifiedTitle']}
+              </p>
+              <p>{copy['verifiedBody']}</p>
+            </div>
           </div>
 
           <aside className="booking-panel" aria-labelledby="departs">
@@ -462,6 +660,28 @@ export default async function ExperiencePage({
               </span>
             </p>
 
+            {/*
+              The zero, written down.
+              The plan's first promise is that the displayed price is the price
+              paid, and the only way to make that legible is to print the
+              service fee rather than to omit it. Every large catalogue reveals
+              its own one screen later, at checkout.
+            */}
+            <ul className="quote">
+              <li className="free">
+                <span>{copy['serviceFee']}</span>
+                <b data-mad={0}>{formatMoney(0, locale)}</b>
+              </li>
+              <li>
+                <span>
+                  {copy['cancellation']} {experience.cancellationHours} {copy['hoursBefore']}
+                </span>
+              </li>
+              <li>
+                <span>{copy['finalPrice']}</span>
+              </li>
+            </ul>
+
             <h2 id="departs">{copy['departures']}</h2>
 
             {departures.length === 0 ? (
@@ -471,14 +691,14 @@ export default async function ExperiencePage({
                 {departures.slice(0, 8).map((departure) => (
                   <li key={departure.slotId}>
                     <span>
-                      {formatDeparture(departure.startsAt, locale)}
+                      <span className="when">{formatDeparture(departure.startsAt, locale)}</span>
                       <br />
                       {/*
                         Said in words, not by colour: a reader who cannot
                         distinguish the hue still learns the departure is
                         nearly full (WCAG 1.4.1).
                       */}
-                      <span className={departure.seatsRemaining <= 3 ? 'seats-low' : 'muted'}>
+                      <span className={departure.seatsRemaining <= 3 ? 'seats-low' : 'seats-ok'}>
                         {departure.seatsRemaining <= 3
                           ? `${ui['lastSeats']} — ${departure.seatsRemaining}`
                           : `${departure.seatsRemaining} ${ui['seatsLeft']}`}
@@ -545,6 +765,48 @@ export default async function ExperiencePage({
         {reviews.length > 0 ? (
           <section className="section">
             <h2>{copy['reviewsTitle']}</h2>
+
+            {experience.ratingAverage !== null && experience.ratingCount > 0 ? (
+              <div className="review-summary">
+                <p className="review-score">
+                  <b>{experience.ratingAverage.toFixed(1)}</b>
+                  {/* Decoration. The number above and the count below carry the
+                      meaning, so a reader who never sees the glyphs loses
+                      nothing (WCAG 1.4.1). */}
+                  <span className="stars" aria-hidden="true">
+                    {'★'.repeat(Math.round(experience.ratingAverage))}
+                  </span>
+                  <span className="count">
+                    {experience.ratingAverage.toFixed(1)} {copy['reviewsOf5']} ·{' '}
+                    {experience.ratingCount} {copy['reviews']}
+                  </span>
+                </p>
+
+                <ul className="review-bars">
+                  {spread.map((row) => (
+                    <li key={row.score}>
+                      <span>
+                        {row.score} {copy['stars']}
+                      </span>
+                      <span className="track">
+                        <span
+                          className="fill"
+                          style={{
+                            width: `${reviews.length > 0 ? (row.count / reviews.length) * 100 : 0}%`,
+                          }}
+                        />
+                      </span>
+                      <span className="n">{row.count}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="review-scope">
+                  {copy['reviewsSpread']!.replace('{n}', String(reviews.length))}
+                </p>
+              </div>
+            ) : null}
+
             <ul className="reviews">
               {reviews.map((review) => (
                 <li key={review.id}>

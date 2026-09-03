@@ -255,6 +255,13 @@ services:
         # image carrying the default origin and the policy blocking the real one.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
         NEXT_PUBLIC_MEDIA_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
+        # The support channels (module 9). Read at build time because the pages
+        # that print them are statically generated: supplied only under
+        # `environment`, they would be undefined when the HTML is produced and
+        # the contact page would ship without a single number on it.
+        NEXT_PUBLIC_SUPPORT_WHATSAPP: ${NEXT_PUBLIC_SUPPORT_WHATSAPP:-}
+        NEXT_PUBLIC_SUPPORT_PHONE: ${NEXT_PUBLIC_SUPPORT_PHONE:-}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:-}
     restart: unless-stopped
     depends_on:
       - api

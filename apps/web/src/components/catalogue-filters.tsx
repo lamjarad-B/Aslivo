@@ -26,6 +26,17 @@ export interface FilterValues {
   city?: string;
   categorySlug?: string;
   query?: string;
+  /**
+   * The day and the party size, both arriving from the home page's search bar.
+   *
+   * They are read here rather than ignored: the bar asks four questions, and a
+   * field that narrows nothing is a promise the results page breaks. Neither
+   * has a control in this panel — they are carried through as hidden fields so
+   * that applying a price filter does not silently widen the day back to all
+   * of them.
+   */
+  date?: string;
+  pax?: number;
   maxPriceCents?: number;
   maxDurationMinutes?: number;
   minRating?: number;
@@ -163,6 +174,17 @@ export function CatalogueFilters({
     <form className="catalogue-filters" method="get" action={action}>
       <fieldset>
         <legend>{copy['legend']}</legend>
+
+        {/*
+          The day and the party size, carried rather than shown. They come from
+          the search bar on the home page and this panel has no control for
+          either; without these two lines, narrowing by price would throw away
+          the date the reader asked for.
+        */}
+        {values.date ? <input type="hidden" name="date" value={values.date} /> : null}
+        {values.pax !== undefined ? (
+          <input type="hidden" name="pax" value={String(values.pax)} />
+        ) : null}
 
         <div className="field grow">
           <label htmlFor="filter-query">{copy['search']}</label>
@@ -326,6 +348,12 @@ export function readFilters(query: Record<string, string | string[] | undefined>
   const city = one('city');
   const categorySlug = one('categorySlug');
   const text = one('query');
+  // ISO calendar day, validated by shape rather than parsed: `new Date` accepts
+  // enough near-misses that a typed URL could reach the API as something it has
+  // to guess at.
+  const rawDate = one('date');
+  const date = rawDate !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : undefined;
+  const pax = positive('pax', 40);
   const maxPriceMad = positive('maxPrice', 100_000);
   const maxDurationMinutes = positive('maxDurationMinutes', 10_080);
   const minRating = positive('minRating', 5);
@@ -335,6 +363,8 @@ export function readFilters(query: Record<string, string | string[] | undefined>
     ...(city ? { city } : {}),
     ...(categorySlug ? { categorySlug } : {}),
     ...(text ? { query: text.slice(0, 120) } : {}),
+    ...(date ? { date } : {}),
+    ...(pax !== undefined ? { pax: Math.round(pax) } : {}),
     ...(maxPriceMad !== undefined ? { maxPriceCents: Math.round(maxPriceMad * 100) } : {}),
     ...(maxDurationMinutes !== undefined ? { maxDurationMinutes } : {}),
     ...(minRating !== undefined ? { minRating } : {}),
@@ -356,6 +386,8 @@ export function filterParams(values: FilterValues, includeCity: boolean): URLSea
   if (includeCity && values.city) params.set('city', values.city);
   if (values.categorySlug) params.set('categorySlug', values.categorySlug);
   if (values.query) params.set('query', values.query);
+  if (values.date) params.set('date', values.date);
+  if (values.pax !== undefined) params.set('pax', String(values.pax));
   if (values.maxPriceCents !== undefined) {
     params.set('maxPrice', String(Math.round(values.maxPriceCents / 100)));
   }
@@ -374,6 +406,8 @@ export function hasActiveFilters(values: FilterValues): boolean {
   return (
     values.query !== undefined ||
     values.categorySlug !== undefined ||
+    values.date !== undefined ||
+    values.pax !== undefined ||
     values.maxPriceCents !== undefined ||
     values.maxDurationMinutes !== undefined ||
     values.minRating !== undefined ||

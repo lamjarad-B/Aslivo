@@ -53,6 +53,20 @@ ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 # browser with nothing in any server log to say why.
 ARG NEXT_PUBLIC_MEDIA_URL=http://localhost:9002
 ENV NEXT_PUBLIC_MEDIA_URL=${NEXT_PUBLIC_MEDIA_URL}
+
+# The support channels (module 9), with no defaults on purpose.
+#
+# Build arguments because the contact page and the guarantee strip are rendered
+# into HTML here: supplied only at runtime they would be undefined when the
+# pages are produced, and the site would ship a support promise with no number
+# behind it. Empty is a valid value — the pages that read these check first and
+# say nothing rather than offering a channel that does not answer.
+ARG NEXT_PUBLIC_SUPPORT_WHATSAPP=
+ENV NEXT_PUBLIC_SUPPORT_WHATSAPP=${NEXT_PUBLIC_SUPPORT_WHATSAPP}
+ARG NEXT_PUBLIC_SUPPORT_PHONE=
+ENV NEXT_PUBLIC_SUPPORT_PHONE=${NEXT_PUBLIC_SUPPORT_PHONE}
+ARG NEXT_PUBLIC_SUPPORT_EMAIL=
+ENV NEXT_PUBLIC_SUPPORT_EMAIL=${NEXT_PUBLIC_SUPPORT_EMAIL}
 RUN pnpm turbo run build --filter=@aslivo/web
 
 # -----------------------------------------------------------------------------

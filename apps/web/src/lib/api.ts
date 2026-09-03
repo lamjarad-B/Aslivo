@@ -73,6 +73,26 @@ export interface CatalogPage {
   total: number;
 }
 
+/**
+ * One step of the day, as the operator will describe it.
+ *
+ * The contract the fiche's «déroulé» is written against, ahead of the field
+ * existing: the catalogue API does not serve `itinerary` yet and the operator
+ * form has nowhere to type one, so this arrives `undefined` today and the page
+ * falls back to the two hours it can prove — the departure and the departure
+ * plus the listed duration.
+ *
+ * `offsetMinutes` counts from the departure rather than naming a clock time,
+ * because the same experience runs at 09:00 and at 15:00 and a step written as
+ * "16:45" would be wrong on one of them.
+ */
+export interface ItineraryStep {
+  label: string;
+  description?: string | null;
+  offsetMinutes?: number | null;
+  durationMinutes?: number | null;
+}
+
 export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   experienceId: string;
   description: string;
@@ -80,6 +100,8 @@ export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
   included: string[];
   notIncluded: string[];
   toBring: string[];
+  /** Absent until the API and the operator form carry one. See `ItineraryStep`. */
+  itinerary?: ItineraryStep[];
   meetingInstructions: string | null;
   /** Meeting point, WGS 84 (EF-107). Null until the operator has placed one. */
   latitude: number | null;
@@ -262,14 +284,66 @@ export interface CatalogCategory {
   experiences: number;
 }
 
-/** The categories with something for sale in them, named in the reader's language. */
+/**
+ * The categories with something for sale in them, named in the reader's
+ * language — and, given a city, only those with something for sale *there*.
+ *
+ * The city is what turns a list of themes into an answer: "what can I do in
+ * Chefchaouen" rather than "what does this platform sell". A theme offered on a
+ * city page with nothing behind it in that city is a dead end the reader finds
+ * by clicking.
+ */
 export async function fetchCategories(
   lang: TravellerLocale,
   visitorIp?: string,
+  city?: string,
 ): Promise<CatalogCategory[]> {
+  const params = new URLSearchParams({ lang });
+  if (city) params.set('city', city);
+
   // An hour. These change when the platform adds a category, not when inventory
   // moves, and this list is rendered on every catalogue page.
-  return (await get<CatalogCategory[]>(`/catalog/categories?lang=${lang}`, 3600, visitorIp)) ?? [];
+  return (await get<CatalogCategory[]>(`/catalog/categories?${params}`, 3600, visitorIp)) ?? [];
+}
+
+export interface CatalogCity {
+  city: string;
+  experiences: number;
+}
+
+/**
+ * The departure cities, with what is bookable in each.
+ *
+ * Read from the catalogue rather than from the fixed `CITIES` list in the site
+ * configuration: that list is the navigation the SEO plan publishes, this is
+ * what is actually for sale today. A count nobody can verify is decoration, and
+ * a city offered with nothing behind it is a dead end.
+ */
+export async function fetchCities(visitorIp?: string): Promise<CatalogCity[]> {
+  return (await get<CatalogCity[]>('/catalog/cities', 3600, visitorIp)) ?? [];
+}
+
+export interface CatalogActivity {
+  bookings: number;
+  windowDays: number;
+}
+
+/**
+ * What was actually booked over the last week, as one number.
+ *
+ * The proof the international catalogues print as a ticker of other people's
+ * purchases. This is deliberately only a count: no experience, no city, no
+ * hour, and the API returns zero rather than a figure small enough to point at
+ * a single booking — in which case the line that reads this is not rendered at
+ * all.
+ */
+export async function fetchActivity(visitorIp?: string): Promise<CatalogActivity> {
+  return (
+    (await get<CatalogActivity>('/catalog/activity', 900, visitorIp)) ?? {
+      bookings: 0,
+      windowDays: 7,
+    }
+  );
 }
 
 export interface DisplayCurrency {
@@ -356,6 +430,21 @@ export function formatDuration(minutes: number, locale: TravellerLocale): string
 
   if (hours === 0) return `${rest} ${unit[1]}`;
   return rest === 0 ? `${hours} ${unit[0]}` : `${hours} ${unit[0]} ${rest}`;
+}
+
+/**
+ * The hour a departure leaves, and nothing else.
+ *
+ * The stamp on a catalogue tile has room for a time and no more; the full
+ * sentence — weekday, date, hour — belongs on the detail page. Moroccan local
+ * time for the same reason as `formatDeparture` below.
+ */
+export function formatDepartureTime(iso: string, locale: TravellerLocale): string {
+  return new Intl.DateTimeFormat(localeTag(locale), {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Africa/Casablanca',
+  }).format(new Date(iso));
 }
 
 export function formatDeparture(iso: string, locale: TravellerLocale): string {
