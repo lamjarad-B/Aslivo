@@ -10,7 +10,7 @@ import { loadApiEnv, parseCorsOrigins } from '@aslivo/config';
 import { CORRELATION_HEADER, createLogger, resolveCorrelationId } from '@aslivo/observability';
 import { NoopAlertSink, WebhookAlertSink, type AlertSink } from '@aslivo/integrations';
 import { AppModule } from './app.module';
-import { ApiExceptionFilter } from './common';
+import { ApiExceptionFilter, PinoLoggerService } from './common';
 import { buildOpenApiDocument, serveOpenApiDocument } from './openapi';
 import { WidgetService } from './hotel-network/widget.service';
 
@@ -56,6 +56,13 @@ async function bootstrap(): Promise<void> {
     // reject every legitimate callback while accepting nothing in their place.
     rawBody: true,
   });
+
+  // What `bufferLogs` above was waiting for. Until this call every
+  // `new Logger(SomeService)` in the application wrote through Nest's default
+  // ConsoleLogger, so the structured output, the service and environment
+  // bindings, and the redaction list configured on the pino instance applied to
+  // nothing but the four lines main.ts logs itself.
+  app.useLogger(new PinoLoggerService(logger));
 
   // Refresh tokens travel as httpOnly cookies rather than in the response body,
   // so that no script on any of the three front-ends can read a thirty-day

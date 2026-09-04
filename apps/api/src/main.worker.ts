@@ -5,6 +5,7 @@ import IORedis from 'ioredis';
 import { loadApiEnv } from '@aslivo/config';
 import { createLogger } from '@aslivo/observability';
 import { NoopAlertSink, WebhookAlertSink, type AlertSink } from '@aslivo/integrations';
+import { PinoLoggerService } from './common';
 import { WorkerModule } from './worker.module';
 import { ComplianceJob } from './compliance/compliance.job';
 import { HoldReaperJob } from './inventory/hold-reaper.job';
@@ -69,7 +70,11 @@ async function bootstrap(): Promise<void> {
   // A standalone Nest context: dependency injection and lifecycle without an
   // HTTP server, which the worker has no use for.
   const app = await NestFactory.createApplicationContext(WorkerModule, {
-    logger: ['error', 'warn', 'log'],
+    // The pino instance built above, not a level list against Nest's default
+    // console. The jobs are the half of the platform nobody is watching, so
+    // theirs are the lines most likely to be read long after the fact and from
+    // an aggregator — which wants structured output, not a formatted console.
+    logger: new PinoLoggerService(logger),
   });
 
   const holdReaper = app.get(HoldReaperJob);
