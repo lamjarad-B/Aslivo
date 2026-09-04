@@ -638,3 +638,19 @@ export const CITY_COORDS: Record<(typeof CITIES)[number], [number, number]> = {
   Rabat: [-6.8416, 34.0209],
   Tanger: [-5.834, 35.7595],
 };
+
+/**
+ * Where to open a map scoped to one city, falling back to Marrakech.
+ *
+ * The fallback is not a default so much as a refusal to open a map on the null
+ * island: a city the catalogue does not publish a page for still has to put the
+ * viewport somewhere, and the busiest city in the catalogue is the least wrong
+ * answer.
+ */
+export function cityCenter(city: string | undefined): [number, number] {
+  if (city && Object.prototype.hasOwnProperty.call(CITY_COORDS, city)) {
+    return CITY_COORDS[city as keyof typeof CITY_COORDS];
+  }
+
+  return CITY_COORDS.Marrakech;
+}

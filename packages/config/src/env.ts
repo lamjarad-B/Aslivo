@@ -153,6 +153,30 @@ const apiSchema = baseSchema.extend({
    * believes nobody and falls back to the socket address.
    */
   INTERNAL_API_TOKEN: z.string().min(16).optional(),
+
+  /**
+   * Where an address is turned into a point (EF-146).
+   *
+   * The only upstream the public catalogue depends on. It defaults to
+   * OpenStreetMap's own service, which is the same project the map tiles come
+   * from and is free under a usage policy the geocoding service is written to
+   * respect — cached hard, never queried per keystroke, and identified by
+   * agent and contact address.
+   *
+   * A deployment at real traffic should point this at a paid provider or a
+   * self-hosted Nominatim; that is a variable, not a code change, precisely so
+   * it can happen the week the traffic arrives.
+   */
+  GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
+
+  /**
+   * Who to write to before blocking us.
+   *
+   * Optional, and falls back to the brand's support address. Sending nothing
+   * at all is what turns a rate warning into a silent block on an address
+   * range, which is discovered by a traveller and not by us.
+   */
+  GEOCODER_EMAIL: z.string().min(1).optional(),
 });
 
 export type BaseEnv = z.infer<typeof baseSchema>;
