@@ -283,17 +283,38 @@ export class AvailabilityRepository {
           ? request.lines.map((line) => `${request.idempotencyKey}:${line.slotId}`)
           : null;
 
+        // Keyed by departure, because a retry can find *some* of its holds
+        // rather than all of them: a release that failed after a write error
+        // leaves one line held and the others returned, and a hold that timed
+        // out before the reaper collected it is not a hold at all.
+        //
+        // Answering "granted" on a partial set was the bug worth naming here —
+        // the cart came back with fewer holds than lines, so the departures
+        // with no hold were sold with nothing reserved against them, and the
+        // caller then looked up a hold id that was not in the map.
+        const heldAlready = new Map<string, { id: string; expiresAt: Date }>();
+
         if (lineKeys) {
           const existing = await tx.execute<{ id: string; slot_id: string; expires_at: Date }>(sql`
           SELECT id, slot_id, expires_at FROM capacity_holds
-          WHERE idempotency_key = ANY(${sql.param(lineKeys)}::text[]) AND released_at IS NULL
+          WHERE idempotency_key = ANY(${sql.param(lineKeys)}::text[])
+            AND released_at IS NULL AND expires_at > now()
         `);
 
-          if (existing.length > 0) {
+          for (const row of existing) {
+            heldAlready.set(row.slot_id, { id: row.id, expiresAt: new Date(row.expires_at) });
+          }
+
+          // Every line accounted for: this is the retry the key exists for, and
+          // it gets back exactly the seats the first attempt took.
+          if (heldAlready.size === request.lines.length) {
             return {
               granted: true as const,
-              holds: existing.map((row) => ({ slotId: row.slot_id, holdId: row.id })),
-              expiresAt: new Date(existing[0]!.expires_at),
+              holds: request.lines.map((line) => ({
+                slotId: line.slotId,
+                holdId: heldAlready.get(line.slotId)!.id,
+              })),
+              expiresAt: heldAlready.get(request.lines[0]!.slotId)!.expiresAt,
             };
           }
         }
@@ -302,6 +323,17 @@ export class AvailabilityRepository {
         let expiresAt: Date | null = null;
 
         for (const [index, line] of request.lines.entries()) {
+          // Already held by an earlier attempt under this same key. Its seats
+          // are counted in `capacity_held` and its row carries the idempotency
+          // key, so taking it again would both double-count the seats and
+          // collide with the unique index on that key.
+          const already = heldAlready.get(line.slotId);
+          if (already) {
+            holds.push({ slotId: line.slotId, holdId: already.id });
+            expiresAt ??= already.expiresAt;
+            continue;
+          }
+
           const locked = await tx.execute<{
             capacity_total: number;
             capacity_held: number;
