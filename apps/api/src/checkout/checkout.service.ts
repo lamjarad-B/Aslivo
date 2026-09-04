@@ -438,18 +438,26 @@ export class CheckoutService {
       if (await this.availability.releaseHold(hold.id)) released += 1;
     }
 
-    if (released > 0) {
-      await this.db.execute(sql`
-        UPDATE bookings SET status = 'CANCELLED_TIMEOUT', cancelled_at = now(), updated_at = now()
-        WHERE order_id = ${orderId} AND status = 'PENDING'
-      `);
-      await this.db.execute(sql`
-        UPDATE orders SET status = 'CANCELLED', cancelled_at = now(), updated_at = now()
-        WHERE id = ${orderId} AND status = 'PENDING'
-      `);
+    // Closed whether or not anything was still held.
+    //
+    // Gating this on `released > 0` meant a traveller who abandoned after the
+    // hold window had already lapsed left the order PENDING: the seats were
+    // gone, so nothing was released, so nothing was cancelled. The reaper
+    // eventually collects it, but until then the order sits in every pending
+    // figure the platform reports about itself and reads as still payable.
+    //
+    // Both statements are guarded on PENDING, which is what keeps this from
+    // touching an order that was confirmed in the meantime.
+    await this.db.execute(sql`
+      UPDATE bookings SET status = 'CANCELLED_TIMEOUT', cancelled_at = now(), updated_at = now()
+      WHERE order_id = ${orderId} AND status = 'PENDING'
+    `);
+    await this.db.execute(sql`
+      UPDATE orders SET status = 'CANCELLED', cancelled_at = now(), updated_at = now()
+      WHERE id = ${orderId} AND status = 'PENDING'
+    `);
 
-      this.logger.log({ orderId, released }, 'Checkout abandoned, seats released');
-    }
+    this.logger.log({ orderId, released }, 'Checkout abandoned');
 
     return { released };
   }
