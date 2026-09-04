@@ -56,6 +56,21 @@ export interface CatalogCard {
   nextDepartureAt: Date | null;
 }
 
+/**
+ * A card, plus where it meets and how far that is.
+ *
+ * Distance is on the card rather than resolved by the browser because the
+ * ordering depends on it: a list sorted client-side can only sort the page it
+ * was given, so the nearest departure would be missing from it whenever the
+ * radius holds more than the limit.
+ */
+export interface NearbyCard extends CatalogCard {
+  latitude: number;
+  longitude: number;
+  /** Metres over the spheroid, from the point the traveller named. */
+  distanceMeters: number;
+}
+
 export interface CatalogPage {
   items: CatalogCard[];
   page: number;
@@ -918,6 +933,117 @@ export class CatalogService {
       longitude: Number(row.longitude),
       latitude: Number(row.latitude),
       fromPriceCents: Number(row.from_cents),
+    }));
+  }
+
+  /**
+   * What is bookable around one point, nearest first (EF-146).
+   *
+   * The map answers "what is on screen"; this answers "what leaves from near
+   * where I am sleeping", and the two are different questions. A rectangle has
+   * no centre to sort by, so the map returns pins in whatever order the index
+   * yields them — acceptable when the reader is looking at them all at once,
+   * useless as a list.
+   *
+   * `ST_DWithin` rather than a bounding box, for the same reason the radius is
+   * drawn on the map as a circle: a box promises a distance it does not
+   * enforce, and its corners are half again as far as its edges.
+   *
+   * Full cards rather than the map's bare pins, because the panel shows a list
+   * beside the map — photograph, price, rating. Fetching pins and then a second
+   * round of cards for the same experiences would double the queries to render
+   * one panel.
+   */
+  async nearby(input: {
+    lng: number;
+    lat: number;
+    radiusMeters: number;
+    lang: TravellerLanguage;
+    limit: number;
+  }): Promise<NearbyCard[]> {
+    // Spelled out rather than `CardRow & { ... }`: `execute` constrains its row
+    // type to an index signature, which an interface does not satisfy.
+    const rows = await this.db.execute<{
+      slug: string;
+      title: string;
+      summary: string;
+      city: string;
+      duration_minutes: number;
+      difficulty: string | null;
+      wheelchair_access: boolean;
+      hotel_pickup: boolean;
+      image_url: string | null;
+      image_alt: string | null;
+      image_variants: { format: string; width: number; url: string }[] | null;
+      from_cents: string;
+      price_basis: PriceBasis;
+      rating_average: string | null;
+      rating_count: string;
+      next_departure_at: string | null;
+      longitude: number;
+      latitude: number;
+      distance_meters: number;
+    }>(sql`
+      WITH origin AS (
+        SELECT ST_SetSRID(ST_MakePoint(${input.lng}, ${input.lat}), 4326)::geography AS geog
+      ),
+      -- The same definition of bookable the rest of the catalogue uses: open,
+      -- still to come, and with a seat left. A listing shown as "400 m from
+      -- your riad" that opens onto an empty calendar is worse here than
+      -- anywhere else — proximity is exactly what made the reader tap it.
+      bookable AS (
+        SELECT s.experience_id, min(s.starts_at) AS next_departure_at
+        FROM availability_slots s
+        WHERE s.status = 'OPEN' AND s.starts_at > now()
+          AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) > 0
+        GROUP BY s.experience_id
+      )
+      SELECT
+        e.slug, e.city, e.duration_minutes, e.difficulty::text AS difficulty,
+        e.wheelchair_access, e.hotel_pickup, i.title, i.summary,
+        price.from_cents, price.price_basis,
+        rating.average AS rating_average, rating.count AS rating_count,
+        media.url AS image_url, media.alt AS image_alt, media.variants AS image_variants,
+        b.next_departure_at,
+        ST_X(e.meeting_point_geog::geometry) AS longitude,
+        ST_Y(e.meeting_point_geog::geometry) AS latitude,
+        ST_Distance(e.meeting_point_geog, origin.geog) AS distance_meters
+      FROM experiences e
+      CROSS JOIN origin
+      JOIN bookable b ON b.experience_id = e.id
+      JOIN LATERAL (
+        SELECT t.title, t.summary FROM experience_i18n t
+        WHERE t.experience_id = e.id AND t.lang IN (${input.lang}::language, 'fr')
+        ORDER BY (t.lang = ${input.lang}::language) DESC LIMIT 1
+      ) i ON true
+      ${pricingLateral(PRICE_AS_OF_NEXT_DEPARTURE)}
+      LEFT JOIN LATERAL (
+        SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
+        FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
+      ) rating ON true
+      LEFT JOIN LATERAL (
+        SELECT em.url, em.variants, ${altColumn(input.lang)} AS alt
+        FROM experience_media em
+        WHERE em.experience_id = e.id
+          AND em.review_status = 'APPROVED' AND em.type = 'PHOTO'
+        ORDER BY em.position LIMIT 1
+      ) media ON true
+      WHERE e.status = 'ACTIVE' AND e.deleted_at IS NULL
+        AND e.meeting_point_geog IS NOT NULL
+        -- Index-assisted on the GIST index over the meeting points, so the
+        -- radius narrows the scan rather than filtering the whole catalogue.
+        AND ST_DWithin(e.meeting_point_geog, origin.geog, ${input.radiusMeters})
+      ORDER BY distance_meters
+      LIMIT ${input.limit}
+    `);
+
+    return rows.map((row) => ({
+      ...this.toCard(row),
+      longitude: Number(row.longitude),
+      latitude: Number(row.latitude),
+      // Rounded to the metre. The figure is displayed to the hundred metres and
+      // a fractional distance in the payload only invites a client to print it.
+      distanceMeters: Math.round(Number(row.distance_meters)),
     }));
   }
 

@@ -8,6 +8,7 @@ import { fetchCategories, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { ExperienceCard } from '@/components/experience-card';
 import { CatalogueViewToggle } from '@/components/catalogue-view-toggle';
+import { NearbyBand } from '@/components/nearby-band';
 import {
   CatalogueFilters,
   filterParams,
@@ -199,6 +200,23 @@ export default async function CatalogPage({
         <p aria-live="polite" className="results-count">
           {results.total} {copy['results']}
         </p>
+
+        {/*
+          Only once a city is chosen, and that is the whole condition: "near
+          your accommodation" needs somewhere to open the map, and a reader
+          browsing the whole country has not said where they are staying. The
+          band on an unfiltered catalogue would centre on a city picked by a
+          fallback, which is a guess dressed as an answer.
+        */}
+        {city ? (
+          <NearbyBand
+            // The public URL, not the internal one: this is the only call on
+            // the page a browser makes for itself.
+            apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+            lang={locale}
+            city={city}
+          />
+        ) : null}
 
         {results.items.length === 0 ? (
           <div className="notice">

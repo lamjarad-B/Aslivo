@@ -3,16 +3,20 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   catalogDeparturesSchema,
   catalogCategoriesQuerySchema,
+  catalogNearbySchema,
   catalogDetailQuerySchema,
   catalogSearchSchema,
   mapViewportSchema,
+  placeSearchSchema,
   relatedQuerySchema,
   slugSchema,
   type CatalogDepartures,
   type CatalogCategoriesQuery,
   type CatalogDetailQuery,
+  type CatalogNearby,
   type CatalogSearch,
   type MapViewport,
+  type PlaceSearch,
   type RelatedQuery,
 } from '@aslivo/contracts';
 import { ApiException, ClientIp } from '../common';
@@ -29,7 +33,9 @@ import {
   type CatalogDetail,
   type CatalogPage,
   type Departure,
+  type NearbyCard,
 } from './catalog.service';
+import { GeocodingService, type Place } from './geocoding.service';
 
 /**
  * The public catalogue (EF-140 to EF-147).
@@ -49,6 +55,7 @@ import {
 export class CatalogController {
   constructor(
     private readonly catalog: CatalogService,
+    private readonly geocoding: GeocodingService,
     private readonly rateLimit: RateLimitService,
   ) {}
 
@@ -169,6 +176,35 @@ export class CatalogController {
     await this.rateLimit.consume('catalog-map', clientIp, RATE_LIMITS.catalogPublic);
 
     return this.catalog.mapPins(query);
+  }
+
+  @Get('nearby')
+  @ApiOperation({ summary: 'What is bookable around one point, nearest first (EF-146)' })
+  // The same two minutes as the map beside it, and for the same reason: these
+  // carry a price and an availability condition.
+  @Header('Cache-Control', 'public, max-age=120, s-maxage=300')
+  async nearby(
+    @Query(new ZodValidationPipe(catalogNearbySchema)) query: CatalogNearby,
+    @ClientIp() clientIp: string,
+  ): Promise<NearbyCard[]> {
+    await this.rateLimit.consume('catalog-nearby', clientIp, RATE_LIMITS.catalogPublic);
+
+    return this.catalog.nearby(query);
+  }
+
+  @Get('places')
+  @ApiOperation({ summary: 'Resolve an address to a point (EF-146)' })
+  // A day. An address does not move, and this is the one catalogue route whose
+  // answer is bought from somebody else — every response a cache can serve is a
+  // request that never leaves the platform.
+  @Header('Cache-Control', 'public, max-age=3600, s-maxage=86400')
+  async places(
+    @Query(new ZodValidationPipe(placeSearchSchema)) query: PlaceSearch,
+    @ClientIp() clientIp: string,
+  ): Promise<Place[]> {
+    await this.rateLimit.consume('catalog-places', clientIp, RATE_LIMITS.catalogGeocode);
+
+    return this.geocoding.search(query);
   }
 
   @Get('experiences/:slug/departures')

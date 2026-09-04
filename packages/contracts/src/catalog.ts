@@ -167,6 +167,46 @@ export const mapViewportSchema = z
 
 export type MapViewport = z.infer<typeof mapViewportSchema>;
 
+/**
+ * What is bookable around one point (EF-146).
+ *
+ * The traveller has already told the page where they are sleeping, so this
+ * answers "what leaves from near here" rather than "what is on screen". The
+ * difference from the viewport above is the ordering: a rectangle has no centre
+ * worth sorting by, an address does, and the whole value of the feature is that
+ * the nearest thing comes first.
+ *
+ * The radius is capped at thirty kilometres. Past that the answer stops being
+ * "near your accommodation" and becomes the city page the reader is already on,
+ * fetched again and sorted differently.
+ */
+export const catalogNearbySchema = z.object({
+  lng: z.coerce.number().min(-180).max(180),
+  lat: z.coerce.number().min(-90).max(90),
+  radiusMeters: z.coerce.number().int().min(250).max(30_000).default(3_000),
+  lang: travellerLanguageSchema.default('fr'),
+  limit: z.coerce.number().int().min(1).max(50).default(24),
+});
+
+export type CatalogNearby = z.infer<typeof catalogNearbySchema>;
+
+/**
+ * An address or a place name, to be resolved to a point.
+ *
+ * Three characters minimum: anything shorter matches half a country, and it
+ * costs an upstream call to learn that. The city is a bias rather than a
+ * filter — a reader on the Marrakech page who types "Riad Yasmine" means the
+ * one in Marrakech, but a guesthouse just outside the municipal boundary is
+ * still the right answer.
+ */
+export const placeSearchSchema = z.object({
+  q: z.string().trim().min(3).max(120),
+  city: z.string().trim().min(1).max(80).optional(),
+  lang: travellerLanguageSchema.default('fr'),
+});
+
+export type PlaceSearch = z.infer<typeof placeSearchSchema>;
+
 /** How many recommendations a fiche carries. */
 export const relatedQuerySchema = z.object({
   lang: travellerLanguageSchema.default('fr'),

@@ -433,6 +433,26 @@ export function formatDuration(minutes: number, locale: TravellerLocale): string
 }
 
 /**
+ * How far away something is, at the precision the figure deserves.
+ *
+ * Rounded to the hundred metres below a kilometre and to one decimal above it,
+ * because the number is a straight line between two points and the reader will
+ * walk a street plan. "1,2 km" is honest about being approximate; "1 187 m"
+ * claims a precision the measurement does not have.
+ */
+export function formatDistance(meters: number, locale: TravellerLocale): string {
+  if (meters < 1000) {
+    return `${new Intl.NumberFormat(localeTag(locale)).format(Math.round(meters / 100) * 100)} m`;
+  }
+
+  const km = new Intl.NumberFormat(localeTag(locale), { maximumFractionDigits: 1 }).format(
+    meters / 1000,
+  );
+
+  return `${km} km`;
+}
+
+/**
  * The hour a departure leaves, and nothing else.
  *
  * The stamp on a catalogue tile has room for a time and no more; the full

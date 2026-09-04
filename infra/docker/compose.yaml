@@ -173,6 +173,13 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
       PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      # Geocodage des adresses (EF-146). Par defaut le service d'OpenStreetMap,
+      # d'ou viennent deja les tuiles : gratuit, sous condition d'usage que le
+      # service respecte (cache long, jamais une requete par frappe, agent et
+      # adresse de contact envoyes).
+      GEOCODER_URL: ${GEOCODER_URL:-https://nominatim.openstreetmap.org}
+      GEOCODER_EMAIL: ${GEOCODER_EMAIL:-}
+      BRAND_SUPPORT_EMAIL: ${BRAND_SUPPORT_EMAIL:-support@example.invalid}
       # Where a fault goes so a person finds out (ENF-03). Unset locally, and
       # unset means logged and nobody told — never a refusal to start.
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}

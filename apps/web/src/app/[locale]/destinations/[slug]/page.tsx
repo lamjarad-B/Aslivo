@@ -7,6 +7,7 @@ import { fetchCategories, fetchEditorialPage, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { ExperienceCard } from '@/components/experience-card';
 import { EDITORIAL_COPY, EditorialBody } from '@/components/editorial-body';
+import { NearbyBand } from '@/components/nearby-band';
 import {
   CatalogueFilters,
   filterParams,
@@ -161,6 +162,21 @@ export default async function DestinationPage({
         <p aria-live="polite" className="results-count">
           {results.total} {copy['results']}
         </p>
+
+        {/*
+          Between the count and the grid, which is where the question arises: a
+          reader who has just seen "512 results" is looking for a way to cut
+          them down, and "near my hotel" is the cut they already have in mind.
+
+          The public URL, not the internal one. This is the only call on the
+          page a browser makes for itself, so it needs the host a browser can
+          actually reach.
+        */}
+        <NearbyBand
+          apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+          lang={locale}
+          city={page.filterValue}
+        />
 
         {results.items.length === 0 ? (
           <div className="notice">

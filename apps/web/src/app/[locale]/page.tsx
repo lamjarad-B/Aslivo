@@ -17,6 +17,7 @@ import { visitorIp } from '@/lib/visitor';
 import { ExperienceCard } from '@/components/experience-card';
 import { ShelfArrows } from '@/components/shelf-arrows';
 import { Guarantees } from '@/components/guarantees';
+import { NearbyBand } from '@/components/nearby-band';
 
 /** One written title per served locale. */
 const TITLES: Record<TravellerLocale, string> = {
@@ -418,6 +419,21 @@ export default async function HomePage({
       <Guarantees locale={locale} />
 
       <main id="contenu" className="wide">
+        {/*
+          Only when the page is scoped to a city, which is the same condition
+          the theme rail above uses: "near your accommodation" needs somewhere
+          to open the map, and the unscoped home page is nine cities at once.
+        */}
+        {city ? (
+          <NearbyBand
+            // The public URL, not the internal one. This is the only call on
+            // the page a browser makes for itself.
+            apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+            lang={locale}
+            city={city}
+          />
+        ) : null}
+
         {/*
           Each shelf is a section of its own, at the top level of the page.
 

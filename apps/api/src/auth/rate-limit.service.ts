@@ -138,6 +138,17 @@ export const RATE_LIMITS = {
   catalogPublic: { limit: 100, windowSeconds: 300 },
 
   /**
+   * Address lookups, which cost an upstream call rather than a query.
+   *
+   * Two orders of magnitude below the rest of the catalogue, and deliberately:
+   * this is the one public route that spends someone else's quota, and
+   * OpenStreetMap blocks by address. A traveller locating their hotel tries
+   * three or four spellings; thirty in a quarter of an hour is already somebody
+   * doing something else.
+   */
+  catalogGeocode: { limit: 30, windowSeconds: 900 },
+
+  /**
    * Pricing a basket reserves nothing, so this budgets against someone using
    * the quote route to enumerate promotional codes — the one thing it will
    * answer about for free.

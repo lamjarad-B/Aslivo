@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import type { TravellerLocale } from '@aslivo/seo';
 import { ExperiencesMap } from '@/components/experiences-map';
-import { CITY_COORDS } from '@/lib/site';
+import { cityCenter } from '@/lib/site';
 
 /**
  * List / map toggle for the catalogue (EF-146).
@@ -32,7 +32,7 @@ export function CatalogueViewToggle({
 }) {
   const [view, setView] = useState<'list' | 'map'>('list');
   const copy = COPY[lang];
-  const [centerLng, centerLat] = cityCoords(city);
+  const [centerLng, centerLat] = cityCenter(city);
 
   return (
     <div>
@@ -53,12 +53,4 @@ export function CatalogueViewToggle({
       )}
     </div>
   );
-}
-
-function cityCoords(city: string | undefined): [number, number] {
-  if (city && Object.prototype.hasOwnProperty.call(CITY_COORDS, city)) {
-    return CITY_COORDS[city as keyof typeof CITY_COORDS];
-  }
-
-  return CITY_COORDS.Marrakech;
 }
