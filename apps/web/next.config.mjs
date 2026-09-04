@@ -66,9 +66,25 @@ function contentSecurityPolicy() {
   const api = apiOrigin();
   const media = mediaOrigin();
 
+  // Only the development server, and only because it cannot work without it.
+  //
+  // Next compiles every client module through `eval()` in development — that is
+  // how React Fast Refresh replaces a component without reloading the page.
+  // Under a policy without 'unsafe-eval' the browser refuses the first call,
+  // and the failure is total and silent in the worst way: the HTML renders
+  // perfectly, the styles apply, and not one line of client JavaScript ever
+  // runs. Nothing hydrates, no handler is attached, and every button on the
+  // site does nothing at all, with the only trace a single CSP error in a
+  // console that has to have been open before the page loaded.
+  //
+  // The production bundle contains no `eval` and this is never added to it —
+  // which is the whole point of pinning it to the flag rather than to an
+  // environment variable somebody could set on a server.
+  const development = isProduction ? '' : " 'unsafe-eval'";
+
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    `script-src 'self' 'unsafe-inline'${development}`,
     // Next injects critical CSS inline; the same nonce argument applies.
     "style-src 'self' 'unsafe-inline'",
     // Both maps — the interactive one (EF-146) and the static meeting point on
@@ -85,7 +101,11 @@ function contentSecurityPolicy() {
     // provider rather than raise OSM's free, best-effort usage limits.
     `img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org${media ? ` ${media}` : ''}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${api}`,
+    // The development server pushes rebuilds over a WebSocket on its own
+    // origin. Browsers do not agree on whether 'self' covers a ws: URL from an
+    // http: page, and the ones that say no leave a dev server that compiles
+    // and never refreshes.
+    `connect-src 'self' ${api}${isProduction ? '' : ' ws://localhost:* wss://localhost:*'}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
