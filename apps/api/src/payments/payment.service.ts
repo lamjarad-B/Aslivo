@@ -219,7 +219,13 @@ export class PaymentService {
           return { handled: false };
         }
 
-        await this.setStatus(payment.id, 'CAPTURED', true);
+        // Settled only if the payment actually moved. A capture arriving after
+        // a refund is refused above, and confirming the order on the back of it
+        // would hand out vouchers for money that is no longer held.
+        if (!(await this.setStatus(payment.id, 'CAPTURED', true))) {
+          return { handled: false };
+        }
+
         await this.settlement.confirmOrder(payment.order_id);
         return { handled: true };
       }
@@ -242,14 +248,43 @@ export class PaymentService {
     }
   }
 
-  private async setStatus(paymentId: string, status: string, captured = false): Promise<void> {
-    await this.db.execute(sql`
+  /**
+   * Moves a payment, unless the money has already gone back.
+   *
+   * Providers redeliver and they reorder, and the webhook table deduplicates on
+   * the provider's event id — so two *different* events about one payment can
+   * arrive in the wrong order. Without a guard here, a capture landing after a
+   * refund rewrites REFUNDED back to CAPTURED.
+   *
+   * That is not a cosmetic wrong status. `cancellation.service` joins on
+   * `p.status = 'CAPTURED'` to decide what is owed back, so a refunded payment
+   * restored to CAPTURED becomes eligible for a second refund.
+   *
+   * Refund states are therefore terminal here: nothing but another refund state
+   * may follow them. Returns whether the row actually moved, because the caller
+   * must not settle an order on the strength of an update that did not happen.
+   */
+  private async setStatus(paymentId: string, status: string, captured = false): Promise<boolean> {
+    const isRefund = status === 'REFUNDED' || status === 'PARTIALLY_REFUNDED';
+
+    const moved = await this.db.execute<{ id: string }>(sql`
       UPDATE payments
       SET status = ${status}::payment_status,
           captured_at = CASE WHEN ${captured} THEN coalesce(captured_at, now()) ELSE captured_at END,
           updated_at = now()
       WHERE id = ${paymentId}
+        AND (${isRefund} OR status NOT IN ('REFUNDED', 'PARTIALLY_REFUNDED'))
+      RETURNING id
     `);
+
+    if (moved.length === 0) {
+      this.logger.error(
+        { paymentId, attempted: status },
+        'Refused to move a refunded payment — event ignored',
+      );
+    }
+
+    return moved.length > 0;
   }
 
   /**
