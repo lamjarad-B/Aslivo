@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { breadcrumbJsonLd, buildAlternates, buildCanonical, isTravellerLocale } from '@aslivo/seo';
+import { breadcrumbJsonLd, buildAlternates, buildCanonical, isTravellerLocale, serialiseJsonLd } from '@aslivo/seo';
 import { site } from '@/lib/site';
 import { fetchCategories, fetchEditorialPage, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
@@ -134,7 +134,7 @@ export default async function DestinationPage({
         type="application/ld+json"
         // Serialised from an object this page built, never from anything a
         // reader supplied.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serialiseJsonLd(breadcrumb) }}
       />
 
       <nav aria-label={copy['backToIndex']} className="breadcrumb">

@@ -10,6 +10,7 @@ import {
   buildPath,
   experienceJsonLd,
   isTravellerLocale,
+  serialiseJsonLd,
 } from '@aslivo/seo';
 import { messages, site } from '@/lib/site';
 import {
@@ -845,9 +846,11 @@ export default async function ExperiencePage({
 
       <script
         type="application/ld+json"
-        // Serialised server-side from values the API returned; nothing a
-        // visitor supplies reaches this.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify([jsonLd, breadcrumb]) }}
+        // No visitor writes any of this, but an operator writes most of it —
+        // the title, the summary and their own legal name. `serialiseJsonLd`
+        // is what keeps a listing that carries `</script>` from closing this
+        // element and turning the rest into markup.
+        dangerouslySetInnerHTML={{ __html: serialiseJsonLd([jsonLd, breadcrumb]) }}
       />
     </>
   );

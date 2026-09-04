@@ -8,6 +8,7 @@ import {
   isTravellerLocale,
   organisationJsonLd,
   webSiteJsonLd,
+  serialiseJsonLd,
 } from '@aslivo/seo';
 import { messages, site } from '@/lib/site';
 import { ServiceWorkerRegistration } from '@/components/service-worker';
@@ -110,7 +111,7 @@ export default async function LocaleLayout({
           type="application/ld+json"
           // Serialised server-side from values the application controls; no
           // user input reaches this.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify([organisation, website]) }}
+          dangerouslySetInnerHTML={{ __html: serialiseJsonLd([organisation, website]) }}
         />
       </body>
     </html>

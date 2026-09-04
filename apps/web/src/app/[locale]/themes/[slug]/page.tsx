@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { breadcrumbJsonLd, buildAlternates, buildCanonical, isTravellerLocale } from '@aslivo/seo';
+import { breadcrumbJsonLd, buildAlternates, buildCanonical, isTravellerLocale, serialiseJsonLd } from '@aslivo/seo';
 import { site } from '@/lib/site';
 import { fetchEditorialPage, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
@@ -116,7 +116,7 @@ export default async function ThemePage({
     <main id="contenu" className="wide">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }}
+        dangerouslySetInnerHTML={{ __html: serialiseJsonLd(breadcrumb) }}
       />
 
       <nav aria-label={copy['backToThemes']} className="breadcrumb">

@@ -218,3 +218,29 @@ export function faqJsonLd(entries: FaqEntry[]): JsonLd {
     })),
   };
 }
+
+/**
+ * A JSON-LD block, serialised for embedding in a `<script>` element.
+ *
+ * `JSON.stringify` escapes nothing an HTML parser cares about. It leaves `<`
+ * and `/` untouched, so a value carrying `</script>` closes the block early and
+ * everything after it is parsed as markup — which turns any field an operator
+ * writes (a listing title, a summary, their own legal name) into stored XSS on
+ * a page every traveller sees.
+ *
+ * `\u\u003c` is the same character to a JSON parser and inert to an HTML one, so
+ * escaping it costs nothing and closes the hole at its only source. The other
+ * two are belt and braces: `>` and `&` cannot terminate the element on their
+ * own, but escaping them keeps the payload legible as JSON in a page source
+ * whatever a future consumer does with it.
+ *
+ * Every `dangerouslySetInnerHTML` carrying structured data goes through here —
+ * the escaping has to be at the serialisation boundary rather than at each call
+ * site, because a call site added later would not know to do it.
+ */
+export function serialiseJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
