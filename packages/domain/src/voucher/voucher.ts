@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 
 /**
  * Vouchers and proof of execution.
@@ -19,11 +19,17 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 export const SHORT_CODE_LENGTH = 6;
 
 export function generateShortCode(): string {
-  // randomBytes, not Math.random: a predictable code is one a stranger can
+  // randomInt, not Math.random: a predictable code is one a stranger can
   // present at a departure.
+  //
+  // And randomInt rather than `randomBytes(1)[0] % 10`, which is the same idea
+  // with a lean in it: 256 is not a multiple of 10, so the digits 0-5 come up
+  // 26 times in 256 against 25 for 6-9. Six digits of that is a fraction of a
+  // bit, but this is the credential the whole voucher pair rests on and an
+  // unbiased draw costs nothing.
   let code = '';
   while (code.length < SHORT_CODE_LENGTH) {
-    code += (randomBytes(1)[0]! % 10).toString();
+    code += randomInt(10).toString();
   }
   return code;
 }
