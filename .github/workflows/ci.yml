@@ -401,8 +401,48 @@ jobs:
 
       # Fails the build on high or critical advisories only: lower severities
       # would block delivery without a matching risk.
+      #
+      # An unreachable registry is not an advisory, and the two arrive here as
+      # the same exit code 1. Treating them alike means a socket timeout on
+      # npmjs.org — which is weather, not a finding — reads as a security
+      # failure and blocks a delivery that has nothing wrong with it.
+      #
+      # So the two are told apart by what the command actually said, and only
+      # the network case is tolerated. When it is, the run is annotated as a
+      # warning rather than passing quietly: a green tick on an audit that
+      # never ran is the one outcome worse than a red one.
       - name: Audit dependencies
-        run: pnpm audit --audit-level high
+        run: |
+          attempt=1
+          attempts=3
+
+          while true; do
+            if output=$(pnpm audit --audit-level high 2>&1); then
+              echo "$output"
+              exit 0
+            fi
+
+            echo "$output"
+
+            # pnpm reports every transport failure through its own error codes
+            # and node's; none of them can be produced by an advisory.
+            if ! echo "$output" | grep -qE 'ERR_SOCKET_TIMEOUT|ERR_PNPM_FETCH|FetchError|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up'; then
+              echo "::error::pnpm audit reported advisories at high severity or above."
+              exit 1
+            fi
+
+            if [ "$attempt" -ge "$attempts" ]; then
+              echo "::warning::pnpm audit could not reach the npm registry after $attempts attempts. Dependency advisories were NOT checked in this run."
+              exit 0
+            fi
+
+            # pnpm already retries within a call; this spaces the calls out,
+            # which is what a registry blip needs.
+            delay=$((attempt * 30))
+            echo "::notice::Registry unreachable (attempt $attempt of $attempts). Retrying in ${delay}s."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
 
       - name: Scan for committed secrets
         uses: gitleaks/gitleaks-action@v2
