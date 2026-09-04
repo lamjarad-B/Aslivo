@@ -108,7 +108,22 @@ export class TokenService {
 
       for (const key of keys) {
         const stored = await this.redis.get(key);
-        if (stored && (JSON.parse(stored) as AccessTokenClaims).sub === principalId) {
+        if (!stored) continue;
+
+        // Parsed per key rather than across the loop. This runs on password
+        // change and on lockout, so one unreadable entry must not abort the
+        // sweep and leave every session after it alive — which is precisely
+        // the moment those sessions most need to go.
+        let sub: string | null = null;
+        try {
+          sub = (JSON.parse(stored) as AccessTokenClaims).sub;
+        } catch {
+          // Unreadable: it can authenticate nobody, so it is only litter.
+          await this.redis.del(key);
+          continue;
+        }
+
+        if (sub === principalId) {
           await this.redis.del(key);
           revoked += 1;
         }
