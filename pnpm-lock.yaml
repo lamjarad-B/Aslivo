@@ -358,6 +358,10 @@ importers:
         version: 3.2.7(@types/node@22.20.1)(terser@5.51.2)(tsx@4.23.12)
 
   apps/widget:
+    dependencies:
+      '@aslivo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
     devDependencies:
       '@types/node':
         specifier: ^22.10.7

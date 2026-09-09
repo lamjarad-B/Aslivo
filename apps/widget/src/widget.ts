@@ -17,6 +17,21 @@
  * beyond running on the domain the establishment registered.
  */
 
+import {
+  availabilityTokens,
+  BLANC,
+  COMPLET,
+  contrast,
+  ENCRE,
+  FILET,
+  GRIS,
+  LIBRE,
+  markSvg,
+  RADIUS,
+  SIENNE,
+  TENSION_TEXTE,
+} from '@aslivo/brand';
+
 const API_ORIGIN = (
   (import.meta.env['VITE_API_URL'] as string | undefined) ?? 'http://localhost:3101'
 ).replace(/\/+$/, '');
@@ -47,6 +62,10 @@ interface Copy {
   from: string;
   book: string;
   poweredBy: string;
+  /* The gauge is written as well as coloured — never the colour alone. */
+  seatsLeft: string;
+  lastSeats: string;
+  full: string;
 }
 
 const COPY: Record<Locale, Copy> = {
@@ -58,6 +77,9 @@ const COPY: Record<Locale, Copy> = {
     from: 'à partir de',
     book: 'Réserver',
     poweredBy: 'Réservation via Aslivo',
+    seatsLeft: 'places',
+    lastSeats: 'dernières places',
+    full: 'complet',
   },
   en: {
     title: 'Book an experience',
@@ -67,6 +89,9 @@ const COPY: Record<Locale, Copy> = {
     from: 'from',
     book: 'Book',
     poweredBy: 'Booking by Aslivo',
+    seatsLeft: 'seats',
+    lastSeats: 'last seats',
+    full: 'full',
   },
   es: {
     title: 'Reserve una experiencia',
@@ -76,6 +101,9 @@ const COPY: Record<Locale, Copy> = {
     from: 'desde',
     book: 'Reservar',
     poweredBy: 'Reserva con Aslivo',
+    seatsLeft: 'plazas',
+    lastSeats: 'últimas plazas',
+    full: 'completo',
   },
 };
 
@@ -104,36 +132,87 @@ const BASE_CSS = `
   :host, .aw-root { all: initial; }
   .aw-root {
     display: block;
+    /*
+     * A system stack, not the charter's Archivo, and not by oversight: a
+     * font face declared inside a shadow root is ignored by every engine —
+     * faces resolve against the outer document, which this widget does not
+     * own. Loading one would mean writing a rule into a host page the platform
+     * has no business touching. The charter's colour, spacing and radius all
+     * survive the shadow boundary; its faces cannot.
+     */
     font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-    color: #181410;
-    background: #ffffff;
-    border: 1px solid #e2d9cc;
-    border-radius: 0.75rem;
-    padding: 1rem;
+    font-size: 16px;
+    line-height: 1.5;
+    color: ${ENCRE};
+    background: ${BLANC};
+    border: 1px solid ${FILET};
+    border-radius: ${RADIUS};
+    padding: 16px;
     max-width: 26rem;
-    --aw-primary: #a63a20;
+    --aw-primary: ${SIENNE};
+    /* Recomputed against the establishment's own colour — see labelOn. */
+    --aw-on-primary: ${BLANC};
   }
-  .aw-header { display: flex; align-items: center; gap: 0.6rem; margin-block-end: 0.75rem; }
+  .aw-header { display: flex; align-items: center; gap: 8px; margin-block-end: 12px; }
   .aw-logo { max-height: 2rem; max-width: 6rem; object-fit: contain; }
-  .aw-header h2 { margin: 0; font-size: 1.05rem; }
-  .aw-status { margin: 0.5rem 0; font-size: 0.95rem; color: #5b5148; }
-  .aw-status.aw-error { color: #a31c1c; }
-  .aw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+  .aw-header h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+  .aw-status { margin: 8px 0; font-size: 0.95rem; color: ${GRIS}; }
+  .aw-status.aw-error { color: ${COMPLET}; }
+  .aw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .aw-item {
-    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-    padding: 0.6rem 0.75rem; border: 1px solid #e2d9cc; border-radius: 0.5rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px; border: 1px solid ${FILET}; border-radius: ${RADIUS};
   }
-  .aw-item strong { display: block; font-size: 0.95rem; }
-  .aw-meta { font-size: 0.8rem; color: #5b5148; }
-  .aw-action { display: flex; flex-direction: column; align-items: flex-end; gap: 0.35rem; }
-  .aw-price { font-size: 0.8rem; color: #5b5148; white-space: nowrap; }
+  .aw-item strong { display: block; font-size: 0.95rem; font-weight: 600; }
+  .aw-meta { font-size: 0.8rem; color: ${GRIS}; }
+  /*
+   * The gauge, and the rule that travels with it: the colour never carries the
+   * state alone, so the seat count is always written beside the dot. Around
+   * 8 % of men distinguish red from green poorly, and this runs on a hotel's
+   * page in a hall that is sometimes very brightly lit.
+   */
+  .aw-seats { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .aw-seats::before {
+    content: ''; display: inline-block; width: 0.5em; height: 0.5em;
+    border-radius: 50%; margin-inline-end: 0.4em; background: currentcolor;
+  }
+  .aw-seats-libre { color: ${LIBRE}; }
+  .aw-seats-tension { color: ${TENSION_TEXTE}; }
+  .aw-seats-complet { color: ${COMPLET}; }
+  .aw-action { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .aw-price { font-size: 0.8rem; color: ${GRIS}; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .aw-book {
-    display: inline-flex; align-items: center; min-height: 36px; padding: 0 0.9rem;
-    background: var(--aw-primary); color: #ffffff; text-decoration: none;
-    border-radius: 0.4rem; font-weight: 600; font-size: 0.9rem; white-space: nowrap;
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px;
+    background: var(--aw-primary); color: var(--aw-on-primary); text-decoration: none;
+    border-radius: ${RADIUS}; font-weight: 500; font-size: 0.9rem; white-space: nowrap;
   }
-  .aw-footer { margin: 0.75rem 0 0; font-size: 0.7rem; color: #a39a8c; text-align: right; }
+  .aw-book:focus-visible { outline: 3px solid ${ENCRE}; outline-offset: 2px; }
+  .aw-footer {
+    margin: 12px 0 0; font-size: 0.7rem; color: ${GRIS};
+    display: flex; align-items: center; justify-content: flex-end; gap: 4px;
+  }
+  .aw-footer svg { height: 1.1em; width: auto; display: block; }
 `;
+
+/**
+ * Pick the label colour for whatever the establishment set as its own.
+ *
+ * The widget is co-branded: it sits on a hotel's page and takes that hotel's
+ * primary colour, which is the one place "une seule couleur de marque" gives
+ * way to somebody else's. What cannot give way is legibility — a pale brand
+ * colour with white on it is unreadable, and the person who loses by it is the
+ * hotel's guest. So the label is measured rather than assumed, and the ratio
+ * decides between ink and white.
+ */
+function labelOn(background: string): string {
+  try {
+    return contrast(BLANC, background) >= contrast(ENCRE, background) ? BLANC : ENCRE;
+  } catch {
+    // An unparseable colour is a misconfigured establishment, not a reason to
+    // render a button nobody can read.
+    return BLANC;
+  }
+}
 
 async function mount(script: HTMLScriptElement): Promise<void> {
   const slug = script.dataset['slug'];
@@ -164,8 +243,10 @@ async function mount(script: HTMLScriptElement): Promise<void> {
       `${API_ORIGIN}/api/v1/widget/${encodeURIComponent(slug)}/config`,
     );
     locale = config.theme.locale ?? 'fr';
-    if (config.theme.primaryColour)
+    if (config.theme.primaryColour) {
       root.style.setProperty('--aw-primary', config.theme.primaryColour);
+      root.style.setProperty('--aw-on-primary', labelOn(config.theme.primaryColour));
+    }
 
     const offers = await fetchJson<OfferRow[]>(
       `${API_ORIGIN}/api/v1/widget/${encodeURIComponent(slug)}/offer?horizonDays=21&pax=2`,
@@ -234,9 +315,21 @@ function render(
     root.appendChild(list);
   }
 
+  /*
+   * The attribution line carries the sign.
+   *
+   * This is the charter's Connect surface: the widget is the platform's only
+   * appearance on a page it does not own, and the arch is what makes that
+   * appearance the brand rather than a line of small grey text. Ink, not
+   * sienne — the establishment's colour owns the button, and two brand colours
+   * in one 26rem card is one too many.
+   */
   const footer = document.createElement('p');
   footer.className = 'aw-footer';
-  footer.textContent = copy.poweredBy;
+  footer.innerHTML = markSvg(ENCRE);
+  const credit = document.createElement('span');
+  credit.textContent = copy.poweredBy;
+  footer.appendChild(credit);
   root.appendChild(footer);
 }
 
@@ -249,9 +342,28 @@ function renderItem(offer: OfferRow, locale: Locale, copy: Copy, slug: string): 
   titleEl.textContent = offer.title;
   const meta = document.createElement('span');
   meta.className = 'aw-meta';
-  meta.textContent = `${formatDate(offer.starts_at, locale)} · ${offer.seats_remaining}`;
+  meta.textContent = formatDate(offer.starts_at, locale);
+
+  /*
+   * The seat count was a bare number after a middle dot, which told a guest
+   * nothing: "· 2" reads as a quantity of something unnamed. The gauge names
+   * it and colours it, and the number stays written either way.
+   *
+   * No capacity is available on this payload, so the state falls back to an
+   * absolute count — the same fallback, from the same place, as the traveller
+   * site's departure list.
+   */
+  const gauge = availabilityTokens(offer.seats_remaining);
+  const seats = document.createElement('span');
+  seats.className = `aw-seats aw-${gauge.className}`;
+  seats.textContent =
+    gauge.state === 'complet'
+      ? copy.full
+      : `${offer.seats_remaining} ${gauge.state === 'tension' ? copy.lastSeats : copy.seatsLeft}`;
+
   info.appendChild(titleEl);
   info.appendChild(meta);
+  info.appendChild(seats);
 
   const action = document.createElement('div');
   action.className = 'aw-action';
