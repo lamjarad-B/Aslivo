@@ -1,7 +1,13 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { breadcrumbJsonLd, buildAlternates, buildCanonical, isTravellerLocale, serialiseJsonLd } from '@aslivo/seo';
+import {
+  breadcrumbJsonLd,
+  buildAlternates,
+  buildCanonical,
+  isTravellerLocale,
+  serialiseJsonLd,
+} from '@aslivo/seo';
 import { site } from '@/lib/site';
 import { fetchCategories, fetchEditorialPage, searchCatalog } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';

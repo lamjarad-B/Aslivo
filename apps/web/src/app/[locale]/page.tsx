@@ -1,7 +1,13 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { buildAlternates, buildCanonical, faqJsonLd, isTravellerLocale, serialiseJsonLd } from '@aslivo/seo';
+import {
+  buildAlternates,
+  buildCanonical,
+  faqJsonLd,
+  isTravellerLocale,
+  serialiseJsonLd,
+} from '@aslivo/seo';
 import type { TravellerLocale } from '@aslivo/seo';
 import { CITIES, messages, site } from '@/lib/site';
 import type { CatalogCard } from '@/lib/api';
