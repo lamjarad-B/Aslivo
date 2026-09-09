@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aslivo — charte graphique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Archivo:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --encre:#1C1A17;
+  --sienne:#8A4B2F;
+  --sienne-fonce:#5E3220;
+  --creme:#F6F2EC;
+  --papier:#FBFAF8;
+  --gris:#6B665E;
+  --gris-clair:#9B958B;
+  --filet:#D6CFC4;
+  --libre:#3B6D11;
+  --tension:#BA7517;
+  --complet:#A32D2D;
+  --r:2px;
+  --mesure:34rem;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--papier);color:var(--encre);
+  font-family:'Archivo',system-ui,sans-serif;font-size:16px;line-height:1.65;
+  font-weight:400;
+}
+.page{max-width:70rem;margin:0 auto;padding:0 2rem}
+section{border-top:1px solid var(--filet);padding:4.5rem 0}
+section:first-of-type{border-top:none}
+
+h1,h2,h3{font-family:'Spectral',Georgia,serif;font-weight:500;margin:0}
+h2{font-size:1.75rem;line-height:1.25;letter-spacing:-.01em;margin-bottom:.4rem}
+h3{font-size:1.0625rem;font-weight:600;margin:2.5rem 0 .75rem}
+p{margin:0 0 1rem;max-width:var(--mesure)}
+.chapo{color:var(--gris);font-size:1.0625rem;max-width:var(--mesure);margin-bottom:2.25rem}
+.note{font-size:.875rem;color:var(--gris);max-width:var(--mesure)}
+code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.8125em;background:var(--creme);padding:.1em .35em;border-radius:var(--r)}
+
+/* ---------- ouverture ---------- */
+.ouverture{padding:5rem 0 4rem}
+.marque{display:flex;align-items:flex-end;gap:1rem;margin-bottom:2.5rem}
+.logotype{font-family:'Spectral',serif;font-size:2.75rem;font-weight:500;letter-spacing:.28em;line-height:1}
+.arabe{font-size:1rem;color:var(--sienne);padding-bottom:.5rem}
+.titre-doc{font-size:2.5rem;line-height:1.15;max-width:20ch;margin-bottom:1.25rem}
+.meta{font-size:.8125rem;color:var(--gris-clair);letter-spacing:.02em;margin-top:2.5rem}
+
+/* ---------- le bon d'échange ---------- */
+.epreuve{display:grid;grid-template-columns:minmax(0,17rem) 1fr;gap:3rem;align-items:start;margin-top:2.5rem}
+.voucher{background:#fff;border:1px solid var(--filet);padding:1.5rem 1.25rem;font-size:.8125rem}
+.voucher .vlogo{font-family:'Spectral',serif;letter-spacing:.22em;font-size:.9375rem;display:flex;align-items:center;gap:.5rem;margin-bottom:1rem}
+.voucher hr{border:none;border-top:1px dashed #B9B4AC;margin:1rem -1.25rem}
+.vligne{display:flex;justify-content:space-between;gap:1rem;padding:.2rem 0}
+.vligne span:first-child{color:#6B665E}
+.vqr{display:flex;justify-content:center;padding:.75rem 0 .25rem}
+.vcode{text-align:center;font-family:ui-monospace,monospace;letter-spacing:.18em;font-size:.9375rem;font-weight:600}
+
+/* ---------- grilles ---------- */
+.tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:1.25rem;margin:1.5rem 0}
+.tuile{text-align:center}
+.tuile .cadre{aspect-ratio:1;display:grid;place-items:center;border:1px solid var(--filet)}
+.tuile .lg{font-size:.8125rem;color:var(--gris);margin-top:.5rem}
+
+.pastilles{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1.5rem 1.25rem;margin:1.75rem 0}
+.pastille .bloc{height:5.5rem;border-radius:var(--r)}
+.pastille .nom{font-weight:500;margin-top:.6rem;font-size:.9375rem}
+.pastille .hex{font-family:ui-monospace,monospace;font-size:.8125rem;color:var(--gris)}
+.pastille .rol{font-size:.8125rem;color:var(--gris);margin-top:.15rem;line-height:1.45}
+
+table{border-collapse:collapse;width:100%;margin:1.5rem 0;font-size:.9375rem}
+th{text-align:left;font-weight:600;font-size:.8125rem;color:var(--sienne);border-bottom:1.5px solid var(--encre);padding:0 .75rem .5rem 0}
+td{border-bottom:1px solid var(--filet);padding:.65rem .75rem .65rem 0;vertical-align:top}
+td:last-child,th:last-child{padding-right:0}
+
+/* ---------- specimen ---------- */
+.spec{border-left:2px solid var(--sienne);padding-left:1.25rem;margin:1.5rem 0}
+.spec div{margin-bottom:.85rem}
+.spec .l{font-size:.75rem;color:var(--gris-clair);display:block;margin-bottom:.1rem}
+.sp-lg{font-family:'Spectral',serif;font-size:2rem;font-weight:500;letter-spacing:.24em}
+.sp-h{font-family:'Spectral',serif;font-size:1.5rem;font-weight:500}
+.sp-b{font-size:1rem}
+.sp-d{font-size:1.375rem;font-weight:600;font-variant-numeric:tabular-nums}
+.sp-p{font-size:.8125rem;color:var(--gris)}
+
+/* ---------- jauge ---------- */
+.jauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem;margin:1.75rem 0}
+.jauge{border:1px solid var(--filet);padding:1rem 1.125rem}
+.jauge .pt{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.5rem}
+.jauge .et{font-weight:500;font-size:.9375rem}
+.jauge .nb{font-size:1.75rem;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:.4rem}
+.jauge .sl{font-size:.8125rem;color:var(--gris)}
+
+/* ---------- tablette ---------- */
+.tablette{background:var(--creme);border:1px solid var(--filet);padding:1.25rem;max-width:23rem}
+.t-tete{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--filet);padding-bottom:.75rem;margin-bottom:.9rem}
+.t-tete .n{font-family:'Spectral',serif;letter-spacing:.2em;font-size:.8125rem}
+.t-tete .r{font-size:.75rem;color:var(--gris)}
+.t-item{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid #E6DFD5}
+.t-item:last-of-type{border-bottom:none}
+.t-nom{font-size:.9375rem;font-weight:500}
+.t-det{font-size:.8125rem;color:var(--gris)}
+.t-prix{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t-btn{display:block;width:100%;margin-top:1rem;background:var(--sienne);color:#fff;border:none;border-radius:var(--r);
+  padding:.7rem;font-family:inherit;font-size:.9375rem;font-weight:500;cursor:pointer}
+.t-btn:hover{background:var(--sienne-fonce)}
+.t-btn:focus-visible{outline:2px solid var(--encre);outline-offset:2px}
+
+/* ---------- interdits ---------- */
+.interdits{columns:2;column-gap:2.5rem;max-width:44rem;margin:1.25rem 0;padding:0;list-style:none}
+.interdits li{break-inside:avoid;padding:.3rem 0 .3rem 1.35rem;position:relative;font-size:.9375rem}
+.interdits li::before{content:"×";position:absolute;left:0;color:var(--complet);font-weight:600}
+
+pre{background:var(--creme);border:1px solid var(--filet);border-radius:var(--r);padding:1.25rem;overflow-x:auto;
+  font-family:ui-monospace,monospace;font-size:.8125rem;line-height:1.75;margin:1.5rem 0}
+
+.avert{border:1.5px solid var(--complet);padding:1.5rem;max-width:44rem;margin-top:1.5rem}
+.avert h3{margin-top:0;color:var(--complet)}
+
+footer{border-top:1px solid var(--filet);padding:2.5rem 0 4rem;font-size:.8125rem;color:var(--gris-clair)}
+
+@media(max-width:720px){
+  .page{padding:0 1.25rem}
+  .epreuve{grid-template-columns:1fr}
+  .interdits{columns:1}
+  .titre-doc{font-size:1.875rem}
+  .logotype{font-size:2rem}
+}
+@media print{
+  body{background:#fff}
+  section{page-break-inside:avoid;border-top:1px solid #ccc}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="ouverture">
+  <div class="marque">
+    <svg width="46" height="66" viewBox="0 0 46 66" aria-hidden="true"><path d="M3 64 L3 25 A20 20 0 1 1 43 25 L43 64 Z" fill="#8A4B2F"/></svg>
+    <div>
+      <div class="logotype">ASLIVO</div>
+    </div>
+    <div class="arabe">أسليفو</div>
+  </div>
+  <h1 class="titre-doc">Charte graphique</h1>
+  <p class="chapo">Le système visuel d'Aslivo est conçu à l'envers de l'usage habituel : il part du support le plus contraint — un bon d'échange imprimé en noir sur du papier ordinaire, scanné en plein soleil — et remonte vers l'écran. Tout ce qui ne survit pas à cette épreuve n'entre pas dans la charte.</p>
+  <div class="meta">Version 1.0 — Août 2026. Document de travail destiné au prestataire graphique.</div>
+</header>
+
+<section>
+  <h2>L'épreuve de référence</h2>
+  <p class="chapo">Une part importante des réservations passe par un réceptionniste de riad et se matérialise par ce document, que le guide scanne au départ de l'excursion. Il n'y a ni couleur, ni écran, ni réseau. C'est le seul support dont dépend l'exécution de la prestation.</p>
+  <div class="epreuve">
+    <div class="voucher">
+      <div class="vlogo">
+        <svg width="13" height="19" viewBox="0 0 46 66" aria-hidden="true"><path d="M3 64 L3 25 A20 20 0 1 1 43 25 L43 64 Z" fill="#1C1A17"/></svg>
+        ASLIVO
+      </div>
+      <div class="vligne"><span>Expérience</span><span>Agafay, coucher de soleil</span></div>
+      <div class="vligne"><span>Départ</span><span>jeudi 12 mars, 16 h 00</span></div>
+      <div class="vligne"><span>Participants</span><span>2 adultes</span></div>
+      <div class="vligne"><span>Point de rendez-vous</span><span>Riad Anika, réception</span></div>
+      <hr>
+      <div class="vqr">
+        <svg width="96" height="96" viewBox="0 0 24 24" aria-hidden="true" role="img"><title>Code d'échange</title>
+          <rect width="24" height="24" fill="#fff"/>
+          <g fill="#1C1A17">
+            <rect x="1" y="1" width="6" height="6"/><rect x="2.5" y="2.5" width="3" height="3" fill="#fff"/>
+            <rect x="17" y="1" width="6" height="6"/><rect x="18.5" y="2.5" width="3" height="3" fill="#fff"/>
+            <rect x="1" y="17" width="6" height="6"/><rect x="2.5" y="18.5" width="3" height="3" fill="#fff"/>
+            <rect x="9" y="1" width="1.5" height="1.5"/><rect x="12" y="2.5" width="1.5" height="1.5"/><rect x="9" y="4" width="1.5" height="1.5"/>
+            <rect x="13.5" y="5.5" width="1.5" height="1.5"/><rect x="10.5" y="7" width="1.5" height="1.5"/><rect x="1" y="9" width="1.5" height="1.5"/>
+            <rect x="4" y="10.5" width="1.5" height="1.5"/><rect x="7" y="9" width="1.5" height="1.5"/><rect x="10.5" y="10.5" width="1.5" height="1.5"/>
+            <rect x="14" y="9" width="1.5" height="1.5"/><rect x="17" y="10.5" width="1.5" height="1.5"/><rect x="20" y="9" width="1.5" height="1.5"/>
+            <rect x="2.5" y="13" width="1.5" height="1.5"/><rect x="6" y="14.5" width="1.5" height="1.5"/><rect x="9" y="13" width="1.5" height="1.5"/>
+            <rect x="12" y="14.5" width="1.5" height="1.5"/><rect x="15.5" y="13" width="1.5" height="1.5"/><rect x="19" y="14.5" width="1.5" height="1.5"/>
+            <rect x="9" y="17" width="1.5" height="1.5"/><rect x="12" y="18.5" width="1.5" height="1.5"/><rect x="15.5" y="17" width="1.5" height="1.5"/>
+            <rect x="18.5" y="19" width="1.5" height="1.5"/><rect x="10.5" y="20.5" width="1.5" height="1.5"/><rect x="14" y="21" width="1.5" height="1.5"/>
+          </g>
+        </svg>
+      </div>
+      <div class="vcode">4K7P-9WQ2</div>
+    </div>
+    <div>
+      <h3>Ce que l'épreuve impose</h3>
+      <p>Le signe est une forme pleine, sans contour ni détail intérieur : il reste net à 13 pixels de large en haut de ce bon comme sur une photocopie de mauvaise qualité.</p>
+      <p>Aucun dégradé, aucune ombre portée, aucune transparence n'entre dans le système. Ces effets se transforment en aplat gris à l'impression laser et abîment la lisibilité du code.</p>
+      <p>Le code d'échange est écrit en toutes lettres sous le code graphique. Un appareil qui ne lit pas le code doit pouvoir être remplacé par un œil humain et un clavier.</p>
+      <p class="note">Le trait pointillé qui sépare l'en-tête du code est le seul ornement autorisé du système. Il indique où plier ou détacher.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Le signe</h2>
+  <p class="chapo">Une arche outrepassée réduite à sa silhouette. Elle est marocaine par sa structure et non par son ornement, ce qui la tient à distance des clichés que le plan marketing proscrit. Elle dit aussi ce que vend Aslivo : non pas une activité, mais l'entrée dans une expérience.</p>
+
+  <div class="tuiles">
+    <div class="tuile">
+      <div class="cadre" style="background:var(--creme)">
+        <svg width="62" height="88" viewBox="0 0 46 66" aria-hidden="true"><path d="M3 64 L3 25 A20 20 0 1 1 43 25 L43 64 Z" fill="#8A4B2F"/></svg>
+      </div>
+      <div class="lg">Principal, sur crème</div>
+    </div>
+    <div class="tuile">
+      <div class="cadre" style="background:var(--sienne)">
+        <svg width="62" height="88" viewBox="0 0 46 66" aria-hidden="true"><path d="M3 64 L3 25 A20 20 0 1 1 43 25 L43 64 Z" fill="#F6F2EC"/></svg>
+      </div>
+      <div class="lg">Réserve</div>
+    </div>
+    <div class="tuile">
+      <div class="cadre" style="background:#fff">
+        <svg width="62" height="88" viewBox="0 0 46 66" aria-hidden="true"><path d="M3 64 L3 25 A20 20 0 1 1 43 25 L43 64 Z" fill="#1C1A17"/></svg>
+      </div>
+      <div class="lg">Monochrome, bon d'échange</div>
+    </div>
+    <div class="tuile">
+      <div class="cadre" style="background:var(--encre)">
+        <svg width="62" height="88" viewBox="0 0 46 66" aria-hidden="true"><path d="M3 64 L3 25 A20 20 0 1 1 43 25 L43 64 Z" fill="#FBFAF8"/></svg>
+      </div>
+      <div class="lg">Fond sombre</div>
+    </div>
+  </div>
+
+  <h3>Construction</h3>
+  <p>L'arche se trace à partir d'un cercle de rayon <code>r</code>. Les montants sont verticaux, écartés de <code>0,9 r</code> de part et d'autre du centre, et rejoignent le cercle sous son diamètre — c'est ce dépassement qui produit l'outrepassement. Le fût mesure <code>1,4 r</code> sous le point de naissance.</p>
+
+  <table>
+    <thead><tr><th>Règle</th><th>Valeur</th></tr></thead>
+    <tbody>
+      <tr><td>Proportion hauteur / largeur</td><td>1,43 exactement, jamais réétirée</td></tr>
+      <tr><td>Zone de protection</td><td>Un demi-rayon libre sur les quatre côtés</td></tr>
+      <tr><td>Taille minimale imprimée</td><td>6 mm de hauteur</td></tr>
+      <tr><td>Taille minimale à l'écran</td><td>16 pixels de hauteur</td></tr>
+      <tr><td>Avatar circulaire</td><td>Réserve crème sur disque sienne, arche à 62 % du diamètre</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Logotype et sous-marques</h2>
+  <p class="chapo">Le nom est inventé et ne porte aucune histoire. Les capitales espacées lui en construisent une : elles évoquent la gravure et l'imprimé, elles restent lisibles en petit, et elles écartent le registre visuel des applications grand public, que le positionnement récuse.</p>
+
+  <div class="spec">
+    <div><span class="l">Logotype, interlettrage 0,28 em</span><span class="sp-lg">ASLIVO</span></div>
+  </div>
+
+  <table>
+    <thead><tr><th>Verrouillage</th><th>Composition</th><th>Usage</th></tr></thead>
+    <tbody>
+      <tr><td>Aslivo</td><td>Arche + logotype</td><td>Site voyageur, communication générale</td></tr>
+      <tr><td>Aslivo <strong style="color:var(--sienne);font-weight:600">Pro</strong></td><td>Logotype + qualifiant en linéale sienne</td><td>Logiciel de gestion opérateur</td></tr>
+      <tr><td>Aslivo <strong style="color:var(--sienne);font-weight:600">Concierge</strong></td><td>Idem</td><td>Interface hébergement</td></tr>
+      <tr><td>Aslivo <strong style="color:var(--sienne);font-weight:600">Connect</strong></td><td>Idem</td><td>Distribution multicanal, documentation technique</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Le qualifiant ne prend jamais de capitales, jamais d'empattements, et ne dépasse jamais 45 % de la hauteur du logotype. Il se pose sur la ligne de base, séparé d'une chasse pleine. Aucune sous-marque n'a de signe propre.</p>
+</section>
+
+<section>
+  <h2>Couleurs</h2>
+  <p class="chapo">Une seule couleur de marque. La terre de Sienne emprunte au pisé des remparts et aux terres du Sud plutôt qu'à un registre décoratif ; elle est assez sombre pour porter du texte blanc et assez chaude pour n'être pas institutionnelle.</p>
+
+  <div class="pastilles">
+    <div class="pastille">
+      <div class="bloc" style="background:#8A4B2F"></div>
+      <div class="nom">Terre de Sienne</div><div class="hex">#8A4B2F</div>
+      <div class="rol">Signe, qualifiants, actions principales, filets de titre. Une seule zone colorée par écran.</div>
+    </div>
+    <div class="pastille">
+      <div class="bloc" style="background:#1C1A17"></div>
+      <div class="nom">Encre</div><div class="hex">#1C1A17</div>
+      <div class="rol">Texte courant et titres. Un noir chaud, jamais le noir pur.</div>
+    </div>
+    <div class="pastille">
+      <div class="bloc" style="background:#F6F2EC;border:1px solid var(--filet)"></div>
+      <div class="nom">Crème</div><div class="hex">#F6F2EC</div>
+      <div class="rol">Surfaces de marque, cartes, interface conciergerie.</div>
+    </div>
+    <div class="pastille">
+      <div class="bloc" style="background:#FBFAF8;border:1px solid var(--filet)"></div>
+      <div class="nom">Papier</div><div class="hex">#FBFAF8</div>
+      <div class="rol">Fond des pages longues et des fiches expérience.</div>
+    </div>
+    <div class="pastille">
+      <div class="bloc" style="background:#6B665E"></div>
+      <div class="nom">Gris</div><div class="hex">#6B665E</div>
+      <div class="rol">Texte secondaire, légendes, mentions.</div>
+    </div>
+    <div class="pastille">
+      <div class="bloc" style="background:#D6CFC4"></div>
+      <div class="nom">Filet</div><div class="hex">#D6CFC4</div>
+      <div class="rol">Séparations, contours de champs, bordures de tableaux.</div>
+    </div>
+  </div>
+
+  <h3>Contrastes vérifiés</h3>
+  <table>
+    <thead><tr><th>Combinaison</th><th>Rapport</th><th>Conformité</th></tr></thead>
+    <tbody>
+      <tr><td>Encre sur papier</td><td>15,8:1</td><td>AAA</td></tr>
+      <tr><td>Encre sur crème</td><td>15,0:1</td><td>AAA</td></tr>
+      <tr><td>Sienne sur crème</td><td>6,4:1</td><td>AA, texte courant compris</td></tr>
+      <tr><td>Blanc sur sienne</td><td>6,7:1</td><td>AA, boutons et bandeaux</td></tr>
+      <tr><td>Gris sur papier</td><td>5,5:1</td><td>AA, réservé au secondaire</td></tr>
+      <tr><td>Filet sur papier</td><td>1,5:1</td><td>Séparations uniquement, jamais de texte</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>États de disponibilité</h2>
+  <p class="chapo">Trois couleurs supplémentaires, strictement réservées à l'état des places. Le produit central d'Aslivo est une jauge partagée, et un réceptionniste doit lire la disponibilité sans lire un mot. Ces couleurs n'apparaissent jamais ailleurs — ni dans un graphique, ni dans un bouton, ni dans une illustration.</p>
+
+  <div class="jauges">
+    <div class="jauge">
+      <div><span class="pt" style="background:#3B6D11"></span><span class="et">Places libres</span></div>
+      <div class="nb">8</div><div class="sl">sur 12 — départ 16 h 00</div>
+    </div>
+    <div class="jauge">
+      <div><span class="pt" style="background:#BA7517"></span><span class="et">Dernières places</span></div>
+      <div class="nb">2</div><div class="sl">sur 12 — départ 16 h 00</div>
+    </div>
+    <div class="jauge">
+      <div><span class="pt" style="background:#A32D2D"></span><span class="et">Complet</span></div>
+      <div class="nb">0</div><div class="sl">prochain départ vendredi</div>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>État</th><th>Seuil</th><th>Valeur</th></tr></thead>
+    <tbody>
+      <tr><td>Places libres</td><td>Plus de 25 % de la capacité</td><td>#3B6D11</td></tr>
+      <tr><td>Dernières places</td><td>De 1 place à 25 %</td><td>#BA7517</td></tr>
+      <tr><td>Complet</td><td>Zéro place</td><td>#A32D2D</td></tr>
+    </tbody>
+  </table>
+  <p class="note">La couleur ne porte jamais l'information seule : le nombre de places restantes est toujours écrit. Environ 8 % des hommes distinguent mal le rouge du vert, et l'interface conciergerie s'utilise dans des halls parfois très éclairés.</p>
+</section>
+
+<section>
+  <h2>Typographie</h2>
+  <p class="chapo">Deux familles nettement distinctes. L'écart entre les deux est ce qui fait qu'un système paraît construit plutôt que laissé par défaut.</p>
+
+  <h3>Spectral — logotype et titres</h3>
+  <p>Une romane à empattements dessinée pour l'écran, d'un dessin plus resserré et plus contemporain que les garaldes habituelles. Elle assure la continuité avec les six documents du dossier, composés en Cambria.</p>
+
+  <h3>Archivo — interface, chiffres, étiquettes</h3>
+  <p>Une grotesque robuste, légèrement étroite, lisible en petit corps sur un téléphone Android d'entrée de gamme. Chiffres tabulaires activés partout où figurent des prix, des heures ou des places.</p>
+
+  <div class="spec">
+    <div><span class="l">Titre de page — Spectral 500, 40 px</span><span class="sp-h" style="font-size:2.5rem">Excursion à Agafay</span></div>
+    <div><span class="l">Titre de section — Spectral 500, 24 px</span><span class="sp-h">Ce qui est compris</span></div>
+    <div><span class="l">Texte courant — Archivo 400, 16 px, interligne 1,65</span><span class="sp-b">Départ à 16 h 00 depuis votre hôtel, retour vers 21 h 30. Transfert en 4×4 climatisé, dromadaire, dîner sous tente et spectacle.</span></div>
+    <div><span class="l">Donnée — Archivo 600, chiffres tabulaires</span><span class="sp-d">350 MAD<span style="font-weight:400;font-size:.875rem;color:var(--gris)"> par personne</span></span></div>
+    <div><span class="l">Mention — Archivo 400, 13 px</span><span class="sp-p">Annulation gratuite jusqu'à 24 heures avant le départ.</span></div>
+  </div>
+
+  <table>
+    <thead><tr><th>Rôle</th><th>Famille</th><th>Corps</th><th>Interlettrage</th></tr></thead>
+    <tbody>
+      <tr><td>Logotype</td><td>Spectral 500</td><td>Variable</td><td>0,28 em</td></tr>
+      <tr><td>Titre de page</td><td>Spectral 500</td><td>40 / 32 px</td><td>−0,01 em</td></tr>
+      <tr><td>Titre de section</td><td>Spectral 500</td><td>24 px</td><td>0</td></tr>
+      <tr><td>Texte courant</td><td>Archivo 400</td><td>16 px, interligne 1,65</td><td>0</td></tr>
+      <tr><td>Prix et places</td><td>Archivo 600</td><td>22 px, tabulaire</td><td>0</td></tr>
+      <tr><td>Mention</td><td>Archivo 400</td><td>13 px</td><td>0,01 em</td></tr>
+    </tbody>
+  </table>
+
+  <p class="note">Pour l'interface arabe prévue en version 1.5, la famille désignée est Noto Sans Arabic, appariée en hauteur d'œil avec Archivo. Les prix et les horaires restent en chiffres 0-9 y compris en arabe : c'est l'usage commercial au Maroc, et les chiffres indo-arabes produiraient des erreurs de lecture au comptoir.</p>
+</section>
+
+<section>
+  <h2>L'interface conciergerie</h2>
+  <p class="chapo">Le module le plus contraint du produit : un réceptionniste non formé doit réserver en moins de 45 secondes. Le système visuel y est réduit au minimum — une surface crème, un signe, une couleur d'action, rien d'autre.</p>
+  <div class="tablette">
+    <div class="t-tete"><span class="n">ASLIVO</span><span class="r">Riad Anika — poste 2</span></div>
+    <div class="t-item">
+      <div><div class="t-nom">Agafay, coucher de soleil</div><div class="t-det">16 h 00 — 8 places</div></div>
+      <div class="t-prix">350 MAD</div>
+    </div>
+    <div class="t-item">
+      <div><div class="t-nom">Cuisine marocaine, atelier</div><div class="t-det">10 h 00 — 2 places</div></div>
+      <div class="t-prix">420 MAD</div>
+    </div>
+    <div class="t-item">
+      <div><div class="t-nom">Médina, visite guidée</div><div class="t-det">Complet aujourd'hui</div></div>
+      <div class="t-prix" style="color:var(--gris)">280 MAD</div>
+    </div>
+    <button class="t-btn" type="button">Réserver pour un client</button>
+  </div>
+  <p class="note" style="margin-top:1.25rem">Une seule action colorée par écran. Le bouton dit ce qu'il fait, et le message de confirmation reprend le même verbe. Pas d'icône décorative : chaque pictogramme doit remplacer un mot, sinon il en ajoute un.</p>
+</section>
+
+<section>
+  <h2>Ce qui est proscrit</h2>
+  <p class="chapo">Cette liste est contractuelle. Sans elle, le premier prestataire ramènera l'imagerie que le positionnement écarte depuis le début.</p>
+  <ul class="interdits">
+    <li>Zellige, moucharabieh, arabesque</li>
+    <li>Lanterne, théière, tapis</li>
+    <li>Dromadaire, dune au soleil couchant</li>
+    <li>Main de Fatma, œil protecteur</li>
+    <li>Porte bleue de Chefchaouen</li>
+    <li>Le mot « authentique », sous toutes ses formes</li>
+    <li>« La magie du Maroc » et ses variantes</li>
+    <li>Dégradés, ombres portées, lueurs</li>
+    <li>Arche étirée ou déformée</li>
+    <li>Arche contournée, évidée ou texturée</li>
+    <li>Logotype sans interlettrage</li>
+    <li>Sienne en texte fin sur fond sombre</li>
+    <li>Vert, ambre ou rouge hors état de jauge</li>
+    <li>Photographie de couchers de soleil génériques</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Jetons</h2>
+  <p class="chapo">À coller dans la feuille de styles du site et de l'interface opérateur.</p>
+<pre>:root{
+  --aslivo-sienne:      #8A4B2F;
+  --aslivo-sienne-fonce:#5E3220;
+  --aslivo-encre:       #1C1A17;
+  --aslivo-creme:       #F6F2EC;
+  --aslivo-papier:      #FBFAF8;
+  --aslivo-gris:        #6B665E;
+  --aslivo-filet:       #D6CFC4;
+
+  --aslivo-libre:       #3B6D11;
+  --aslivo-tension:     #BA7517;
+  --aslivo-complet:     #A32D2D;
+
+  --aslivo-titre: 'Spectral', Georgia, serif;
+  --aslivo-ui:    'Archivo', system-ui, sans-serif;
+  --aslivo-ar:    'Noto Sans Arabic', sans-serif;
+
+  --aslivo-rayon: 2px;
+  --aslivo-pas:   4px;
+  --aslivo-mesure: 34rem;
+}</pre>
+  <p class="note">Le rayon de 2 pixels s'applique à tout : boutons, champs, cartes. Un rayon unique et discret rattache le système à l'imprimé plutôt qu'aux interfaces logicielles, et évite d'avoir à arbitrer au cas par cas. L'espacement est un multiple de 4 pixels, sans exception.</p>
+</section>
+
+<section>
+  <div class="avert">
+    <h3>Avant toute production</h3>
+    <p>Le nom Aslivo n'est pas encore déposé. La recherche d'antériorité auprès de l'OMPIC, en classes 35, 39, 41 et 42, doit être achevée avant qu'un logotype définitif, une signalétique ou un support imprimé ne soient commandés.</p>
+      <p style="margin-bottom:0">Le présent document est une direction, pas un livrable final. Le dessin définitif des lettres du logotype — crénage, finesse des empattements, équilibre optique de l'arche — relève d'un typographe.</p>
+  </div>
+</section>
+
+<footer>
+  Aslivo — charte graphique, version 1.0. Tous les rapports de contraste ont été vérifiés au niveau AA au minimum sur les combinaisons de texte retenues.
+</footer>
+
+</div>
+</body>
+</html>

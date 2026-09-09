@@ -1,6 +1,6 @@
 # Documents de référence
 
-Ces quatre documents sont les documents contractuels/de référence du projet ASLIVO. Ils sont
+Ces documents sont les documents contractuels/de référence du projet ASLIVO. Ils sont
 versionnés ici pour que l'équipe de réalisation dispose toujours de la version exacte utilisée
 pour cadrer le développement, indépendamment de leur emplacement d'origine.
 
@@ -11,8 +11,15 @@ pour cadrer le développement, indépendamment de leur emplacement d'origine.
 | [ASLIVO-Specifications-techniques-V2.pdf](source/ASLIVO-Specifications-techniques-V2.pdf)     | Trajectoire produit V1.5/V2/V3 — **à ne pas implémenter**, sert uniquement à calibrer les points d'extension de la V1           | ASL-ST2-02        |
 | [ASLIVO-Business-Plan.pdf](source/ASLIVO-Business-Plan.pdf)                                   | Contexte métier, modèle économique, positionnement concurrentiel                                                                | ASL-BP-02         |
 | [ASLIVO-Plan-marketing.md](source/ASLIVO-Plan-marketing.md)                                   | Acquisition de l'offre et de la demande, stratégie de contenu et de référencement, calendrier, indicateurs                      | —                 |
+| [ASLIVO-Charte-graphique.html](source/ASLIVO-Charte-graphique.html)                           | Système visuel : signe, logotype et sous-marques, couleurs, états de jauge, typographie, interdits contractuels                 | —                 |
 
-Tous en version 2.0, août 2026.
+Tous en version 2.0, août 2026, sauf la charte graphique (version 1.0).
+
+La charte est appliquée par le paquet `@aslivo/brand`, qui en est l'unique source de vérité pour
+le code. Les trois points sur lesquels elle se contredit — l'ambre des dernières places, les règles
+de construction de l'arche et le gris clair — sont arbitrés dans
+[`../decisions/adr/0006-brand-package-single-source.md`](../decisions/adr/0006-brand-package-single-source.md),
+avec la mesure qui a tranché.
 
 ## Ordre de priorité en cas de contradiction
 

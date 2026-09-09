@@ -7,7 +7,8 @@
  * constants here. The two are checked against each other in `brand.spec.ts`, so
  * the CSS and the TypeScript cannot drift into two different brands.
  *
- * The source document lives at `docs/reference/charte-graphique.html`.
+ * The source document lives at `docs/reference/source/ASLIVO-Charte-graphique.html`, and the
+ * three points on which it contradicts itself are settled in ADR-0006.
  */
 export * from './palette';
 export * from './availability';

@@ -30,7 +30,12 @@ export interface AvailabilityTokens {
 
 const TOKENS: Record<AvailabilityState, AvailabilityTokens> = {
   libre: { state: 'libre', colour: LIBRE, textColour: LIBRE, className: 'seats-libre' },
-  tension: { state: 'tension', colour: TENSION, textColour: TENSION_TEXTE, className: 'seats-tension' },
+  tension: {
+    state: 'tension',
+    colour: TENSION,
+    textColour: TENSION_TEXTE,
+    className: 'seats-tension',
+  },
   complet: { state: 'complet', colour: COMPLET, textColour: COMPLET, className: 'seats-complet' },
 };
 

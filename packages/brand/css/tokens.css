@@ -64,7 +64,8 @@
   /* Self-hosted — see fonts.css. The stacks name the real face first so that
      importing fonts.css is the only thing that switches them on. */
   --aslivo-titre: 'Spectral', Georgia, 'Times New Roman', serif;
-  --aslivo-ui: 'Archivo Variable', Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --aslivo-ui:
+    'Archivo Variable', Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --aslivo-ar: 'Noto Sans Arabic Variable', 'Noto Sans Arabic', sans-serif;
 
   /* --- Mesures ------------------------------------------------------------ */
