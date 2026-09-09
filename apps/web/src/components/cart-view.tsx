@@ -193,7 +193,7 @@ export function CartView({
                     // A line the quote did not answer for is a departure that
                     // is no longer sellable. Said plainly, next to the line it
                     // is about, rather than as a failure of the whole basket.
-                    <span className="seats-low">
+                    <span className="seats-complet">
                       {failed ? copy.priceFailed : copy.unavailable}
                     </span>
                   )}

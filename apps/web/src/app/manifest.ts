@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { PAPIER, SIENNE } from '@aslivo/brand';
 import { site } from '@/lib/site';
 
 /**
@@ -16,11 +17,24 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Expériences et activités touristiques au Maroc',
     start_url: `/${site.defaultLocale}/`,
     display: 'standalone',
-    background_color: '#ffffff',
-    theme_color: '#8a4b2a',
+    // Paper and sienne, straight from the charter — not approximations of them.
+    background_color: PAPIER,
+    theme_color: SIENNE,
     // The voucher must be reachable in one tap at a meeting point.
     orientation: 'portrait',
+    /*
+     * The sign, as SVG first.
+     *
+     * One vector file covers every size an installer asks for, and the mark is
+     * a flat silhouette with no interior detail — exactly the shape that costs
+     * nothing to scale. The PNGs stay listed after it for the installers that
+     * still refuse SVG; `purpose: 'maskable'` needs its own file because a
+     * maskable icon is cropped to the launcher's shape and the arch cannot
+     * carry the clear space the charter asks for once a circle is cut out of it.
+     */
     icons: [
+      { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
+      { src: '/icon-maskable.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
     ],

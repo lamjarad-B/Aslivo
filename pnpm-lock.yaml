@@ -304,6 +304,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@aslivo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@aslivo/seo':
         specifier: workspace:*
         version: link:../../packages/seo

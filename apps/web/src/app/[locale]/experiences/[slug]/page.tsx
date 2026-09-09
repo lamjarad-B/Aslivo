@@ -1,6 +1,7 @@
 import { notFound, permanentRedirect } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { availabilityState, availabilityTokens } from '@aslivo/brand';
 import type { TravellerLocale } from '@aslivo/seo';
 import {
   assertNoFabricatedRating,
@@ -698,9 +699,15 @@ export default async function ExperiencePage({
                         Said in words, not by colour: a reader who cannot
                         distinguish the hue still learns the departure is
                         nearly full (WCAG 1.4.1).
+
+                        The threshold comes from the charter's gauge rather than
+                        from a literal here. It falls back to an absolute count
+                        because this payload carries no capacity — see
+                        TENSION_SEATS_FALLBACK, which is where that gap is
+                        recorded rather than in an inline `<= 3`.
                       */}
-                      <span className={departure.seatsRemaining <= 3 ? 'seats-low' : 'seats-ok'}>
-                        {departure.seatsRemaining <= 3
+                      <span className={availabilityTokens(departure.seatsRemaining).className}>
+                        {availabilityState(departure.seatsRemaining) === 'tension'
                           ? `${ui['lastSeats']} — ${departure.seatsRemaining}`
                           : `${departure.seatsRemaining} ${ui['seatsLeft']}`}
                       </span>

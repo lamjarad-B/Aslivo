@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { TravellerLocale } from '@aslivo/seo';
 import { TRAVELLER_LOCALES } from '@aslivo/seo';
 import { ENDONYMS, LOCALE_SHORT, messages, site } from '@/lib/site';
+import { AslivoMark } from '@/components/aslivo-mark';
 import { CartLink } from '@/components/cart-link';
 
 /**
@@ -22,14 +23,15 @@ export function SiteHeader({ locale }: { locale: TravellerLocale }) {
   return (
     <header className="site-header">
       <div className="header-inner">
+        {/*
+          Sign then logotype — the charter's lock-up for the traveller site.
+          The name is set in capitals by the stylesheet rather than written in
+          them here, so `site.name` stays the brand's actual spelling for every
+          other thing that reads it.
+        */}
         <Link href={`/${locale}/`} className="wordmark">
-          {site.name}
-          {/*
-            Decoration only, and marked as such. Without aria-hidden a screen
-            reader announces the brand as "Aslivo full stop", which is not the
-            company's name.
-          */}
-          <span aria-hidden="true">.</span>
+          <AslivoMark />
+          <span className="letters">{site.name}</span>
         </Link>
 
         <nav className="site-nav" aria-label={site.name}>

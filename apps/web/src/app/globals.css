@@ -3,8 +3,18 @@
    tile sizing, no marker positioning. */
 @import 'leaflet/dist/leaflet.css';
 
+/* Spectral and Archivo, self-hosted, then the charter's tokens. Both must
+   precede every rule in this file: `@import` is only valid at the top. */
+@import '@aslivo/brand/fonts.css';
+@import '@aslivo/brand/tokens.css';
+
 /*
  * Aslivo — the traveller site's visual system.
+ *
+ * The identity itself lives in @aslivo/brand, which the voucher renderer, the
+ * three internal tools and the embeddable widget read from the same package.
+ * This file is the traveller site's mapping onto it, plus the rules that are
+ * this site's alone.
  *
  * Written against WCAG 2.1 AA (ENF-07). Every colour pair below carries its
  * measured contrast ratio, because a palette chosen by eye is a palette nobody
@@ -20,64 +30,108 @@
  * the warmth — the charter (RG-103) exists to make them good — and the frame
  * around them stays quiet.
  *
- * Majorelle rather than cobalt. The international catalogues are white, blue
- * and interchangeable; this blue is violet, local, and belongs to a garden
- * fifteen minutes from the operators in the catalogue.
- *
- * No remote fonts — see the note on --sans below.
+ * The charter reaches that same conclusion from the other end, and that is why
+ * the port below is small. It derives the whole system from a voucher printed
+ * in black on ordinary paper and scanned in full sun: no gradient, no shadow,
+ * no transparency, one coloured zone per screen. What changes here is the
+ * colour — terre de Sienne, from the pisé of the ramparts, in place of a
+ * Majorelle blue — the faces, and a 2px radius on everything.
  */
 
 :root {
+  /*
+   * The charter's tokens are imported above; these are the traveller site's own
+   * names mapped onto them. The indirection is deliberate: 3 700 lines of rules
+   * below speak in --ink and --surface, and rewriting every one of them to say
+   * --aslivo-encre would be a large diff that changes nothing on screen. The
+   * mapping is the whole of the site's relationship to the charter, so a
+   * question about "which brand colour is this" is answered in one screen.
+   */
+
   /* --- Ground ------------------------------------------------------------ */
-  /* Sand, not white: warm enough to be recognisable in a tab, cool enough
-     that a photograph laid on it does not turn yellow. */
-  --ground: #f6f5f2;
-  --surface: #ffffff;
-  --surface-sunk: #ecebe5;
-  --border: #e0dfd8;
-  --border-strong: #c6c5bc;
+  --ground: var(--aslivo-papier);
+  --surface: var(--aslivo-blanc);
+  --surface-sunk: var(--aslivo-creme);
+  --border: var(--aslivo-filet);
+  /*
+   * A hairline that has to be seen rather than merely felt — a field outline,
+   * the edge of a control. The charter has one rule colour, and it measures
+   * 1.48:1, which is below the 3:1 WCAG 1.4.11 asks of a control boundary.
+   * Gris clair carries those.
+   */
+  --border-strong: var(--aslivo-gris-clair);
 
   /* --- Ink --------------------------------------------------------------- */
-  --ink: #1a1a20; /* 15.88:1 on the sand — AAA */
-  --ink-soft: #5b5b66; /* 6.15:1 — AA, so it is safe for running text */
-  /* The floor. Eyebrows and card metadata sit here and nothing sits below:
-     one notch lighter and 12px text stops clearing 4.5:1. */
-  --ink-faint: #6f6a78; /* 4.80:1 */
+  --ink: var(--aslivo-encre); /* 16.64:1 on paper — AAA */
+  --ink-soft: var(--aslivo-gris); /* 5.46:1 — AA, safe for running text */
+  /*
+   * The charter has one secondary grey, not two. The site had --ink-soft and
+   * --ink-faint a notch apart; both now resolve to gris rather than inventing a
+   * lighter value the charter does not contain — and the lighter value is
+   * exactly what would have fallen below 4.5:1 at 12px.
+   */
+  --ink-faint: var(--aslivo-gris);
 
   /* --- Accents ----------------------------------------------------------- */
   /*
-   * Majorelle blue carries every action.
+   * Terre de Sienne carries every action, and it is the only brand colour.
    *
-   * The one blue Morocco owns — the garden is fifteen minutes from the
-   * operators in this catalogue — and violet enough that it is not the cobalt
-   * every international catalogue uses. 6.60:1 on the sand, 7.19:1 on white,
-   * and white on it is 7.19:1, so it can be a ground as well as a text colour.
+   * One coloured zone per screen: the charter's rule, and the reason the
+   * catalogue reads as a departures board rather than a pile of buttons. It
+   * borrows from the pisé of the ramparts rather than from a decorative
+   * register — dark enough to carry white text at 6.71:1, warm enough not to
+   * read as institutional.
    */
-  --majo: #4b3fd0;
-  --majo-deep: #3a30a8;
-  --majo-soft: #eceafb;
-  /* Full Majorelle disappears on a dark ground; this replaces it there. */
-  --majo-light: #a79bff;
-  /* Structure: footer and dark panels. White on it is 16.5:1 — AAA. */
-  --petrol: #201c33;
-  --petrol-soft: #322c4e;
-  /* Saffron never carries text of its own — it marks the rating star only. */
-  --saffron: #e8a33d;
-  --green: #0f6b45; /* 6.00:1 — guaranteed departure */
-  --amber: #8a5300; /* 5.81:1 — last seats, and only when the gauge says so */
+  --sienne: var(--aslivo-sienne);
+  --sienne-deep: var(--aslivo-sienne-fonce);
+  /* A brand surface rather than a tinted accent: the charter's cream. */
+  --sienne-soft: var(--aslivo-creme);
+  /*
+   * On a dark ground the charter reserves the mark out in cream rather than
+   * lightening the brand colour — "sienne en texte fin sur fond sombre" is
+   * proscribed outright, and a pale sienne is that rule with extra steps.
+   */
+  --sienne-reserve: var(--aslivo-creme);
+
+  /* Structure: footer and dark panels. Paper on it is 16.64:1 — AAA. */
+  --dark: var(--aslivo-encre);
+  /*
+   * One step off the dark panel, for a divider inside it. Sienne-deep rather
+   * than a fourth grey: it is already in the system, and on ink it reads as a
+   * warm seam rather than a second colour.
+   */
+  --dark-soft: var(--aslivo-sienne-fonce);
+  /*
+   * The rating star.
+   *
+   * It was saffron. The charter proscribes "vert, ambre ou rouge hors état de
+   * jauge" without qualification, and a saffron star is an amber outside the
+   * gauge — the exact confusion the reservation is meant to prevent, since the
+   * one thing amber must mean on this site is "last seats". The star is a mark,
+   * so it takes the mark's colour.
+   */
+  --star: var(--aslivo-sienne);
+
+  /* --- The gauge, and nothing else --------------------------------------- */
+  /* Reserved strictly for the state of the seats. Never a chart, never a
+     button, never an illustration. */
+  --green: var(--aslivo-libre);
+  /* Text, not a dot — hence the charter amber darkened to clear 4.5:1. */
+  --amber: var(--aslivo-tension-texte);
+  --amber-mark: var(--aslivo-tension);
+  --red: var(--aslivo-complet);
 
   /*
    * The focus ring is ink, not the accent.
    *
-   * Links are Majorelle; a focus ring in a near-identical hue would be
-   * invisible on exactly the element that most needs it. Ink is 15.88:1 on the
-   * page and reads clearly against the blue it outlines (WCAG 1.4.11).
+   * Links are sienne; a ring in a near-identical hue is invisible on exactly
+   * the element that most needs it. Ink reads against every ground in the
+   * system and against the sienne it outlines (WCAG 1.4.11).
    */
-  --focus: #1a1a20;
+  --focus: var(--aslivo-focus);
 
   /* --- Measure ----------------------------------------------------------- */
-  /* Prose stays at a readable measure; layouts get the wide container. */
-  --measure: 42rem;
+  --measure: var(--aslivo-mesure);
   /*
    * 78rem, not 74rem.
    *
@@ -87,34 +141,46 @@
    */
   --container: 78rem;
 
-  --radius: 8px;
-  --radius-lg: 12px;
-
-  /* One discreet shadow. Depth comes from the clipped photograph and the
-     hairlines — that is what separates a dense grid from a pile of boxes. */
-  --shadow: 0 1px 2px rgb(26 26 32 / 6%);
-  --shadow-lift: 0 2px 8px rgb(26 26 32 / 10%);
-
   /*
-   * Direction D's two faces, named but not fetched.
+   * One radius, for everything.
    *
-   * `font-src` is 'self' and data: only (next.config.mjs), so neither Onest nor
-   * Instrument Sans can be loaded from Google — and a face that must arrive
-   * before text can paint is a direct cost to the Largest Contentful Paint that
-   * acceptance criterion 4 measures. They lead the stacks so the day they are
-   * self-hosted under /fonts they take over without a rule changing; until then
-   * the system face carries the same grammar at no network cost, which is why
-   * this line changes nothing on screen today.
+   * The charter sets 2px on buttons, fields and cards alike: a single discreet
+   * radius ties the system to print rather than to software interfaces, and
+   * ends the per-component argument before it starts. --radius-lg survives as a
+   * name only so the rules below need no edit; it is the same 2px.
    */
-  --display: Onest, 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius: var(--aslivo-rayon);
+  --radius-lg: var(--aslivo-rayon);
+
   /*
-   * Direction D has no monospace at all: it sets figures in the same face with
-   * `font-variant-numeric: tabular-nums`. The token stays because the fiche,
-   * the voucher and the checkout are built on it and are not part of this
-   * port — the catalogue simply stops reaching for it.
+   * No shadows. These two tokens resolve to `none` and are kept only so the
+   * rules that reference them need no edit.
+   *
+   * Gradients, drop shadows and glows are proscribed: they flatten into a grey
+   * wash on the laser printer at a riad's reception desk, which is the surface
+   * the whole system is designed backwards from. Depth comes from the hairline
+   * and the clipped photograph — which is what separates a dense grid from a
+   * pile of boxes anyway.
    */
-  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', 'Segoe UI Mono', Menlo, monospace;
+  --shadow: none;
+  --shadow-lift: none;
+
+  /* --- Typography -------------------------------------------------------- */
+  /*
+   * Both faces are self-hosted through @fontsource — see the import above.
+   * `font-src` is 'self' and data: (next.config.mjs), so a Google Fonts link
+   * would not be slower but refused, silently, leaving the page on a system
+   * serif with nothing in any log to say so.
+   */
+  --display: var(--aslivo-titre);
+  --sans: var(--aslivo-ui);
+  /*
+   * Figures are set in Archivo with tabular numerals, not in a second family —
+   * so this is now reached for by one thing only: the exchange code on the
+   * voucher, where a fixed pitch is what lets a guide read a code aloud
+   * character by character.
+   */
+  --mono: ui-monospace, 'SF Mono', 'Segoe UI Mono', Menlo, monospace;
 }
 
 *,
@@ -150,28 +216,38 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Titles are Spectral at 500, not a grotesque at 700.
+ *
+ * The charter's weight, and the reason it works at that weight: a serif at 500
+ * already separates itself from Archivo below it, so the difference between a
+ * title and a paragraph is carried by the face rather than by mass. Setting it
+ * at 700 would be reaching for a contrast the pairing already gives.
+ */
 h1,
 h2,
 h3 {
   font-family: var(--display);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 700;
+  line-height: 1.25;
+  font-weight: 500;
   /* No fixed heights, and margins in em so they scale with a reader's own
      font size rather than fighting it. */
   margin: 0 0 0.5em;
 }
 
 h1 {
-  font-size: clamp(1.75rem, 1.35rem + 1.4vw, 2.25rem);
+  font-size: clamp(1.75rem, 1.35rem + 1.4vw, 2.5rem);
+  /* The charter tightens the page title alone; sections stay at zero. */
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: 1.1875rem;
+  font-size: 1.5rem;
 }
 
 h3 {
-  font-size: 0.9375rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
 }
 
 p {
@@ -179,12 +255,12 @@ p {
 }
 
 a {
-  color: var(--majo);
+  color: var(--sienne);
   text-underline-offset: 0.18em;
 }
 
 a:hover {
-  color: var(--majo-deep);
+  color: var(--sienne-deep);
 }
 
 img {
@@ -219,7 +295,7 @@ img {
   top: 0;
   z-index: 100;
   padding: 0.75rem 1.25rem;
-  background: var(--petrol);
+  background: var(--dark);
   color: #ffffff;
   font-weight: 600;
   border-radius: 0 0 var(--radius) 0;
@@ -351,23 +427,47 @@ main.wide {
   align-items: center;
 }
 
+/*
+ * The brand lock-up: sign, then logotype.
+ *
+ * The charter's one composition for the traveller site. The name is invented
+ * and carries no history of its own, so the letterspacing builds one — it reads
+ * as engraving and print, it survives being set small, and it keeps the mark
+ * away from the consumer-app register the positioning refuses.
+ *
+ * The decorative full stop that used to follow the name is gone. It was not in
+ * the charter, and a screen reader announced the brand as "Aslivo full stop".
+ */
 .wordmark {
   font-family: var(--display);
   font-size: 1.0625rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  /* Majorelle carries the wordmark itself in D, not only the dot after it —
-     6.60:1 on the sand, 7.19:1 on this white rail. */
-  color: var(--majo);
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--ink);
   text-decoration: none;
   display: inline-flex;
-  align-items: baseline;
-  gap: 0.1em;
+  align-items: center;
+  gap: 0.5rem;
 }
 
-/* The dot is decoration; the accessible name comes from the text around it. */
-.wordmark span {
-  color: var(--majo);
+/*
+ * The sign is sienne; the logotype is ink. Only the height is ever set, so the
+ * arch keeps its 1.43 proportion — "jamais réétirée" is the charter's rule and
+ * fixing one dimension is how it is kept.
+ */
+.wordmark svg {
+  display: block;
+  height: 1.15em;
+  width: auto;
+  flex: none;
+  fill: var(--sienne);
+}
+
+/* Tracking adds a trailing space after the last letter; pull it back so the
+   lock-up sits optically centred against the navigation beside it. */
+.wordmark .letters {
+  margin-inline-end: -0.28em;
 }
 
 /* Beside the wordmark, not pushed to the far end: the utilities take the
@@ -399,7 +499,7 @@ main.wide {
 }
 
 .site-nav a:hover {
-  border-bottom-color: var(--majo);
+  border-bottom-color: var(--sienne);
 }
 
 /*
@@ -409,7 +509,7 @@ main.wide {
  */
 .site-nav a[aria-current='page'] {
   font-weight: 700;
-  border-bottom-color: var(--majo);
+  border-bottom-color: var(--sienne);
 }
 
 .lang-switch {
@@ -458,7 +558,7 @@ main.wide {
  * The banner was the largest download on the page and the element the Largest
  * Contentful Paint was measured on, it changed with the catalogue, and it
  * needed a scrim plus two text shadows before the copy cleared AA over it. The
- * page opens on the sand ground instead: the type carries the promise, and the
+ * page opens on the paper ground instead: the type carries the promise, and the
  * first photographs a reader meets are the ones they can actually book.
  */
 /* D's `.find`: a white block under the header, closed by a hairline, holding
@@ -480,12 +580,13 @@ main.wide {
   max-width: 40rem;
 }
 
-/* 29px at 800, D's page title. The emphasis colour is available as `em`
-   inside it, for a headline that has a word worth putting in Majorelle. */
+/* The page title, in Spectral at the charter's 500. The emphasis colour is
+   available as `em` inside it, for a headline with a word worth setting in
+   the mark colour. */
 .hero h1 {
   font-size: 1.8125rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   line-height: 1.1;
   max-width: 20ch;
   text-wrap: balance;
@@ -494,7 +595,7 @@ main.wide {
 
 .hero h1 em {
   font-style: normal;
-  color: var(--majo);
+  color: var(--sienne);
 }
 
 .hero p {
@@ -536,7 +637,7 @@ main.wide {
   gap: 0.125rem;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 0.25rem 0.25rem 0.25rem 0.375rem;
 }
@@ -616,8 +717,8 @@ main.wide {
   height: 2.375rem;
   padding: 0 1.25rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--majo);
+  border-radius: var(--radius);
+  background: var(--sienne);
   color: #ffffff; /* 7.19:1 */
   font: inherit;
   font-size: 0.8125rem;
@@ -626,7 +727,7 @@ main.wide {
 }
 
 .sb-go:hover {
-  background: var(--majo-deep);
+  background: var(--sienne-deep);
 }
 
 /* On a phone the pill becomes three stacked rows, and the hairline turns with
@@ -694,7 +795,7 @@ main.wide {
   display: inline-block;
   padding: 0.3125rem 0.75rem;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 0.78125rem;
   white-space: nowrap;
@@ -776,7 +877,7 @@ main.wide {
 .usp-icon {
   display: block;
   margin-bottom: 0.25rem;
-  color: var(--majo);
+  color: var(--sienne);
 }
 
 .usps b {
@@ -850,25 +951,25 @@ main.wide {
   object-fit: cover;
 }
 
-/* The label above the title, in the accent — the one place on the page where
-   Majorelle is used on something that is not a link. */
+/* The label above the title, in the mark colour — the one place on the page
+   where sienne is used on something that is not a link. */
 .howto-eyebrow {
   display: inline-block;
   margin: 0 0 0.5rem;
   padding: 0.25rem 0.6875rem;
-  border: 1px solid var(--majo);
-  border-radius: 999px;
+  border: 1px solid var(--sienne);
+  border-radius: var(--radius);
   font-size: 0.625rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--majo-deep); /* 8.9:1 on the sand */
+  color: var(--sienne-deep); /* 11.1:1 on paper */
 }
 
 .howto-copy h2 {
   font-size: 1.6875rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   line-height: 1.15;
   margin: 0 0 0.375rem;
   max-width: 18ch;
@@ -932,14 +1033,14 @@ main.wide {
 /*
  * Addressed to the other side of the desk.
  *
- * Majorelle-soft rather than another white panel: this is the one block on the
+ * A cream panel rather than another white one: this is the one block on the
  * page not speaking to a traveller, and it should read as an aside rather than
  * as one more thing to book.
  */
 .hotel-band {
   margin: 3.5rem 0;
   padding: 1.25rem 1.375rem;
-  background: var(--majo-soft);
+  background: var(--sienne-soft);
   border-radius: 12px;
   display: flex;
   flex-wrap: wrap;
@@ -1219,15 +1320,15 @@ main.wide {
  * is the first chip and the heaviest one; the hue only sorts it faster.
  */
 .themebar .all a {
-  background: var(--majo);
-  border-color: var(--majo);
+  background: var(--sienne);
+  border-color: var(--sienne);
   color: #ffffff;
   font-weight: 600;
 }
 
 .themebar .all a:hover {
-  background: var(--majo-deep);
-  border-color: var(--majo-deep);
+  background: var(--sienne-deep);
+  border-color: var(--sienne-deep);
   color: #ffffff;
 }
 
@@ -1273,32 +1374,34 @@ main.wide {
   font-weight: 600;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  background: var(--majo);
+  background: var(--sienne);
   color: #ffffff;
   text-decoration: none;
   cursor: pointer;
 }
 
 .btn:hover {
-  background: var(--majo-deep);
+  background: var(--sienne-deep);
   color: #ffffff;
 }
 
 .btn:disabled {
   background: var(--border-strong);
-  color: #40382f;
+  /* 5.84:1. Disabled is still text somebody has to read to know why they
+     cannot proceed — WCAG 1.4.3 exempts it, the traveller does not. */
+  color: var(--ink);
   cursor: not-allowed;
 }
 
 .btn-secondary {
   background: transparent;
-  color: var(--petrol);
+  color: var(--dark);
   border-color: var(--border-strong);
 }
 
 .btn-secondary:hover {
   background: var(--surface-sunk);
-  color: var(--petrol);
+  color: var(--dark);
 }
 
 .btn-block {
@@ -1397,11 +1500,11 @@ main.wide {
   left: 0.375rem;
   bottom: 0.375rem;
   background: var(--surface);
-  color: var(--amber); /* 5.81:1 on white */
+  color: var(--amber); /* 5.04:1 on white */
   font-size: 0.65625rem;
   font-weight: 600;
   padding: 0.125rem 0.4375rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
 }
 
 .card-body {
@@ -1470,13 +1573,14 @@ main.wide {
   font-size: 0.65625rem;
   font-weight: 600;
   padding: 0.125rem 0.4375rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface-sunk);
   color: var(--ink-soft);
 }
 
 .tag-true {
-  background: #e3f2ea; /* --green measures 6.0:1 on this */
+  /* Warmed to sit with the rest; --green still measures 5.38:1 on it. */
+  background: #eaf1e3;
   color: var(--green);
 }
 
@@ -1663,7 +1767,7 @@ main.wide {
 /* The star is decorative; the number and the word beside it carry the
    meaning, so a reader who cannot see the glyph loses nothing. */
 .rating .star {
-  color: var(--saffron);
+  color: var(--star);
 }
 
 .reviews {
@@ -1736,7 +1840,7 @@ main.wide {
 .badge {
   display: inline-block;
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   font-size: 0.6875rem;
   font-weight: 600;
   background: var(--surface-sunk);
@@ -1745,9 +1849,17 @@ main.wide {
 }
 
 .badge-strong {
-  background: var(--saffron);
-  border-color: #c9862a;
-  color: var(--ink); /* 8.49:1 */
+  background: var(--star);
+  border-color: var(--sienne-deep);
+  /*
+   * White, not ink.
+   *
+   * This badge sat on a light saffron and took ink at 8.49:1. The mark colour
+   * is now sienne, which is a dark ground: ink on it measures 2.59:1 and fails
+   * at any size. Sienne is chosen partly for being able to be a ground, and
+   * this is the rule that uses it as one.
+   */
+  color: #ffffff; /* 6.71:1 */
 }
 
 /* ===========================================================================
@@ -1768,7 +1880,7 @@ main.wide {
   align-items: center;
   min-height: 44px;
   padding: 0.5rem 0.95rem;
-  border-radius: 999px;
+  border-radius: var(--radius);
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--ink);
@@ -1777,15 +1889,15 @@ main.wide {
 }
 
 .filters a:hover {
-  border-color: var(--majo);
-  color: var(--majo);
+  border-color: var(--sienne);
+  color: var(--sienne);
 }
 
 /* The current filter is marked with aria-current; this is the visible half of
    the same statement, because a screen-reader-only cue helps nobody sighted. */
 .filters a[aria-current='page'] {
-  background: var(--petrol);
-  border-color: var(--petrol);
+  background: var(--dark);
+  border-color: var(--dark);
   color: #ffffff;
   font-weight: 700;
 }
@@ -2004,14 +2116,27 @@ main.wide {
  * so it can be written plainly — and it is written in words as well as colour
  * (WCAG 1.4.1).
  */
-.seats-low {
+.seats-tension {
+  /* The charter amber darkened until it clears AA as text — see --amber. */
   color: var(--amber);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.75rem;
 }
 
-.seats-ok {
+/*
+ * A departure with seats to spare is not news, so it is set in the secondary
+ * grey rather than in green. The charter's green exists to be noticed; spending
+ * it on the ordinary case is what makes it stop working for the tight one.
+ */
+.seats-libre {
   color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+
+/* Zero seats — a departure that can no longer be sold. */
+.seats-complet {
+  color: var(--red);
+  font-weight: 600;
   font-size: 0.75rem;
 }
 
@@ -2025,7 +2150,7 @@ main.wide {
 .verified {
   margin: 1.5rem 0 0;
   padding: 0.85rem 1rem;
-  background: var(--majo-soft);
+  background: var(--sienne-soft);
   border-radius: var(--radius);
   font-size: 0.8125rem;
 }
@@ -2082,12 +2207,12 @@ main.wide {
   height: 11px;
   border-radius: 50%;
   background: var(--surface);
-  border: 2px solid var(--majo);
+  border: 2px solid var(--sienne);
 }
 
 /* The two ends of the day are the fixed points, and they are marked as such. */
 .timeline > li.is-edge::before {
-  background: var(--majo);
+  background: var(--sienne);
 }
 
 .timeline .at {
@@ -2096,7 +2221,7 @@ main.wide {
   font-size: 0.75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--majo-deep);
+  color: var(--sienne-deep);
 }
 
 .timeline .step {
@@ -2226,13 +2351,13 @@ main.wide {
   font-size: 2.5rem;
   line-height: 1;
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 
 .review-score .stars {
   display: block;
-  color: var(--saffron);
+  color: var(--star);
   letter-spacing: 0.12em;
   font-size: 0.875rem;
 }
@@ -2272,7 +2397,7 @@ main.wide {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--majo);
+  background: var(--sienne);
 }
 
 .review-bars .n {
@@ -2304,7 +2429,7 @@ main.wide {
   font-size: clamp(2.2rem, 1.6rem + 3vw, 3.4rem);
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: var(--petrol);
+  color: var(--dark);
 }
 
 .voucher dt {
@@ -2327,7 +2452,7 @@ main.wide {
 
 .scanned {
   font-weight: 700;
-  color: var(--majo);
+  color: var(--sienne);
 }
 
 /* ===========================================================================
@@ -2337,12 +2462,12 @@ main.wide {
 .notice {
   padding: 1rem 1.15rem;
   border-radius: var(--radius);
-  border-inline-start: 4px solid var(--petrol);
+  border-inline-start: 4px solid var(--dark);
   background: var(--surface-sunk);
 }
 
 .notice-error {
-  border-inline-start-color: var(--majo);
+  border-inline-start-color: var(--sienne);
 }
 
 .notice-ok {
@@ -2355,7 +2480,7 @@ main.wide {
 
 .site-footer {
   margin-top: 4rem;
-  background: var(--petrol);
+  background: var(--dark);
   color: #ffffff;
 }
 
@@ -2369,7 +2494,7 @@ main.wide {
 }
 
 .site-footer :focus-visible {
-  outline-color: var(--majo-light);
+  outline-color: var(--sienne-reserve);
 }
 
 .site-footer h2 {
@@ -2377,8 +2502,8 @@ main.wide {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  /* Dimmed, but still 9.1:1 against the petrol ground. */
-  color: #b6b0cf;
+  /* Dimmed, but still 8.26:1 against the ink ground. */
+  color: #b9b2a7;
   margin-bottom: 0.75rem;
 }
 
@@ -2405,9 +2530,9 @@ main.wide {
   max-width: var(--container);
   margin: 0 auto;
   padding: 1.25rem 1.5rem 2.5rem;
-  border-top: 1px solid rgb(255 255 255 / 18%);
+  border-top: 1px solid #444240;
   font-size: 0.85rem;
-  color: #b6b0cf;
+  color: #b9b2a7;
 }
 
 /* ===========================================================================
@@ -2447,8 +2572,8 @@ main.wide {
     padding: 0;
   }
 
-  /* Ink, not screen. A saffron price on the sand ground costs a colour cartridge and
-     prints grey on a monochrome printer. */
+  /* Ink, not screen. A price set in the mark colour costs a colour cartridge
+     and prints grey on the monochrome printer at a riad's reception desk. */
   .voucher {
     font-family: var(--sans);
   }
@@ -2501,13 +2626,14 @@ main.wide {
   inline-size: 16px;
   block-size: 16px;
   border-radius: 50%;
-  background: var(--majo);
+  background: var(--sienne);
+  /* The white ring is the whole separation, and a drop shadow is proscribed.
+     Against map tiles a 2px reserve reads better than a blur does anyway. */
   border: 2px solid #ffffff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
 }
 
 .leaflet-popup-content a {
-  color: var(--petrol);
+  color: var(--dark);
   font-weight: 700;
 }
 
@@ -2562,7 +2688,7 @@ main.wide {
   inline-size: 2.5rem;
   block-size: 2.5rem;
   border-radius: 50%;
-  background: var(--majo-soft);
+  background: var(--sienne-soft);
 }
 
 .nearby-band-mark::before {
@@ -2574,7 +2700,7 @@ main.wide {
   block-size: 0.875rem;
   margin-block-start: -0.5625rem;
   margin-inline-start: -0.4375rem;
-  background: var(--majo);
+  background: var(--sienne);
   /* Three round corners and one square, rotated: a teardrop. */
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
@@ -2734,13 +2860,13 @@ main.wide {
   color: var(--ink);
   background: var(--surface-sunk);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
 .nearby-candidates button:hover {
-  border-color: var(--majo);
-  color: var(--majo-deep);
+  border-color: var(--sienne);
+  color: var(--sienne-deep);
 }
 
 .nearby-controls {
@@ -2769,7 +2895,7 @@ main.wide {
   inline-size: 0.75rem;
   block-size: 0.75rem;
   border-radius: 50%;
-  background: var(--petrol);
+  background: var(--dark);
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px var(--border-strong);
 }
@@ -2827,7 +2953,7 @@ main.wide {
 }
 
 .nearby-row:hover .nearby-row-body > b {
-  color: var(--majo-deep);
+  color: var(--sienne-deep);
   text-decoration: underline;
 }
 
@@ -2860,7 +2986,7 @@ main.wide {
   font: inherit;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--majo);
+  color: var(--sienne);
   background: none;
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -2873,13 +2999,12 @@ main.wide {
 
 /* --- What the map itself draws -------------------------------------------- */
 
-/* The accommodation. Petrol rather than Majorelle, so it never reads as one
-   more activity among the pins around it. */
+/* The accommodation. Ink rather than the mark colour, so it never reads as
+   one more activity among the pins around it. */
 .nearby-home {
   border-radius: 50%;
-  background: var(--petrol);
+  background: var(--dark);
   border: 3px solid #ffffff;
-  box-shadow: 0 1px 5px rgb(0 0 0 / 40%);
   cursor: grab;
 }
 
@@ -2890,10 +3015,10 @@ main.wide {
 /* The radius, as a circle. A bounding box would promise a distance it does not
    enforce — its corners are half again as far as its edges. */
 .nearby-radius {
-  stroke: var(--majo);
+  stroke: var(--sienne);
   stroke-width: 1.5;
   stroke-dasharray: 4 4;
-  fill: var(--majo);
+  fill: var(--sienne);
   fill-opacity: 0.06;
 }
 
@@ -2911,14 +3036,14 @@ main.wide {
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-lift);
 }
 
 .nearby-pin:hover span {
   color: #ffffff;
-  background: var(--majo);
-  border-color: var(--majo-deep);
+  background: var(--sienne);
+  border-color: var(--sienne-deep);
 }
 
 /* ===========================================================================
@@ -3020,7 +3145,7 @@ main.wide {
 }
 
 .breadcrumb a {
-  color: var(--petrol-soft);
+  color: var(--dark-soft);
 }
 
 .editorial {
@@ -3070,12 +3195,12 @@ main.wide {
 }
 
 .editorial-index h2 a {
-  color: var(--petrol);
+  color: var(--dark);
   text-decoration: none;
 }
 
 .editorial-index h2 a:hover {
-  color: var(--majo);
+  color: var(--sienne);
   text-decoration: underline;
 }
 
@@ -3127,9 +3252,8 @@ main.wide {
   margin-top: -1rem;
   border-radius: 50% 50% 50% 0;
   transform: rotate(-45deg);
-  background: var(--majo);
+  background: var(--sienne);
   border: 2px solid var(--surface);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
 }
 
 .meeting-map figcaption {
@@ -3200,8 +3324,8 @@ main.wide {
   min-width: 1.4rem;
   height: 1.4rem;
   padding: 0 0.35rem;
-  border-radius: 999px;
-  background: var(--majo);
+  border-radius: var(--radius);
+  background: var(--sienne);
   color: #ffffff;
   font-size: 0.8rem;
   font-weight: 700;
@@ -3283,7 +3407,7 @@ main.wide {
 .cart-refusal {
   display: block;
   margin-top: 0.3rem;
-  color: var(--majo-deep);
+  color: var(--sienne-deep);
 }
 
 /* -----------------------------------------------------------------------------
@@ -3335,7 +3459,7 @@ main.wide {
 
 .privatise strong {
   font-size: 1.15rem;
-  color: var(--majo-deep);
+  color: var(--sienne-deep);
 }
 
 .privatise .btn {
@@ -3417,7 +3541,7 @@ main.wide {
   font-weight: 700;
   padding: 0 0.4rem;
   margin-inline-start: -0.4rem;
-  color: var(--petrol);
+  color: var(--dark);
 }
 
 /* --- Party ---------------------------------------------------------------- */
@@ -3475,7 +3599,7 @@ main.wide {
   width: 22px;
   height: 22px;
   margin: 0.15rem 0 0;
-  accent-color: var(--majo);
+  accent-color: var(--sienne);
   flex: none;
 }
 
@@ -3485,12 +3609,12 @@ main.wide {
 
 /* --- Price ---------------------------------------------------------------- */
 
-/* Petrol, like every other structural surface on the site. The price is not an
-   action — Majorelle is reserved for what can be pressed — but it is the thing
-   on this page a reader looks for first, and a panel is how you say that
-   without shouting it. */
+/* Ink, like every other structural surface on the site. The price is not an
+   action — sienne is reserved for what can be pressed — but it is the thing on
+   this page a reader looks for first, and a panel is how you say that without
+   shouting it. */
 .checkout-price {
-  background: var(--petrol);
+  background: var(--dark);
   color: var(--ground);
   border-radius: var(--radius-lg);
   padding: 1.25rem 1.35rem;
@@ -3511,8 +3635,12 @@ main.wide {
   font-size: clamp(1.8rem, 1.4rem + 1.6vw, 2.4rem);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
-  /* Saffron on petrol: 6.0:1, and it carries nothing but this number. */
-  color: var(--saffron);
+  /*
+   * Cream, not the mark colour: sienne on this panel is 2.59:1 and fails at
+   * any size. "Sienne en texte fin sur fond sombre" is proscribed outright,
+   * and the charter reserves out in cream instead — 15.57:1 here.
+   */
+  color: var(--sienne-reserve);
 }
 
 .checkout-pricing {
@@ -3553,10 +3681,10 @@ main.wide {
 }
 
 .checkout-discount {
-  border-top: 1px solid rgb(250 246 240 / 25%);
+  border-top: 1px solid #54524f;
   margin-top: 0.35rem;
   padding-top: 0.5rem;
-  color: var(--saffron);
+  color: var(--star);
 }
 
 .promo-row {
@@ -3566,7 +3694,7 @@ main.wide {
   gap: 0.6rem;
   margin-top: 1.2rem;
   padding-top: 1.1rem;
-  border-top: 1px solid rgb(250 246 240 / 25%);
+  border-top: 1px solid #54524f;
 }
 
 .promo-row label {
@@ -3589,29 +3717,29 @@ main.wide {
   text-transform: uppercase;
 }
 
-/* The secondary button is drawn for the sand ground; on petrol its petrol text
-   would be all but invisible. */
+/* The secondary button is drawn for the paper ground; on the dark panel its
+   ink text would be all but invisible. */
 .checkout-price .btn-secondary {
   background: transparent;
   color: var(--ground);
-  border-color: rgb(250 246 240 / 45%);
+  border-color: #807f7c;
 }
 
 .checkout-price .btn-secondary:hover {
-  background: rgb(250 246 240 / 12%);
+  background: #373532;
   color: var(--ground);
 }
 
 .checkout-price .notice {
   margin: 1rem 0 0;
-  background: rgb(250 246 240 / 12%);
+  background: #373532;
   color: var(--ground);
-  border-inline-start-color: var(--saffron);
+  border-inline-start-color: var(--star);
 }
 
-/* The page's focus ring is petrol, which vanishes against this panel. */
+/* The page's focus ring is ink, which vanishes against this panel. */
 .checkout-price :focus-visible {
-  outline-color: var(--majo-light);
+  outline-color: var(--sienne-reserve);
 }
 
 /* --- Traveller ------------------------------------------------------------ */
@@ -3658,7 +3786,7 @@ main.wide {
 .checkout-field input:focus,
 .checkout-field textarea:focus,
 .counter input:focus {
-  border-color: var(--petrol);
+  border-color: var(--dark);
 }
 
 /* --- Payment -------------------------------------------------------------- */
@@ -3688,8 +3816,8 @@ main.wide {
 /* Border and weight, never colour alone: the chosen option has to be
    distinguishable without colour vision (WCAG 1.4.1). */
 .pay-choice.is-chosen {
-  border-color: var(--petrol);
-  box-shadow: inset 0 0 0 1px var(--petrol);
+  border-color: var(--dark);
+  box-shadow: inset 0 0 0 1px var(--dark);
   font-weight: 600;
 }
 
@@ -3697,7 +3825,7 @@ main.wide {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--majo);
+  accent-color: var(--sienne);
   flex: none;
 }
 
