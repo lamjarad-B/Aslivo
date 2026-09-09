@@ -106,6 +106,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@aslivo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@aslivo/config':
         specifier: workspace:*
         version: link:../../packages/config

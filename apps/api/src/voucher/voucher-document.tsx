@@ -1,7 +1,15 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
+import { ENCRE, MARK } from '@aslivo/brand';
 
 /**
  * The printed voucher.
+ *
+ * The charter's épreuve de référence: the whole visual system is derived
+ * backwards from this page, printed in black on ordinary paper at a riad's
+ * reception desk and scanned in full sun. Anything that does not survive that
+ * test does not enter the system, which is why there is no gradient, no shadow
+ * and no transparency anywhere in the charter — they collapse into a grey wash
+ * on a laser printer and take the exchange code with them.
  *
  * Designed for the situation it is actually used in: printed at a hotel desk or
  * shown on a cracked phone screen, in daylight, by someone who does not speak
@@ -9,6 +17,15 @@ import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/render
  * the QR is next, and everything a traveller needs to reach the meeting point
  * is above the fold. Nothing depends on colour — a monochrome hotel printer
  * must produce a usable document.
+ *
+ * The type is Helvetica rather than the charter's Spectral and Archivo, and
+ * that is a constraint rather than a choice: @react-pdf embeds TrueType, and
+ * @fontsource publishes woff2 and woff only. Registering the real faces means
+ * adding licensed .ttf files to the repository — worth doing, and a decision
+ * with a licence attached rather than something to slip in here. Helvetica is a
+ * PDF core font, so until then the voucher needs no embedded face at all and
+ * renders identically in every reader, which on this page is worth more than
+ * the face is.
  */
 
 export interface VoucherDocumentData {
@@ -28,26 +45,53 @@ export interface VoucherDocumentData {
   locale: 'fr' | 'en';
 }
 
+/*
+ * The sign at 13 points.
+ *
+ * A solid silhouette with no outline and no interior detail, which is the
+ * charter's test for it: legible this small at the top of a voucher and on a
+ * bad photocopy alike. Only the height is given and the width follows from the
+ * geometry, so the 1.43 proportion cannot be stretched by a layout change.
+ */
+const MARK_HEIGHT = 13;
+const MARK_WIDTH = (MARK_HEIGHT / MARK.height) * MARK.width;
+
 const styles = StyleSheet.create({
-  page: { padding: 40, fontSize: 11, fontFamily: 'Helvetica', color: '#1a1a1a' },
+  page: { padding: 40, fontSize: 11, fontFamily: 'Helvetica', color: ENCRE },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     borderBottomWidth: 2,
-    borderBottomColor: '#1a1a1a',
+    borderBottomColor: ENCRE,
     paddingBottom: 12,
     marginBottom: 20,
   },
-  brand: { fontSize: 20, fontFamily: 'Helvetica-Bold', letterSpacing: 1 },
+  brandLockup: { flexDirection: 'row', alignItems: 'center' },
+  // 0.28 em at 15 pt, the charter's tracking, which is what makes an invented
+  // name read as a mark rather than as a word.
+  brand: { fontSize: 15, fontFamily: 'Helvetica-Bold', letterSpacing: 4.2, marginLeft: 6 },
   reference: { fontSize: 10, color: '#555' },
   title: { fontSize: 16, fontFamily: 'Helvetica-Bold', marginBottom: 4 },
   operator: { fontSize: 11, color: '#555', marginBottom: 20 },
+  /*
+   * The dashed rule is the charter's one permitted ornament, and it is not
+   * decoration: it says where to fold or tear. A receptionist hands the guest
+   * the top half and keeps the code, or the guest folds the page to the size of
+   * a pocket. Above it, what the traveller reads; below it, what the guide
+   * scans.
+   */
+  detach: {
+    borderTopWidth: 1,
+    borderTopColor: '#8a8a8a',
+    borderTopStyle: 'dashed',
+    marginBottom: 16,
+  },
   codeBlock: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: ENCRE,
     padding: 16,
     marginBottom: 20,
   },
@@ -67,7 +111,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   value: { fontSize: 12 },
-  meeting: { borderLeftWidth: 3, borderLeftColor: '#1a1a1a', paddingLeft: 10, marginBottom: 16 },
+  meeting: { borderLeftWidth: 3, borderLeftColor: ENCRE, paddingLeft: 10, marginBottom: 16 },
   note: { fontSize: 10, color: '#555', marginTop: 3 },
   footer: { marginTop: 'auto', borderTopWidth: 1, borderTopColor: '#ccc', paddingTop: 10 },
   footerText: { fontSize: 9, color: '#555', lineHeight: 1.5 },
@@ -111,7 +155,12 @@ export function VoucherDocument(data: VoucherDocumentData) {
     >
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
-          <Text style={styles.brand}>ASLIVO</Text>
+          <View style={styles.brandLockup}>
+            <Svg width={MARK_WIDTH} height={MARK_HEIGHT} viewBox={MARK.viewBox}>
+              <Path d={MARK.path} fill={ENCRE} />
+            </Svg>
+            <Text style={styles.brand}>ASLIVO</Text>
+          </View>
           <View>
             <Text style={styles.reference}>{t.voucher}</Text>
             <Text style={styles.reference}>{data.bookingReference}</Text>
@@ -120,6 +169,8 @@ export function VoucherDocument(data: VoucherDocumentData) {
 
         <Text style={styles.title}>{data.experienceTitle}</Text>
         <Text style={styles.operator}>{data.operatorName}</Text>
+
+        <View style={styles.detach} />
 
         <View style={styles.codeBlock}>
           <View style={styles.codeText}>
