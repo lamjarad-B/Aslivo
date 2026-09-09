@@ -7,15 +7,28 @@
  * to a system serif. @fontsource ships the woff2 files as package assets, the
  * bundler emits them beside the app's own, and the policy holds unchanged.
  *
- * Weights are the ones the charter actually specifies — 400/500/600 for
- * Spectral, the variable axis for Archivo — rather than every weight published.
- * A face nobody sets is bytes a traveller on hotel wifi pays for.
+ * Latin and Latin Extended only. The package's top-level entry also carries
+ * Cyrillic and Vietnamese; every face is guarded by a `unicode-range` so a
+ * reader never downloads them, but they still ship in the build output, and
+ * this platform serves French, English and Spanish. Latin Extended is not
+ * optional among those three — it holds the œ of "sœur" and the ¡ of "¡Hola!".
+ *
+ * Weights are the three the charter sets — 400, 500 for titles and the
+ * logotype, 600 for figures — rather than the eight published. A face nobody
+ * sets is bytes a traveller on hotel wifi pays for.
  */
 
 /* Titles and the logotype. */
-@import '@fontsource/spectral/400.css';
-@import '@fontsource/spectral/500.css';
-@import '@fontsource/spectral/600.css';
+@import '@fontsource/spectral/latin-400.css';
+@import '@fontsource/spectral/latin-ext-400.css';
+@import '@fontsource/spectral/latin-500.css';
+@import '@fontsource/spectral/latin-ext-500.css';
+@import '@fontsource/spectral/latin-600.css';
+@import '@fontsource/spectral/latin-ext-600.css';
 
-/* Interface, figures and labels. One variable file covers 400 to 600. */
-@import '@fontsource-variable/archivo/index.css';
+/*
+ * Interface, figures and labels. One variable file covers 400 to 600, and the
+ * variable build has no per-subset entry — its faces carry the same
+ * `unicode-range` guards, so the unused scripts cost nothing to a reader.
+ */
+@import '@fontsource-variable/archivo/wght.css';

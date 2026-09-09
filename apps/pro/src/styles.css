@@ -1,5 +1,5 @@
 /*
- * Sized for the phone of a guide standing outdoors.
+ * Aslivo Pro — sized for the phone of a guide standing outdoors.
  *
  * Large tap targets, high contrast, and no reliance on colour alone to carry
  * meaning — a checked-in passenger shows a tick as well as a background. Logical
@@ -7,25 +7,58 @@
  * mirrors without a second stylesheet.
  */
 
+/* The charter, then this tool's own rules. `@import` is only valid at the top. */
+@import '@aslivo/brand/fonts.css';
+@import '@aslivo/brand/tokens.css';
+@import '@aslivo/brand/base.css';
+
 :root {
-  --ink: #14181d;
-  --muted: #5b6470;
-  --line: #d8dde4;
-  --ok: #0f6d3f;
-  --ok-bg: #e6f4ec;
-  --error: #a31c1c;
-  --error-bg: #fbeaea;
-  --accent: #14181d;
-  --radius: 10px;
+  /*
+   * The tool's own names, mapped onto the charter, so the rules below go on
+   * saying --ink and --line rather than being rewritten one by one.
+   *
+   * Four of these are new. --border and --surface-sunk were being *used*
+   * further down and never defined — the declarations that referenced them were
+   * simply invalid, and the share-link panel had no ground at all. --clay-deep
+   * and --ink-soft survived only as inline fallbacks to a palette that no
+   * longer existed anywhere.
+   */
+  --ink: var(--aslivo-encre);
+  --muted: var(--aslivo-gris);
+  --line: var(--aslivo-filet);
+  --border: var(--aslivo-filet);
+  --surface: var(--aslivo-blanc);
+  --surface-sunk: var(--aslivo-creme);
+  --ink-soft: var(--aslivo-gris);
+
+  /*
+   * Actions take the mark colour.
+   *
+   * They were ink on ink — a deliberate "no colour at all", which the charter
+   * replaces with exactly one: sienne, white on it at 6.71:1, one coloured zone
+   * per screen.
+   */
+  --accent: var(--aslivo-sienne);
+  --accent-deep: var(--aslivo-sienne-fonce);
+  --clay-deep: var(--aslivo-sienne-fonce);
+
+  /*
+   * A roadsheet is the one place outside the gauge where the charter's state
+   * colours belong: a passenger is boarded or is not, and that is a state of
+   * the departure. The grounds are warmed to sit with the palette — the mint
+   * and pink they replace were the last cool colours in the tool.
+   */
+  --ok: var(--aslivo-libre);
+  --ok-bg: #eaf1e3; /* --ok measures 5.38:1 on this */
+  --error: var(--aslivo-complet);
+  --error-bg: #f9ebe7; /* --error measures 6.08:1 on this */
+
+  --radius: var(--aslivo-rayon);
 
   color-scheme: light;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+  font-family: var(--aslivo-ui);
   color: var(--ink);
-  background: #fff;
+  background: var(--aslivo-papier);
 }
 
 * {
@@ -77,11 +110,6 @@ h2 {
   border-block-end: 1px solid var(--line);
 }
 
-.brand {
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
 .chrome nav {
   display: flex;
   gap: 0.5rem;
@@ -101,7 +129,7 @@ input {
   font-size: 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--surface);
   color: inherit;
 }
 
@@ -120,18 +148,26 @@ button {
   border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
+  color: var(--surface);
   cursor: pointer;
 }
 
 button.secondary {
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   border-color: var(--line);
 }
 
+/*
+ * Solid, not translucent — transparency is proscribed, and `opacity` fades a
+ * button's label and its ground by the same amount, which is how a disabled
+ * control lands at a contrast nobody measured. Ink on this grey is 5.84:1, and
+ * a guide with a glare on the screen still reads why the button will not go.
+ */
 button:disabled {
-  opacity: 0.55;
+  background: var(--aslivo-gris-clair);
+  border-color: var(--aslivo-gris-clair);
+  color: var(--aslivo-encre);
   cursor: not-allowed;
 }
 
@@ -203,7 +239,7 @@ button:disabled {
 
 .time {
   font-size: 1.25rem;
-  font-weight: 700;
+  font-weight: 600;
   margin: 0;
 }
 
@@ -258,18 +294,18 @@ button:disabled {
   padding: 0.25rem 0.625rem;
   border-radius: 999px;
   background: var(--line);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .badge.ok {
   background: var(--ok);
-  color: #fff;
+  color: var(--surface);
 }
 
 .badge.error {
   background: var(--error);
-  color: #fff;
+  color: var(--surface);
 }
 
 /* Chrome navigation ---------------------------------------------------------- */
@@ -306,7 +342,7 @@ select {
   font-family: inherit;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--surface);
   color: inherit;
 }
 
@@ -347,8 +383,10 @@ fieldset {
   margin: 0;
 }
 
+/* The same reasoning as the disabled button: the fields grey out by taking a
+   grey, not by being faded through. */
 fieldset:disabled {
-  opacity: 0.7;
+  color: var(--muted);
 }
 
 .panel {
@@ -524,7 +562,7 @@ form > fieldset > * + * {
 
 .totals-value {
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 600;
   /* Tabular figures, so a column of money lines up and a wrong digit shows. */
   font-variant-numeric: tabular-nums;
 }
@@ -538,35 +576,56 @@ form > fieldset > * + * {
   color: var(--ok);
 }
 
+/*
+ * Dark, for a guide reading this at a meeting point after sunset.
+ *
+ * The charter's palette is light only and says nothing about this mode, but
+ * dropping it would take a real tool away from the one person who works
+ * outdoors. So it is rebuilt in the charter's terms rather than left cool: ink
+ * as the ground, cream reserved out of it.
+ *
+ * The rule that shapes it is the charter's own — "sienne en texte fin sur fond
+ * sombre" is proscribed, and sienne on ink measures 2.59:1, which fails at any
+ * size. So the accent does not survive into dark as a colour: it reserves out
+ * in cream, exactly as the sign does on a dark ground. Green and red are
+ * lightened for the same reason, and only far enough to clear AA.
+ */
 @media (prefers-color-scheme: dark) {
   :root {
-    --ink: #f2f4f7;
-    --muted: #a3adba;
-    --line: #333b45;
-    --ok: #6ee7a8;
-    --ok-bg: #12321f;
-    --error: #ff9d9d;
-    --error-bg: #3a1616;
-    --accent: #f2f4f7;
+    --ink: var(--aslivo-creme); /* 15.57:1 on the ink ground */
+    --muted: var(--aslivo-gris-clair); /* 5.84:1 — AA, and the floor here */
+    --line: #3f3b35;
+    --border: #3f3b35;
+    --surface: var(--aslivo-encre);
+    --surface-sunk: #262320;
+    --ink-soft: var(--aslivo-gris-clair);
+    --ok: #8fbf63; /* 8.10:1 */
+    --ok-bg: #22301a;
+    --error: #e89a9a; /* 7.87:1 */
+    --error-bg: #3a201c;
+    --accent: var(--aslivo-creme);
+    --accent-deep: var(--aslivo-papier);
+    --clay-deep: #d9a05b; /* 7.55:1 — sienne cannot be read here */
 
     color-scheme: dark;
-    background: #14181d;
+    background: var(--aslivo-encre);
   }
 
   body {
-    background: #14181d;
+    background: var(--aslivo-encre);
   }
 
   input,
   textarea,
   select,
   button.secondary {
-    background: #1c222a;
+    background: #262320;
     border-color: var(--line);
   }
 
+  /* The accent is cream here, so a button's label goes back to ink. */
   button {
-    color: #14181d;
+    color: var(--aslivo-encre);
   }
 }
 
@@ -585,7 +644,7 @@ form > fieldset > * + * {
   flex: 1 1 20rem;
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   background: var(--surface-sunk);
   /* A link is one string. Wrapping it anywhere is better than a scrollbar on a
      phone, but it must never be hyphenated: a hyphen inserted into a token is
@@ -655,7 +714,7 @@ form > fieldset > * + * {
   margin: 0.25rem 0 0;
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--clay-deep, #872e19);
+  color: var(--clay-deep);
 }
 
 /* -----------------------------------------------------------------------------
@@ -669,7 +728,7 @@ form > fieldset > * + * {
   display: grid;
   gap: 0.2rem;
   font-size: 0.85rem;
-  color: var(--ink-soft, #5b5148);
+  color: var(--ink-soft);
 }
 
 .resource-window {

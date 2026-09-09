@@ -15,6 +15,7 @@ import { ResourcesPage } from '@/pages/resources';
 import { LocaleContext, LOCALE_DIR, useTranslate, type ProLocale } from '@/lib/i18n';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
+import { Lockup } from './brand';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -117,7 +118,7 @@ function Shell({
   return (
     <>
       <header className="chrome">
-        <span className="brand">{t('app.name')}</span>
+        <Lockup />
 
         <nav className="chrome-nav">
           <NavLink

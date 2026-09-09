@@ -10,6 +10,7 @@ import { WidgetSettingsPage } from '@/pages/widget-settings';
 import { PrearrivalPage } from '@/pages/prearrival';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
+import { Lockup } from './brand';
 
 /**
  * The concierge desk, and the establishment's own back office (Phase 18).
@@ -95,6 +96,7 @@ function Shell({ hotelName, onSignOut }: { hotelName: string; onSignOut: () => v
   return (
     <>
       <nav className="chrome-nav">
+        <Lockup />
         <NavLink to="/" end className={({ isActive }) => navClass(isActive)}>
           Comptoir
         </NavLink>

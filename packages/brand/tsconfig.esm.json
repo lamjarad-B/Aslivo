@@ -1,0 +1,26 @@
+{
+  /*
+   * A second output, in ES modules.
+   *
+   * The workspace compiles to CommonJS (ADR-0003) because NestJS does, and the
+   * API reads this package for the printed voucher. But the four front-ends are
+   * bundled by Rollup, which cannot see named exports through a CJS entry — it
+   * fails the build with `"MARK" is not exported`, and it is right to: that
+   * information genuinely is not in the file it was given.
+   *
+   * So the package ships both. `require` keeps the CommonJS build for the API,
+   * `import` gets this one, and the two are the same source compiled twice
+   * rather than two implementations that can disagree.
+   */
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "outDir": "dist-esm",
+    // The .d.ts beside the CommonJS build serves both; emitting a second copy
+    // would only create a pair that can drift.
+    "declaration": false,
+    "declarationMap": false
+  },
+  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+}

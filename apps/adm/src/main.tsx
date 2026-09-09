@@ -18,6 +18,7 @@ import { InsightsPage } from '@/pages/insights';
 import { AuditPage } from '@/pages/audit';
 import { refreshSession, session } from '@/lib/api';
 import './styles.css';
+import { Lockup } from './brand';
 
 /**
  * The back office.
@@ -111,6 +112,7 @@ function App() {
 
       <div className="shell">
         <header>
+          <Lockup />
           <h1>Back-office</h1>
           <span className="muted">{role}</span>
           <button

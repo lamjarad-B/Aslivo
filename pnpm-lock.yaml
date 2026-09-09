@@ -60,6 +60,9 @@ importers:
 
   apps/adm:
     dependencies:
+      '@aslivo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@aslivo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -218,6 +221,9 @@ importers:
 
   apps/conc:
     dependencies:
+      '@aslivo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@aslivo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -261,6 +267,9 @@ importers:
 
   apps/pro:
     dependencies:
+      '@aslivo/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
       '@aslivo/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts

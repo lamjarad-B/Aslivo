@@ -8,25 +8,29 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "import": "./dist-esm/index.js",
+      "require": "./dist/index.js",
       "default": "./dist/index.js"
     },
     "./tokens.css": "./css/tokens.css",
     "./fonts.css": "./css/fonts.css",
+    "./fonts-ar.css": "./css/fonts-ar.css",
     "./base.css": "./css/base.css",
     "./assets/*": "./assets/*"
   },
   "files": [
     "dist",
+    "dist-esm",
     "css",
     "assets"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.esm.json",
     "assets": "node scripts/build-assets.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run",
-    "clean": "rimraf dist .turbo *.tsbuildinfo"
+    "clean": "rimraf dist dist-esm .turbo *.tsbuildinfo"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

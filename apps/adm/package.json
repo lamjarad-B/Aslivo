@@ -13,6 +13,7 @@
     "clean": "rimraf dist .turbo *.tsbuildinfo"
   },
   "dependencies": {
+    "@aslivo/brand": "workspace:*",
     "@aslivo/contracts": "workspace:*",
     "@tanstack/react-query": "^5.62.11",
     "react": "^19.0.0",

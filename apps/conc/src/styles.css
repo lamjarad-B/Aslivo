@@ -1,37 +1,74 @@
 /*
  * The desk terminal.
  *
- * Sized for a counter: a tablet held at arm's length, or a screen a
- * receptionist glances at between sentences. Everything is deliberately larger
- * than a desktop application would be, because the person using it is looking
- * at a guest most of the time and at this only in glances.
+ * The charter's most constrained module: an untrained receptionist has to book
+ * in under forty-five seconds. So the visual system is cut to the bone — a
+ * cream surface, a sign, one action colour, and nothing else.
+ *
+ * Sized for a counter: a tablet held at arm's length, or a screen glanced at
+ * between sentences. Everything is deliberately larger than a desktop
+ * application would be, because the person using it is looking at a guest most
+ * of the time and at this only in glances.
+ */
+
+/* The charter, then this tool's own rules. `@import` is only valid at the top. */
+@import '@aslivo/brand/fonts.css';
+@import '@aslivo/brand/tokens.css';
+@import '@aslivo/brand/base.css';
+
+/*
+ * The reset, the type scale, the focus ring and the brand lock-up come from
+ * @aslivo/brand/base.css. What is left here is what this tool alone needs.
+ *
+ * The three internal tools had three copies of that preamble and had already
+ * begun to drift apart — the back office and the desk shared a comment about
+ * being "sized for a counter", which was true of only one of them.
  */
 
 :root {
-  /* 15.3:1 on white; AA asks 4.5:1 for body text. */
-  --colour-text: #1a1a1a;
-  --colour-background: #ffffff;
-  --colour-link: #0b5c8a;
-  --colour-focus: #b8442a;
-  --colour-earned: #0a6b3d;
-  --colour-border: #767676;
+  /*
+   * The tool's own names, mapped onto the charter. Rules below go on saying
+   * --colour-text, which keeps this port a change of values rather than a
+   * rewrite of every declaration.
+   */
+  --colour-text: var(--aslivo-encre); /* 16.64:1 on paper — AAA */
+  /* Cream, which the charter assigns to this interface by name. */
+  --colour-background: var(--aslivo-creme);
+
+  /*
+   * Actions are the mark colour, not a blue.
+   *
+   * One coloured zone per screen: the charter's rule, and the reason this
+   * screen can be read at a glance between two sentences to a guest.
+   */
+  --colour-link: var(--aslivo-sienne);
+  /* Ink, not the accent — a ring in the accent's own hue is invisible on the
+     element that most needs it (WCAG 1.4.11). */
+  --colour-focus: var(--aslivo-focus);
+  /*
+   * What the establishment earns.
+   *
+   * It was a green. The charter reserves green, amber and red for the state of
+   * the seats and proscribes them everywhere else — a green commission figure
+   * spends the one signal a receptionist has to read without reading a word.
+   * A commission is not a state, so it takes the mark colour.
+   */
+  --colour-earned: var(--aslivo-sienne);
+  --colour-border: var(--aslivo-gris); /* fields and controls — 5.46:1 */
+  --colour-rule: var(--aslivo-filet); /* separations, never a boundary */
+  --colour-muted: var(--aslivo-gris);
+  --colour-sunk: var(--aslivo-creme); /* code blocks, inert rows */
 }
 
-* {
-  box-sizing: border-box;
-}
-
+/*
+ * The ground base.css sets is paper; this interface is cream, which the charter
+ * assigns to it by name. Declared here rather than left to the import order,
+ * because "whichever stylesheet loads last" is not a decision anybody made.
+ *
+ * The larger base is deliberate too: read in glances, at arm's length.
+ */
 body {
-  margin: 0;
-  color: var(--colour-text);
   background: var(--colour-background);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  /* Larger base than a desktop tool: read in glances, at arm's length. */
   font-size: 1.05rem;
   line-height: 1.5;
 }
@@ -49,20 +86,6 @@ body {
   gap: 1rem;
 }
 
-h1 {
-  font-size: 1.5rem;
-}
-
-/*
- * WCAG 2.4.7 — never removed. On a shared terminal the keyboard is often the
- * only input that works reliably, and an invisible focus ring makes the whole
- * screen unusable to somebody who cannot see where they are.
- */
-:focus-visible {
-  outline: 3px solid var(--colour-focus);
-  outline-offset: 2px;
-}
-
 label {
   display: block;
   font-weight: 600;
@@ -77,24 +100,37 @@ input {
   padding: 0.6rem;
   font-size: 1.1rem;
   border: 1px solid var(--colour-border);
-  border-radius: 4px;
+  border-radius: var(--aslivo-rayon);
 }
 
 button {
   min-height: 48px;
   padding: 0.7rem 1.25rem;
+  font-family: inherit;
   font-size: 1.05rem;
-  border: 2px solid var(--colour-link);
+  font-weight: 500;
+  border: 1px solid var(--colour-link);
   background: var(--colour-link);
-  color: #ffffff;
-  border-radius: 4px;
+  color: var(--aslivo-blanc); /* 6.71:1 on sienne */
+  border-radius: var(--aslivo-rayon);
   cursor: pointer;
   margin: 0.25rem 0.5rem 0.25rem 0;
 }
 
+button:hover {
+  background: var(--aslivo-sienne-fonce);
+  border-color: var(--aslivo-sienne-fonce);
+}
+
+/* Everything that is not the one action on the screen is quiet. */
 button.secondary {
   background: transparent;
   color: var(--colour-link);
+}
+
+button.secondary:hover {
+  background: var(--aslivo-creme);
+  color: var(--aslivo-sienne-fonce);
 }
 
 /*
@@ -107,23 +143,30 @@ button.secondary {
 button[aria-pressed='true'] {
   outline: 3px solid var(--colour-text);
   outline-offset: 1px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
+/*
+ * Solid, not translucent. Transparency is proscribed, and `opacity` on a
+ * button dims its label and its ground by the same amount — which is how a
+ * disabled control ends up at a contrast nobody measured.
+ */
 button[disabled] {
-  opacity: 0.6;
+  background: var(--aslivo-gris-clair);
+  border-color: var(--aslivo-gris-clair);
+  color: var(--aslivo-encre); /* 5.84:1 */
   cursor: progress;
 }
 
 fieldset {
-  border: 1px solid #d0d0d0;
-  border-radius: 4px;
+  border: 1px solid var(--colour-rule);
+  border-radius: var(--aslivo-rayon);
   padding: 0.75rem 1rem 1rem;
   margin: 1.25rem 0;
 }
 
 legend {
-  font-weight: 700;
+  font-weight: 600;
   padding: 0 0.4rem;
 }
 
@@ -148,36 +191,36 @@ legend {
   text-align: left;
   background: transparent;
   color: var(--colour-text);
-  border: 1px solid #d0d0d0;
+  border: 1px solid var(--colour-rule);
   margin: 0 0 0.5rem;
   padding: 0.9rem 1rem;
 }
 
 .result .title {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .result .price {
-  font-weight: 700;
+  font-weight: 600;
   text-align: right;
 }
 
 /* What the establishment earns. The reason anything gets recommended. */
 .result .commission {
   color: var(--colour-earned);
-  font-weight: 700;
+  font-weight: 600;
   text-align: right;
 }
 
 .muted,
 .meta {
-  color: #4a4a4a;
+  color: var(--colour-muted);
   font-size: 0.95rem;
 }
 
 /* Never colour alone: the word is the message, the rule only draws attention. */
 .error {
-  font-weight: 700;
+  font-weight: 600;
   border-left: 4px solid var(--colour-focus);
   padding-left: 0.75rem;
 }
@@ -195,7 +238,7 @@ legend {
   align-items: center;
   gap: 0.25rem;
   padding: 0.5rem 1rem;
-  border-bottom: 1px solid #d0d0d0;
+  border-bottom: 1px solid var(--colour-rule);
 }
 
 .nav-link {
@@ -206,12 +249,12 @@ legend {
   color: var(--colour-text);
   text-decoration: none;
   font-weight: 600;
-  border-radius: 4px;
+  border-radius: var(--aslivo-rayon);
 }
 
 .nav-link.active {
   background: var(--colour-earned);
-  color: #ffffff;
+  color: var(--aslivo-blanc);
 }
 
 .chrome-nav button {
@@ -225,8 +268,8 @@ input[type='color'] {
   padding: 0.6rem;
   font-size: 1.1rem;
   border: 1px solid var(--colour-border);
-  border-radius: 4px;
-  background: #ffffff;
+  border-radius: var(--aslivo-rayon);
+  background: var(--aslivo-blanc);
   font-family: inherit;
 }
 
@@ -240,8 +283,8 @@ input[type='color'] {
 }
 
 .totals li {
-  border: 1px solid #d0d0d0;
-  border-radius: 4px;
+  border: 1px solid var(--colour-rule);
+  border-radius: var(--aslivo-rayon);
   padding: 0.75rem;
   display: flex;
   flex-direction: column;
@@ -250,7 +293,7 @@ input[type='color'] {
 
 .totals-value {
   font-size: 1.5rem;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -268,18 +311,18 @@ input[type='color'] {
 
 .result.upcoming .commission {
   color: var(--colour-earned);
-  font-weight: 700;
+  font-weight: 600;
   margin-inline-start: auto;
 }
 
 .feedback-ok {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--colour-earned);
 }
 
 .panel {
-  border: 1px solid #d0d0d0;
-  border-radius: 4px;
+  border: 1px solid var(--colour-rule);
+  border-radius: var(--aslivo-rayon);
   padding: 1rem 1.25rem 1.25rem;
   margin: 1rem 0 1.5rem;
 }
@@ -287,9 +330,9 @@ input[type='color'] {
 .panel pre {
   overflow-x: auto;
   padding: 0.75rem;
-  background: #f4f4f4;
-  border: 1px solid #d0d0d0;
-  border-radius: 4px;
+  background: var(--colour-sunk);
+  border: 1px solid var(--colour-rule);
+  border-radius: var(--aslivo-rayon);
 }
 
 .panel code {
