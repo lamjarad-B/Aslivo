@@ -45,13 +45,12 @@ export const TENSION_RATIO = 0.25;
 /**
  * What to use when capacity is unknown.
  *
- * The traveller catalogue is served `seatsRemaining` and nothing else — the
- * departure payload carries no capacity — so the share-of-capacity rule cannot
- * be computed there. Rather than silently reporting every departure as free,
- * the gauge falls back to the absolute count the site already used before this
- * charter existed. Exposing capacity on the departure payload is what would
- * retire this constant; until then the fallback is at least visible and tested
- * instead of being an inline `<= 3` in one page.
+ * The traveller catalogue and the embeddable widget both now carry capacity on
+ * their departure/offer payloads and pass it through, so neither hits this in
+ * normal operation. It stays exported and tested for whatever integration
+ * arrives next without it — a partner feed, a future channel — so that gap is
+ * a visible, tested constant rather than an inline `<= 3` reinvented per call
+ * site.
  */
 export const TENSION_SEATS_FALLBACK = 3;
 
