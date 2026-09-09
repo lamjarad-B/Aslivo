@@ -700,14 +700,20 @@ export default async function ExperiencePage({
                         distinguish the hue still learns the departure is
                         nearly full (WCAG 1.4.1).
 
-                        The threshold comes from the charter's gauge rather than
-                        from a literal here. It falls back to an absolute count
-                        because this payload carries no capacity — see
-                        TENSION_SEATS_FALLBACK, which is where that gap is
-                        recorded rather than in an inline `<= 3`.
+                        Capacity now travels with the payload, so this applies
+                        the charter's actual rule — a quarter of capacity —
+                        rather than the absolute-count fallback. A fixed "3"
+                        misreads both directions a real departure can take: 5
+                        of 40 seats is tight and would have read as free, 3 of
+                        4 is comfortable and would have read as tight.
                       */}
-                      <span className={availabilityTokens(departure.seatsRemaining).className}>
-                        {availabilityState(departure.seatsRemaining) === 'tension'
+                      <span
+                        className={
+                          availabilityTokens(departure.seatsRemaining, departure.capacity).className
+                        }
+                      >
+                        {availabilityState(departure.seatsRemaining, departure.capacity) ===
+                        'tension'
                           ? `${ui['lastSeats']} — ${departure.seatsRemaining}`
                           : `${departure.seatsRemaining} ${ui['seatsLeft']}`}
                       </span>

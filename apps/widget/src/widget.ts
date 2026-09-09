@@ -51,6 +51,9 @@ interface OfferRow {
   title: string;
   starts_at: string;
   seats_remaining: number;
+  /** Lets the gauge apply the charter's real threshold instead of falling
+      back to an absolute count — see the matching field on the API side. */
+  capacity: number;
   unit_price_cents: string;
 }
 
@@ -347,13 +350,10 @@ function renderItem(offer: OfferRow, locale: Locale, copy: Copy, slug: string): 
   /*
    * The seat count was a bare number after a middle dot, which told a guest
    * nothing: "· 2" reads as a quantity of something unnamed. The gauge names
-   * it and colours it, and the number stays written either way.
-   *
-   * No capacity is available on this payload, so the state falls back to an
-   * absolute count — the same fallback, from the same place, as the traveller
-   * site's departure list.
+   * it and colours it, applies the charter's real threshold now that capacity
+   * travels with the payload, and the number stays written either way.
    */
-  const gauge = availabilityTokens(offer.seats_remaining);
+  const gauge = availabilityTokens(offer.seats_remaining, offer.capacity);
   const seats = document.createElement('span');
   seats.className = `aw-seats aw-${gauge.className}`;
   seats.textContent =

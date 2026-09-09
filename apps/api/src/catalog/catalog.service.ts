@@ -82,6 +82,17 @@ export interface Departure {
   slotId: string;
   startsAt: Date;
   seatsRemaining: number;
+  /**
+   * The slot's total seats, for the charter's gauge (@aslivo/brand).
+   *
+   * Without it, "last seats" can only be read off an absolute count — 5 seats
+   * left reads as comfortable on a 40-seat departure and as urgent on a 6-seat
+   * one, and the fixed threshold gets both wrong in opposite directions. This
+   * is what lets the traveller site apply the charter's actual rule (a quarter
+   * of capacity) instead of the fallback it documents for when capacity is
+   * unknown.
+   */
+  capacity: number;
   /** Resolved by the domain, for the exact party asked about. */
   totalCents: number;
   breakdown: PriceBreakdown;
@@ -734,8 +745,9 @@ export class CatalogService {
       id: string;
       starts_at: string;
       seats_remaining: number;
+      capacity_total: number;
     }>(sql`
-      SELECT s.id, s.starts_at,
+      SELECT s.id, s.starts_at, s.capacity_total,
              (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
                AS seats_remaining
       FROM availability_slots s
@@ -769,6 +781,7 @@ export class CatalogService {
           slotId: slot.id,
           startsAt,
           seatsRemaining: Number(slot.seats_remaining),
+          capacity: Number(slot.capacity_total),
           totalCents: priced.breakdown.totalCents,
           breakdown: priced.breakdown,
           currency: 'MAD' as const,

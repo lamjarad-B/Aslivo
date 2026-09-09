@@ -35,6 +35,9 @@ export interface WidgetOfferRow {
   starts_at: Date;
   duration_minutes: number;
   seats_remaining: number;
+  /** The slot's total seats — see the matching field on the traveller site's
+      `Departure` (catalog.service.ts) for why the gauge needs it. */
+  capacity: number;
   unit_price_cents: string;
   note: string | null;
 }
@@ -162,6 +165,7 @@ export class WidgetService {
       starts_at: Date;
       duration_minutes: number;
       seats_remaining: number;
+      capacity: number;
       unit_price_cents: string;
       note: string | null;
     }>(sql`
@@ -171,6 +175,7 @@ export class WidgetService {
              e.city                                      AS city,
              s.starts_at                                 AS starts_at,
              e.duration_minutes                          AS duration_minutes,
+             s.capacity_total                            AS capacity,
              (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
                                                          AS seats_remaining,
              r.price_adult_cents::text                   AS unit_price_cents,

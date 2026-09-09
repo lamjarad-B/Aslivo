@@ -121,6 +121,9 @@ export interface Departure {
   slotId: string;
   startsAt: string;
   seatsRemaining: number;
+  /** The slot's total seats — lets the charter's gauge apply its real rule
+      (a quarter of capacity) instead of the absolute-count fallback. */
+  capacity: number;
   totalCents: number;
   currency: string;
 }
