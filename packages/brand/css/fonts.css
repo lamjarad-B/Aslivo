@@ -1,0 +1,21 @@
+/*
+ * The two faces of the charter, self-hosted.
+ *
+ * Not a Google Fonts link, and not by preference: the traveller site serves
+ * `font-src 'self' data:` (apps/web/next.config.mjs), so a remote face is
+ * refused by the browser with no visible error and the page silently falls back
+ * to a system serif. @fontsource ships the woff2 files as package assets, the
+ * bundler emits them beside the app's own, and the policy holds unchanged.
+ *
+ * Weights are the ones the charter actually specifies — 400/500/600 for
+ * Spectral, the variable axis for Archivo — rather than every weight published.
+ * A face nobody sets is bytes a traveller on hotel wifi pays for.
+ */
+
+/* Titles and the logotype. */
+@import '@fontsource/spectral/400.css';
+@import '@fontsource/spectral/500.css';
+@import '@fontsource/spectral/600.css';
+
+/* Interface, figures and labels. One variable file covers 400 to 600. */
+@import '@fontsource-variable/archivo/index.css';

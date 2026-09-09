@@ -1,0 +1,7 @@
+/*
+ * Arabic, for the version 1.5 interface.
+ *
+ * Kept out of fonts.css so the French, English and Spanish builds do not carry
+ * an Arabic face they never set. Import this only from the Arabic layout.
+ */
+@import '@fontsource-variable/noto-sans-arabic/index.css';

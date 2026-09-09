@@ -1,0 +1,274 @@
+/*
+ * Shared brand chrome.
+ *
+ * The three internal tools — back office, concierge desk, operator space — had
+ * three near-identical stylesheets that had already begun to drift apart. What
+ * is genuinely common to them lives here: the reset, the type scale, the focus
+ * ring, the logotype lock-ups and the availability gauge. Each application
+ * keeps its own layout, because a counter terminal and a back office are not
+ * laid out alike.
+ *
+ * Import order per application: fonts.css, tokens.css, base.css, then the
+ * application's own stylesheet.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/*
+ * WCAG 1.4.12. Line height at least 1.5, and spacing that survives a reader
+ * overriding it — so no fixed heights on anything that holds text.
+ */
+body {
+  margin: 0;
+  color: var(--aslivo-encre);
+  background: var(--aslivo-papier);
+  font-family: var(--aslivo-ui);
+  font-size: 1rem;
+  line-height: 1.65;
+  /* Stops iOS inflating text in one column and not another. */
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--aslivo-titre);
+  font-weight: 500;
+  line-height: 1.25;
+  margin: 0 0 calc(var(--aslivo-pas) * 2);
+}
+
+h1 {
+  font-size: 1.75rem;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 1.5rem;
+}
+
+h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+a {
+  color: var(--aslivo-sienne);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--aslivo-sienne-fonce);
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+/*
+ * WCAG 2.4.7 and 2.4.11 — never `outline: none`.
+ *
+ * On a shared counter terminal the keyboard is often the only input that works
+ * reliably, and an invisible focus ring makes the screen unusable to somebody
+ * who cannot see where they are while looking perfect to whoever removed it.
+ */
+:focus-visible {
+  outline: 3px solid var(--aslivo-focus);
+  outline-offset: 2px;
+  border-radius: var(--aslivo-rayon);
+}
+
+/* Announced, never shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Le verrouillage de marque ------------------------------------------- */
+
+/*
+ * Sign and logotype, locked. The arch keeps its 1.43 proportion at any size
+ * because only its height is ever set — never both dimensions.
+ */
+.aslivo-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--aslivo-pas) * 2);
+  color: inherit;
+  text-decoration: none;
+}
+
+.aslivo-mark {
+  display: block;
+  /* The charter's floor on screen. Below this the silhouette stops reading. */
+  height: max(16px, 1.15em);
+  width: auto;
+  flex: none;
+}
+
+.aslivo-logotype {
+  font-family: var(--aslivo-titre);
+  font-weight: 500;
+  /* The space is what turns an invented name into a mark. */
+  letter-spacing: 0.28em;
+  /* Tracking adds a trailing gap; pull it back so the lock-up stays centred. */
+  margin-inline-end: -0.28em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/*
+ * The sub-brand qualifier: Pro, Concierge, Connect.
+ *
+ * Never capitals, never serifs, never above 45 % of the logotype's height, set
+ * on the baseline one full space away. No sub-brand has a sign of its own.
+ */
+.aslivo-qualifier {
+  font-family: var(--aslivo-ui);
+  font-weight: 500;
+  font-size: 0.45em;
+  letter-spacing: 0;
+  color: var(--aslivo-sienne);
+  text-transform: none;
+  align-self: baseline;
+}
+
+/* --- La jauge ------------------------------------------------------------ */
+
+/*
+ * The colour never carries the state alone — every one of these is printed
+ * beside a written seat count. Around 8 % of men distinguish red from green
+ * poorly, and the desk sits in halls that are sometimes very brightly lit.
+ */
+.seats-libre {
+  color: var(--aslivo-libre);
+}
+
+.seats-tension {
+  /* The darkened amber: this is text, and text needs 4.5:1. */
+  color: var(--aslivo-tension-texte);
+}
+
+.seats-complet {
+  color: var(--aslivo-complet);
+}
+
+/* The dot takes the charter's own value: a mark, not text, so 3:1 applies. */
+.seats-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  margin-inline-end: calc(var(--aslivo-pas) * 2);
+  background: currentcolor;
+}
+
+.seats-libre > .seats-dot {
+  background: var(--aslivo-libre);
+}
+
+.seats-tension > .seats-dot {
+  background: var(--aslivo-tension);
+}
+
+.seats-complet > .seats-dot {
+  background: var(--aslivo-complet);
+}
+
+/* Figures line up wherever they are compared — prices, times, seat counts. */
+.num,
+td.num,
+.aslivo-figure {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Controls ------------------------------------------------------------ */
+
+/*
+ * One coloured action per screen. The button says what it does, and the
+ * confirmation that follows repeats the same verb.
+ */
+.btn {
+  display: inline-block;
+  background: var(--aslivo-sienne);
+  color: var(--aslivo-blanc);
+  border: 1px solid var(--aslivo-sienne);
+  border-radius: var(--aslivo-rayon);
+  padding: calc(var(--aslivo-pas) * 3) calc(var(--aslivo-pas) * 4);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.2;
+  /* Tapped, not clicked: WCAG 2.5.5 asks 44 px and a counter is worse than a desk. */
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.btn:hover {
+  background: var(--aslivo-sienne-fonce);
+  border-color: var(--aslivo-sienne-fonce);
+}
+
+.btn[disabled] {
+  background: var(--aslivo-gris-clair);
+  border-color: var(--aslivo-gris-clair);
+  cursor: not-allowed;
+}
+
+/* Everything else on the screen is quiet, so the one coloured action carries. */
+.btn-quiet {
+  background: transparent;
+  color: var(--aslivo-encre);
+  border-color: var(--aslivo-filet);
+}
+
+.btn-quiet:hover {
+  background: var(--aslivo-creme);
+  border-color: var(--aslivo-gris);
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--aslivo-encre);
+  background: var(--aslivo-blanc);
+  border: 1px solid var(--aslivo-gris);
+  border-radius: var(--aslivo-rayon);
+  padding: calc(var(--aslivo-pas) * 2);
+  min-height: 48px;
+}
+
+/*
+ * Print: the system was designed backwards from this.
+ *
+ * Nothing here depends on a colour cartridge, so a desk printer with an empty
+ * one still produces a usable document.
+ */
+@media print {
+  body {
+    background: var(--aslivo-blanc);
+    color: #000000;
+  }
+
+  .btn {
+    display: none;
+  }
+}

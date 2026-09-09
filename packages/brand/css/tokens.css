@@ -1,0 +1,85 @@
+/*
+ * Aslivo — design tokens (charte graphique v1.0).
+ *
+ * The names come from the charter's "Jetons" section verbatim, so a rule here
+ * can be checked against the printed document without translation. Anything
+ * added beyond that section is marked and justified below.
+ *
+ * These are values only: no selector in this file paints anything. Import it
+ * once per application, before that application's own stylesheet.
+ *
+ * Ratios in the comments are measured, not estimated — `palette.spec.ts`
+ * recomputes them on every test run and fails if a value drifts.
+ */
+
+:root {
+  /* --- La couleur de marque --------------------------------------------- */
+  /* One colour, one coloured zone per screen. */
+  --aslivo-sienne: #8a4b2f; /* 6.44:1 on paper, 6.71:1 under white — AA */
+  --aslivo-sienne-fonce: #5e3220; /* hover and pressed; white on it is 10.75:1 — AAA */
+
+  /* --- Encre et fonds ---------------------------------------------------- */
+  --aslivo-encre: #1c1a17; /* 16.64:1 on paper — AAA. A warm black, never pure. */
+  --aslivo-creme: #f6f2ec; /* brand surfaces, cards, the concierge desk */
+  --aslivo-papier: #fbfaf8; /* long pages and experience sheets */
+  --aslivo-blanc: #ffffff; /* the voucher's ground, and text on sienne */
+  --aslivo-gris: #6b665e; /* 5.46:1 — the lightest colour text may take */
+  --aslivo-filet: #d6cfc4; /* 1.48:1 — separations only, never text */
+
+  /*
+   * Beyond the charter's list, and deliberately.
+   *
+   * The charter names "gris clair" and sets its own meta line in it. At 2.85:1
+   * it clears neither WCAG 1.4.3 for text nor 1.4.11 for a control, so it is
+   * kept for disabled marks and decorative rules and named to say so.
+   */
+  --aslivo-gris-clair: #9b958b;
+
+  /* --- États de disponibilité -------------------------------------------- */
+  /*
+   * Reserved strictly for the state of the seats: never a chart, never a
+   * button, never an illustration. The colour never carries the information
+   * alone — the number of remaining seats is always written beside it.
+   */
+  --aslivo-libre: #3b6d11; /* more than 25 % of capacity — 5.95:1, safe as text */
+  --aslivo-tension: #ba7517; /* 1 seat to 25 % — 3.57:1: dots and fills only */
+  --aslivo-complet: #a32d2d; /* zero seats — 6.78:1, and white on it is 7.07:1 */
+
+  /*
+   * Amber, darkened until it clears AA as running text (4.83:1 on paper),
+   * hue and saturation untouched. "2 places restantes" is a sentence, not a
+   * dot, so the charter's own rule puts amber text on the page by construction
+   * and it needs a value that can carry it.
+   */
+  --aslivo-tension-texte: #9a6313;
+
+  /* --- Focus -------------------------------------------------------------- */
+  /*
+   * Ink, not the brand colour. Actions are sienne; a ring in a near-identical
+   * hue is invisible on exactly the element that most needs it (WCAG 1.4.11).
+   */
+  --aslivo-focus: var(--aslivo-encre);
+
+  /* --- Typographie -------------------------------------------------------- */
+  /* Self-hosted — see fonts.css. The stacks name the real face first so that
+     importing fonts.css is the only thing that switches them on. */
+  --aslivo-titre: 'Spectral', Georgia, 'Times New Roman', serif;
+  --aslivo-ui: 'Archivo Variable', Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --aslivo-ar: 'Noto Sans Arabic Variable', 'Noto Sans Arabic', sans-serif;
+
+  /* --- Mesures ------------------------------------------------------------ */
+  /* One radius for everything — buttons, fields, cards. It ties the system to
+     print rather than to software interfaces, and ends the per-component
+     argument before it starts. */
+  --aslivo-rayon: 2px;
+  --aslivo-pas: 4px; /* spacing is a multiple of 4 px, without exception */
+  --aslivo-mesure: 34rem; /* the measure prose stays at, whatever the layout */
+
+  /*
+   * No shadow token, and none is coming.
+   *
+   * Gradients, drop shadows and transparency are proscribed: they turn into a
+   * flat grey wash on a laser printer and take the exchange code's legibility
+   * with them. Depth comes from hairlines in --aslivo-filet.
+   */
+}
