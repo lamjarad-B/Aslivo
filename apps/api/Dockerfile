@@ -1,4 +1,9 @@
-# syntax=docker/dockerfile:1.7
+# No `# syntax=` directive on purpose. It makes BuildKit start one frontend
+# container per image, and since compose delegates to bake all seven start at
+# once — enough to kill one of them ("frontend grpc server closed
+# unexpectedly"). The built-in frontend covers everything used here, including
+# `RUN --mount=type=cache`.
+
 # =============================================================================
 # API + BullMQ worker — same image, different command.
 # Workers need the same domain services as the HTTP layer; duplicating them into
