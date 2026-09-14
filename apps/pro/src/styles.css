@@ -43,15 +43,20 @@
   --clay-deep: var(--aslivo-sienne-fonce);
 
   /*
-   * A roadsheet is the one place outside the gauge where the charter's state
-   * colours belong: a passenger is boarded or is not, and that is a state of
-   * the departure. The grounds are warmed to sit with the palette — the mint
-   * and pink they replace were the last cool colours in the tool.
+   * A boarded passenger is the one place outside the gauge where a state
+   * colour belongs: a seat that was sold is now occupied, and that is a state
+   * of the departure. It is the only thing in this tool that takes green.
+   *
+   * Nothing else does. "Enregistré", an ACTIVE listing, an approved photograph
+   * and the month's earnings all used to be green, and a red said "delisted":
+   * the charter reserves those three colours to the seats and proscribes them
+   * everywhere else, because the one thing green must mean on this platform is
+   * "places libres". Those now take the mark colour or ink, the way the
+   * concierge desk and the back-office already do. The ground is warmed to sit
+   * with the palette — the mint it replaced was the last cool colour here.
    */
   --ok: var(--aslivo-libre);
   --ok-bg: #eaf1e3; /* --ok measures 5.38:1 on this */
-  --error: var(--aslivo-complet);
-  --error-bg: #f9ebe7; /* --error measures 6.08:1 on this */
 
   --radius: var(--aslivo-rayon);
 
@@ -133,11 +138,11 @@ input {
   color: inherit;
 }
 
-input:focus-visible,
-button:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
+/*
+ * No focus rule of this tool's own: base.css draws the ring in ink, and the
+ * override that used to sit here drew it in sienne — invisible on exactly the
+ * sienne button that most needs it. Dark mode swaps the ring colour below.
+ */
 
 button {
   /* 44px: the smallest target a thumb hits reliably, per WCAG 2.5.5. */
@@ -203,21 +208,25 @@ button:disabled {
   text-align: center;
 }
 
-.feedback {
-  padding: 0.75rem 1rem;
-  border-radius: var(--radius);
+/*
+ * Never colour alone: the word is the message, the rule only draws the eye.
+ * A confirmation takes the mark colour, a refusal takes ink — the same two
+ * rules the desk and the back-office draw, and neither is a gauge colour.
+ */
+.feedback,
+.error {
+  padding: 0.5rem 1rem;
+  border-inline-start: 4px solid var(--line);
   font-weight: 600;
 }
 
 .feedback.ok {
-  background: var(--ok-bg);
-  color: var(--ok);
+  border-inline-start-color: var(--accent);
 }
 
 .feedback.error,
 .error {
-  background: var(--error-bg);
-  color: var(--error);
+  border-inline-start-color: var(--ink);
 }
 
 /* Departures -------------------------------------------------------------- */
@@ -290,21 +299,34 @@ button:disabled {
   margin-block: 0.25rem 0;
 }
 
+/* One radius, everywhere — the charter's 2 px, not a pill. */
 .badge {
   padding: 0.25rem 0.625rem;
-  border-radius: 999px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
   background: var(--line);
   font-weight: 600;
   white-space: nowrap;
 }
 
+/* "Ready", ACTIVE, an approved photograph: a good state, not a seat state. */
 .badge.ok {
-  background: var(--ok);
+  background: var(--accent);
+  border-color: var(--accent);
   color: var(--surface);
 }
 
+/* DELISTED. Outlined in ink so it stands apart without borrowing the red. */
 .badge.error {
-  background: var(--error);
+  background: transparent;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+/* The boarded tick on the roadsheet — the one green this tool keeps. */
+.badge.boarded {
+  background: var(--ok);
+  border-color: var(--ok);
   color: var(--surface);
 }
 
@@ -327,9 +349,10 @@ button:disabled {
   border-radius: var(--radius);
 }
 
+/* Where you are is a brand surface, not a seat state. */
 .nav-link.active {
   color: var(--ink);
-  background: var(--ok-bg);
+  background: var(--surface-sunk);
 }
 
 /* Forms — shared beyond the sign-in and check-in forms --------------------- */
@@ -567,13 +590,18 @@ form > fieldset > * + * {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * What the operator earned. It was green; a commission is not a state, so it
+ * takes the mark colour — the same call the desk and the back-office made.
+ * --clay-deep is the sienne that survives dark mode.
+ */
 .totals-value.earned {
-  color: var(--ok);
+  color: var(--clay-deep);
 }
 
 .feedback-ok {
   font-weight: 600;
-  color: var(--ok);
+  color: var(--clay-deep);
 }
 
 /*
@@ -601,11 +629,11 @@ form > fieldset > * + * {
     --ink-soft: var(--aslivo-gris-clair);
     --ok: #8fbf63; /* 8.10:1 */
     --ok-bg: #22301a;
-    --error: #e89a9a; /* 7.87:1 */
-    --error-bg: #3a201c;
     --accent: var(--aslivo-creme);
     --accent-deep: var(--aslivo-papier);
     --clay-deep: #d9a05b; /* 7.55:1 — sienne cannot be read here */
+    /* The ring is ink by default, and ink on ink is no ring at all. */
+    --aslivo-focus: var(--aslivo-creme);
 
     color-scheme: dark;
     background: var(--aslivo-encre);

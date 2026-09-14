@@ -534,16 +534,18 @@ main.wide {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius);
-  opacity: 0.82;
+  /* Quietened with a colour, not with opacity — transparency is proscribed,
+     and a faded link lands at a contrast nobody measured. Gris is 5.46:1. */
+  color: var(--ink-soft);
 }
 
 .lang-switch a:hover {
-  opacity: 1;
+  color: var(--ink);
   background: var(--surface-sunk);
 }
 
 .lang-switch a[aria-current='page'] {
-  opacity: 1;
+  color: var(--ink);
   font-weight: 700;
   background: var(--surface-sunk);
 }
@@ -936,7 +938,7 @@ main.wide {
 }
 
 .howto-shot {
-  border-radius: 14px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface-sunk);
 }
@@ -1041,7 +1043,7 @@ main.wide {
   margin: 3.5rem 0;
   padding: 1.25rem 1.375rem;
   background: var(--sienne-soft);
-  border-radius: 12px;
+  border-radius: var(--radius);
   display: flex;
   flex-wrap: wrap;
   gap: 1rem 1.5rem;
@@ -1160,7 +1162,7 @@ main.wide {
 .reasons li {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 1rem 1.0625rem 1.125rem;
 }
 
@@ -1218,7 +1220,7 @@ main.wide {
 .place-shot {
   display: block;
   aspect-ratio: 4 / 3;
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   /* Sunk sand rather than a grey: a city with no photograph in the catalogue
      reads as a deliberate tile instead of a broken one. */
@@ -1286,7 +1288,7 @@ main.wide {
 .guides li {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 0.875rem 0.9375rem 1rem;
 }
 
@@ -1472,7 +1474,7 @@ main.wide {
   position: relative;
   display: block;
   background: var(--surface-sunk);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   /* Reserves the space before the file arrives. A grid that reflows as
      photographs load is Cumulative Layout Shift, one of the three thresholds
@@ -1578,10 +1580,14 @@ main.wide {
   color: var(--ink-soft);
 }
 
+/*
+ * "Included": a fact about the offer, not a state of the seats. It was green;
+ * the charter reserves green to "places libres" and proscribes it everywhere
+ * else, so it takes the brand surface and ink — read by the word, as before.
+ */
 .tag-true {
-  /* Warmed to sit with the rest; --green still measures 5.38:1 on it. */
-  background: #eaf1e3;
-  color: var(--green);
+  background: var(--sienne-soft);
+  color: var(--ink);
 }
 
 .card-foot {
@@ -2076,8 +2082,9 @@ main.wide {
   color: var(--ink);
 }
 
+/* A free line in the quote — a price, not a seat state, so the mark colour. */
 .quote .free b {
-  color: var(--green);
+  color: var(--sienne);
 }
 
 .departures {
@@ -2304,8 +2311,10 @@ main.wide {
   line-height: 1.5;
 }
 
+/* Included and not: the glyph carries it (✓ / –), the colour only helps.
+   Sienne rather than green — green is the gauge's, and nothing else's. */
 .inout .in .mark {
-  color: var(--green);
+  color: var(--sienne);
 }
 
 .inout .out {
@@ -2388,7 +2397,7 @@ main.wide {
 
 .review-bars .track {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--surface-sunk);
   overflow: hidden;
 }
@@ -2396,7 +2405,7 @@ main.wide {
 .review-bars .fill {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius);
   background: var(--sienne);
 }
 
@@ -2466,12 +2475,14 @@ main.wide {
   background: var(--surface-sunk);
 }
 
+/* The word carries the meaning; the rule only draws the eye. A confirmation
+   takes the mark colour and a refusal takes ink — neither borrows the gauge. */
 .notice-error {
-  border-inline-start-color: var(--sienne);
+  border-inline-start-color: var(--ink);
 }
 
 .notice-ok {
-  border-inline-start-color: var(--green);
+  border-inline-start-color: var(--sienne);
 }
 
 /* ===========================================================================
@@ -2502,8 +2513,8 @@ main.wide {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  /* Dimmed, but still 8.26:1 against the ink ground. */
-  color: #b9b2a7;
+  /* Gris clair rather than an invented lighter grey: the charter has one. */
+  color: var(--aslivo-gris-clair); /* 5.84:1 on the ink ground */
   margin-bottom: 0.75rem;
 }
 
@@ -2530,9 +2541,9 @@ main.wide {
   max-width: var(--container);
   margin: 0 auto;
   padding: 1.25rem 1.5rem 2.5rem;
-  border-top: 1px solid #444240;
+  border-top: 1px solid var(--dark-soft);
   font-size: 0.85rem;
-  color: #b9b2a7;
+  color: var(--aslivo-gris-clair); /* 5.84:1 on the ink ground */
 }
 
 /* ===========================================================================
@@ -2611,7 +2622,7 @@ main.wide {
 .experiences-map {
   block-size: 32rem;
   max-block-size: 70vh;
-  border-radius: var(--radius, 0.5rem);
+  border-radius: var(--radius);
   border: 1px solid var(--border);
   /* Leaflet lays out its panes assuming a defined size is already present when
      it measures the container; without one the tiles render into a
@@ -2828,8 +2839,10 @@ main.wide {
   color: var(--ink-soft);
 }
 
+/* Amber means "last seats" on this site and nothing else; an error is ink. */
 .nearby-panel .feedback.error {
-  color: var(--amber);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .nearby-panel .results-count {
@@ -3018,8 +3031,7 @@ main.wide {
   stroke: var(--sienne);
   stroke-width: 1.5;
   stroke-dasharray: 4 4;
-  fill: var(--sienne);
-  fill-opacity: 0.06;
+  fill: none;
 }
 
 /* A price rather than a dot. The reader is choosing between activities, and on
@@ -3399,7 +3411,8 @@ main.wide {
 .cart-added {
   display: inline-block;
   margin-top: 0.3rem;
-  color: var(--green);
+  /* A confirmation, not a seat state: the mark colour, not green. */
+  color: var(--sienne);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -3646,7 +3659,8 @@ main.wide {
 .checkout-pricing {
   margin: 0.4rem 0 0;
   font-size: 0.82rem;
-  opacity: 0.85;
+  /* Secondary on the ink panel: gris clair, 5.84:1 — not a faded paper. */
+  color: var(--aslivo-gris-clair);
 }
 
 .checkout-detail-head {
@@ -3655,7 +3669,7 @@ main.wide {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
-  opacity: 0.8;
+  color: var(--aslivo-gris-clair);
   margin: 1.1rem 0 0.4rem;
 }
 
@@ -3681,7 +3695,7 @@ main.wide {
 }
 
 .checkout-discount {
-  border-top: 1px solid #54524f;
+  border-top: 1px solid var(--dark-soft);
   margin-top: 0.35rem;
   padding-top: 0.5rem;
   color: var(--star);
@@ -3694,14 +3708,13 @@ main.wide {
   gap: 0.6rem;
   margin-top: 1.2rem;
   padding-top: 1.1rem;
-  border-top: 1px solid #54524f;
+  border-top: 1px solid var(--dark-soft);
 }
 
 .promo-row label {
   flex: 1 0 100%;
   font-size: 0.8rem;
   font-weight: 600;
-  opacity: 0.9;
 }
 
 .promo-row input {
@@ -3722,17 +3735,17 @@ main.wide {
 .checkout-price .btn-secondary {
   background: transparent;
   color: var(--ground);
-  border-color: #807f7c;
+  border-color: var(--aslivo-gris-clair); /* 5.84:1 — a boundary a reader must see */
 }
 
 .checkout-price .btn-secondary:hover {
-  background: #373532;
+  background: var(--dark-soft); /* paper on it is 10.31:1 */
   color: var(--ground);
 }
 
 .checkout-price .notice {
   margin: 1rem 0 0;
-  background: #373532;
+  background: var(--dark-soft); /* paper on it is 10.31:1 */
   color: var(--ground);
   border-inline-start-color: var(--star);
 }

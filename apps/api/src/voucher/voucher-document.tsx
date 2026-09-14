@@ -1,5 +1,5 @@
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from '@react-pdf/renderer';
-import { ENCRE, MARK } from '@aslivo/brand';
+import { ENCRE, GRIS, MARK } from '@aslivo/brand';
 
 /**
  * The printed voucher.
@@ -71,9 +71,9 @@ const styles = StyleSheet.create({
   // 0.28 em at 15 pt, the charter's tracking, which is what makes an invented
   // name read as a mark rather than as a word.
   brand: { fontSize: 15, fontFamily: 'Helvetica-Bold', letterSpacing: 4.2, marginLeft: 6 },
-  reference: { fontSize: 10, color: '#555' },
+  reference: { fontSize: 10, color: GRIS },
   title: { fontSize: 16, fontFamily: 'Helvetica-Bold', marginBottom: 4 },
-  operator: { fontSize: 11, color: '#555', marginBottom: 20 },
+  operator: { fontSize: 11, color: GRIS, marginBottom: 20 },
   /*
    * The dashed rule is the charter's one permitted ornament, and it is not
    * decoration: it says where to fold or tear. A receptionist hands the guest
@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   codeText: { flexGrow: 1 },
-  codeLabel: { fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, color: '#555' },
+  codeLabel: { fontSize: 9, textTransform: 'uppercase', letterSpacing: 1, color: GRIS },
   // The single largest element on the page: it is what gets read aloud when a
   // scanner will not focus or there is no signal to verify against.
   shortCode: { fontSize: 34, fontFamily: 'Helvetica-Bold', letterSpacing: 4 },
@@ -107,14 +107,14 @@ const styles = StyleSheet.create({
     fontSize: 9,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    color: '#555',
+    color: GRIS,
     marginBottom: 2,
   },
   value: { fontSize: 12 },
   meeting: { borderLeftWidth: 3, borderLeftColor: ENCRE, paddingLeft: 10, marginBottom: 16 },
-  note: { fontSize: 10, color: '#555', marginTop: 3 },
+  note: { fontSize: 10, color: GRIS, marginTop: 3 },
   footer: { marginTop: 'auto', borderTopWidth: 1, borderTopColor: '#ccc', paddingTop: 10 },
-  footerText: { fontSize: 9, color: '#555', lineHeight: 1.5 },
+  footerText: { fontSize: 9, color: GRIS, lineHeight: 1.5 },
 });
 
 const copy = {

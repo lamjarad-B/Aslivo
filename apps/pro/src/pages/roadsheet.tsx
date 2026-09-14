@@ -303,7 +303,7 @@ function PassengerRow({ passenger }: { passenger: Passenger }) {
       {passenger.status === 'NO_SHOW' ? (
         <span className="badge">{t('roadsheet.noShow')}</span>
       ) : passenger.checkedIn ? (
-        <span className="badge ok">✓</span>
+        <span className="badge boarded">✓</span>
       ) : askingReason ? (
         <form
           onSubmit={(event) => {

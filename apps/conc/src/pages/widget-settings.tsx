@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SIENNE } from '@aslivo/brand';
 import { ApiRequestError } from '@/lib/api';
 import { fetchWidgetSettings, updateWidgetSettings } from '@/lib/establishment-api';
 
@@ -31,7 +32,10 @@ export function WidgetSettingsPage() {
   const [enabled, setEnabled] = useState(false);
   const [origins, setOrigins] = useState<string[]>([]);
   const [newOrigin, setNewOrigin] = useState('');
-  const [primaryColour, setPrimaryColour] = useState('#a63a20');
+  // The charter's one brand colour — also what the widget paints when an
+  // establishment has chosen nothing, so the field and the result agree. The
+  // terracotta this replaced predated the charter and matched nothing else.
+  const [primaryColour, setPrimaryColour] = useState(SIENNE);
   const [logoUrl, setLogoUrl] = useState('');
   const [locale, setLocale] = useState<'fr' | 'en' | 'es'>('fr');
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
@@ -43,7 +47,7 @@ export function WidgetSettingsPage() {
     if (!settings.data) return;
     setEnabled(settings.data.enabled);
     setOrigins(settings.data.origins);
-    setPrimaryColour(settings.data.theme.primaryColour ?? '#a63a20');
+    setPrimaryColour(settings.data.theme.primaryColour ?? SIENNE);
     setLogoUrl(settings.data.theme.logoUrl ?? '');
     setLocale(settings.data.theme.locale ?? 'fr');
   }, [settings.data]);
