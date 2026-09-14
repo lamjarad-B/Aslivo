@@ -1,7 +1,7 @@
 import { Body, Controller, HttpCode, Inject, Post, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   operatorOtpRequestSchema,
   operatorOtpVerifySchema,
@@ -22,14 +22,19 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe';
 /**
  * Operator sign-in.
  *
- * A one-time code to a phone, not a password. Operators are onboarded in the
- * field, often by someone who will use the platform from a single phone, and a
- * password they must remember between two departures a week apart is a password
- * that gets written on the van.
+ * A one-time code to an email address, not a password. Operators are onboarded
+ * in the field, often by someone who will use the platform from a single phone,
+ * and a password they must remember between two departures a week apart is a
+ * password that gets written on the van.
  *
- * The flow deliberately never reveals whether a number is registered. An
- * attacker who could enumerate operator numbers would have the target list for
- * every subsequent attempt.
+ * Email rather than the phone number they register with, because email is the
+ * channel the platform can deliver on today: SMTP is real in every environment,
+ * while the WhatsApp sender the phone flow depended on never existed outside a
+ * log line. See ADR-0007.
+ *
+ * The flow deliberately never reveals whether an address is registered. An
+ * attacker who could enumerate operator addresses would have the target list
+ * for every subsequent attempt.
  */
 @ApiTags('operator')
 @Controller('operator/auth')
@@ -45,38 +50,34 @@ export class OperatorAuthController {
   @Public()
   @Post('otp')
   @HttpCode(202)
-  @ApiOperation({ summary: 'Sends a one-time code to an operator phone' })
+  @ApiOperation({ summary: 'Sends a one-time code to an operator email address' })
   async requestCode(
     @Body(new ZodValidationPipe(operatorOtpRequestSchema)) body: OperatorOtpRequest,
     @ClientIp() clientIp: string,
   ): Promise<{ expiresInSeconds: number }> {
-    // The address first, and the number the caller supplied second.
+    // The caller's IP first, and the address the caller supplied second.
     //
-    // Every send costs money and reaches a real phone, and the number is chosen
-    // by whoever is calling — so a per-number budget alone stops nothing. An
-    // attacker rotating numbers never reaches it, and each request is a message
-    // we pay to send to someone who did not ask for one. The address budget is
-    // what actually caps that, and it is consumed first so a caller cycling
-    // numbers cannot burn through real operators' budgets on the way.
+    // Every send costs sender reputation and reaches a real mailbox, and the
+    // address is chosen by whoever is calling — so a per-address budget alone
+    // stops nothing. An attacker rotating addresses never reaches it, and each
+    // request is a message sent to someone who did not ask for one. The IP
+    // budget is what actually caps that, and it is consumed first so a caller
+    // cycling addresses cannot burn through real operators' budgets on the way.
     await this.rateLimit.consume('operator-otp-ip', clientIp, RATE_LIMITS.otpPerIp);
 
-    // Per-number, so one operator being targeted cannot lock out the others.
-    await this.rateLimit.consume('operator-otp', body.phone, RATE_LIMITS.otpPerPhone);
+    // Per-address, so one operator being targeted cannot lock out the others.
+    await this.rateLimit.consume('operator-otp', body.email, RATE_LIMITS.otpPerEmail);
 
-    const [operator] = await this.db
-      .select({ id: operators.id, status: operators.status })
-      .from(operators)
-      .where(eq(operators.phone, body.phone))
-      .limit(1);
+    const operator = await this.findByEmail(body.email);
 
-    // The same answer either way. Whether the number exists, and whether the
+    // The same answer either way. Whether the address exists, and whether the
     // account is suspended, are both facts an attacker would find useful.
     if (!operator || operator.status === 'OFFBOARDED' || operator.status === 'SUSPENDED') {
       return { expiresInSeconds: 300 };
     }
 
-    const { code, expiresInSeconds } = await this.otp.issueCode(body.phone);
-    await this.sender.send(body.phone, code);
+    const { code, expiresInSeconds } = await this.otp.issueCode(body.email);
+    await this.sender.send(body.email, code);
 
     return { expiresInSeconds };
   }
@@ -95,22 +96,18 @@ export class OperatorAuthController {
     operatorId: string;
     status: string;
   }> {
-    // A six-digit code has a million values. Without an address budget, a
-    // caller can spread guesses across numbers and keep every per-number
-    // counter low while still working through the space.
+    // A six-digit code has a million values. Without an IP budget, a caller
+    // can spread guesses across addresses and keep every per-address counter
+    // low while still working through the space.
     await this.rateLimit.consume('operator-otp-verify-ip', clientIp, RATE_LIMITS.otpVerifyPerIp);
-    await this.rateLimit.consume('operator-otp-verify', body.phone, RATE_LIMITS.otpVerifyPerPhone);
+    await this.rateLimit.consume('operator-otp-verify', body.email, RATE_LIMITS.otpVerifyPerEmail);
 
-    const valid = await this.otp.verifyCode(body.phone, body.code);
+    const valid = await this.otp.verifyCode(body.email, body.code);
     if (!valid) throw ApiException.unauthorized('Code invalide ou expiré.');
 
-    const [operator] = await this.db
-      .select({ id: operators.id, status: operators.status })
-      .from(operators)
-      .where(eq(operators.phone, body.phone))
-      .limit(1);
+    const operator = await this.findByEmail(body.email);
 
-    // A code can only exist for a number that was looked up above, but the
+    // A code can only exist for an address that was looked up above, but the
     // account may have been suspended in between.
     if (!operator || operator.status === 'OFFBOARDED' || operator.status === 'SUSPENDED') {
       throw ApiException.unauthorized('Code invalide ou expiré.');
@@ -118,7 +115,7 @@ export class OperatorAuthController {
 
     // Single use: a code that survives its own redemption is a code that can be
     // replayed from a screenshot or a shared phone.
-    await this.otp.invalidate(body.phone);
+    await this.otp.invalidate(body.email);
 
     const session = await this.tokens.issue({
       sub: operator.id,
@@ -144,5 +141,20 @@ export class OperatorAuthController {
       // before they can do anything guarantees they never come back.
       status: operator.status,
     };
+  }
+
+  /**
+   * Looked up on `lower(email)`, which is what the unique index covers. The
+   * contract already lower-cases the input; matching the index means the query
+   * uses it, and means a row written by any other path is still found.
+   */
+  private async findByEmail(email: string): Promise<{ id: string; status: string } | undefined> {
+    const [operator] = await this.db
+      .select({ id: operators.id, status: operators.status })
+      .from(operators)
+      .where(eq(sql`lower(${operators.email})`, email))
+      .limit(1);
+
+    return operator;
   }
 }

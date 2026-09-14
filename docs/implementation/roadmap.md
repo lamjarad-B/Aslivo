@@ -114,7 +114,8 @@ supprimer une ligne des quatre tables append-only ; OpenAPI généré et version
 
 ## Phase 3 — Authentification et autorisations
 
-**Périmètre.** Comptes internes (Argon2id + TOTP obligatoire) ; opérateur par OTP (simulé) ;
+**Périmètre.** Comptes internes (Argon2id + TOTP obligatoire) ; opérateur par code à usage unique par
+e-mail (ADR-0007 — initialement prévu par téléphone, jamais livré faute de canal) ;
 conciergerie par PIN individuel ; JWT accès court + rafraîchissement ; rôles et permissions ;
 contrôle d'autorisation systématique côté serveur ; limitation de débit ; journalisation d'audit.
 
@@ -125,7 +126,8 @@ du jeton de rafraîchissement (cookie httpOnly) et jeton d'accès en mémoire, j
 `localStorage`.
 
 **Critères de fin.** Tests d'autorisation horizontale (un opérateur ne peut pas lire les données
-d'un autre) ; limitation de débit vérifiée (5 OTP par numéro et par heure) ; aucun secret ni jeton
+d'un autre) ; limitation de débit vérifiée (5 OTP par adresse et par quart d'heure, 20 par IP et par
+heure) ; aucun secret ni jeton
 dans les logs.
 
 ---

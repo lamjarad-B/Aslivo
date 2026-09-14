@@ -6,17 +6,21 @@ import { useTranslate } from '@/lib/i18n';
 /**
  * Sign-in.
  *
- * A code to a phone, in two steps. Operators are onboarded in the field and use
- * this from one phone; a password remembered between two departures a week
- * apart ends up written on the van.
+ * A code to an email address, in two steps. Operators are onboarded in the
+ * field and use this from one phone; a password remembered between two
+ * departures a week apart ends up written on the van.
  *
- * The first step always reports success, whether or not the number is
+ * Email rather than the phone number they registered with: email is the
+ * channel the platform can actually deliver on today, and the address is the
+ * one they gave at registration. See ADR-0007.
+ *
+ * The first step always reports success, whether or not the address is
  * registered. An attacker who could tell them apart would have the list of
- * operator numbers to target.
+ * operator addresses to target.
  */
 export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   const t = useTranslate();
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,7 +28,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
     mutationFn: (value: string) =>
       api<{ expiresInSeconds: number }>('/operator/auth/otp', {
         method: 'POST',
-        body: { phone: value },
+        body: { email: value },
       }),
     onSuccess: () => {
       setError(null);
@@ -38,7 +42,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
     mutationFn: (code: string) =>
       api<{ accessToken: string; expiresInSeconds: number }>('/operator/auth/session', {
         method: 'POST',
-        body: { phone, code },
+        body: { email, code },
       }),
     onSuccess: (result) => {
       // Only the access token arrives here. The refresh token was set as an
@@ -89,22 +93,26 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            requestCode.mutate(phone.trim());
+            requestCode.mutate(email.trim());
           }}
         >
-          <label htmlFor="phone">{t('login.phone')}</label>
+          <label htmlFor="email">{t('login.email')}</label>
           <input
-            id="phone"
-            name="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            // The API lower-cases it; the browser must not "help" by
+            // capitalising the first letter on a phone keyboard.
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             required
             autoFocus
           />
-          <p className="hint">{t('login.phoneHint')}</p>
+          <p className="hint">{t('login.emailHint')}</p>
 
           <button type="submit" disabled={requestCode.isPending}>
             {t('login.sendCode')}

@@ -93,16 +93,28 @@ export function RegisterPage({ onDone }: { onDone: () => void }) {
         <input id="contactName" name="contactName" required autoComplete="name" />
 
         <label htmlFor="phone">{t('register.phone')}</label>
-        {/*
-          The sign-in identity, which is why the hint says so. An operator who
-          registers with the office landline and then cannot receive the code is
-          a support call, and the number cannot be changed without one.
-        */}
+        {/* The number a traveller or a guide will call: a contact, not the
+            sign-in identity. */}
         <input id="phone" name="phone" type="tel" inputMode="tel" required autoComplete="tel" />
         <p className="hint">{t('register.phoneHint')}</p>
 
         <label htmlFor="email">{t('register.email')}</label>
-        <input id="email" name="email" type="email" required autoComplete="email" />
+        {/*
+          The sign-in identity, which is why the hint says so. An operator who
+          registers with an address they never read and then cannot receive the
+          code is a support call, and the address cannot be changed without one.
+        */}
+        <input
+          id="email"
+          name="email"
+          type="email"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          autoComplete="email"
+        />
+        <p className="hint">{t('register.emailHint')}</p>
 
         <label htmlFor="city">{t('register.city')}</label>
         <input id="city" name="city" required autoComplete="address-level2" />

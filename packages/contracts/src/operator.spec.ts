@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { phoneSchema } from './auth';
+import {
+  emailSchema,
+  operatorOtpRequestSchema,
+  operatorOtpVerifySchema,
+  phoneSchema,
+} from './auth';
 import {
   experienceDraftRefined,
   externalBlockSchema,
@@ -73,6 +78,40 @@ describe('operator registration', () => {
 
   it('normalises the phone on the way in', () => {
     expect(operatorRegistrationSchema.parse(valid).phone).toBe('+212612345678');
+  });
+
+  it('normalises the email the way sign-in will', () => {
+    // The email is the sign-in identity. An operator who registers as
+    // `Contact@…` and later types `contact@…` at the sign-in screen must reach
+    // the same account, not a message saying no code was sent.
+    const parsed = operatorRegistrationSchema.parse({
+      ...valid,
+      email: ' Contact@Example.INVALID ',
+    });
+
+    expect(parsed.email).toBe('contact@example.invalid');
+  });
+});
+
+describe('email normalisation', () => {
+  it.each([
+    ['upper case', 'YOUSSEF@ATLAS-TREK.MA'],
+    ['mixed case', 'Youssef@Atlas-Trek.ma'],
+    ['surrounding whitespace', '  youssef@atlas-trek.ma\n'],
+  ])('lower-cases and trims %s', (_label, input) => {
+    expect(emailSchema.parse(input)).toBe('youssef@atlas-trek.ma');
+  });
+
+  it('rejects something that is not an address', () => {
+    expect(() => emailSchema.parse('youssef.atlas-trek.ma')).toThrow();
+  });
+
+  it('is what both sign-in steps validate against', () => {
+    expect(operatorOtpRequestSchema.parse({ email: 'A@B.CO' })).toEqual({ email: 'a@b.co' });
+    expect(operatorOtpVerifySchema.parse({ email: 'A@B.CO', code: '123456' })).toEqual({
+      email: 'a@b.co',
+      code: '123456',
+    });
   });
 });
 

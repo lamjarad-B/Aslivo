@@ -27,24 +27,24 @@ export interface RateLimitRule {
  * number in another is not a control, it is a comment.
  *
  * Public endpoints are keyed twice: once on the identifier the request claims
- * (a phone, a user), and once on the caller's address. The first alone is
+ * (an email, a user), and once on the caller's address. The first alone is
  * useless against anything the caller chooses freely — an attacker sending one
- * code to each of ten thousand different numbers never reaches a per-number
+ * code to each of ten thousand different addresses never reaches a per-address
  * limit, and every one of those messages is a message we pay for, sent to
  * someone who did not ask for it.
  */
 export const RATE_LIMITS = {
-  /** Codes to one number: protects the person being targeted. */
-  otpPerPhone: { limit: 5, windowSeconds: 900 },
+  /** Codes to one email address: protects the person being targeted. */
+  otpPerEmail: { limit: 5, windowSeconds: 900 },
   /**
-   * Codes from one address: protects the SMS budget.
+   * Codes from one IP address: protects the outbound mail budget and reputation.
    *
-   * This is the limit that stops message pumping, where the numbers are
-   * rotated precisely because the per-number budget is the obvious one.
+   * This is the limit that stops message pumping, where the addresses are
+   * rotated precisely because the per-address budget is the obvious one.
    */
   otpPerIp: { limit: 20, windowSeconds: 3600 },
 
-  otpVerifyPerPhone: { limit: 10, windowSeconds: 900 },
+  otpVerifyPerEmail: { limit: 10, windowSeconds: 900 },
   otpVerifyPerIp: { limit: 50, windowSeconds: 3600 },
 
   adminLogin: { limit: 10, windowSeconds: 900 },

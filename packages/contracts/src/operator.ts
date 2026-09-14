@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { phoneSchema } from './auth';
+import { emailSchema, phoneSchema } from './auth';
 
 /**
  * The operator space.
@@ -36,7 +36,8 @@ export const operatorRegistrationSchema = z.object({
   legalForm: legalFormSchema,
   contactName: z.string().trim().min(2).max(120),
   phone: phoneSchema,
-  email: z.string().trim().email().max(200),
+  // The sign-in identity, normalised the same way sign-in normalises it.
+  email: emailSchema,
   city: z.string().trim().min(2).max(100),
 
   /**

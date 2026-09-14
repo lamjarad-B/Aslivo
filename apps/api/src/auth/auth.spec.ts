@@ -9,10 +9,11 @@ import { SessionRevocationService } from './session-revocation.service';
 import { RateLimitService, RATE_LIMITS } from './rate-limit.service';
 import { JwtAuthGuard, extractBearerToken } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
-import { FakeOtpSender } from './messaging/otp-sender';
+import { EmailOtpSender, otpMessage } from './messaging/otp-sender';
 import { ADMIN_ROLES_KEY, PRINCIPAL_TYPES_KEY } from './decorators/roles.decorator';
 import { IS_PUBLIC_KEY } from './decorators/public.decorator';
 import type { AccessTokenClaims } from '@aslivo/contracts';
+import type { MessageSender, OutboundMessage } from '@aslivo/integrations';
 
 /**
  * In-memory Redis stand-in.
@@ -142,13 +143,13 @@ describe('OtpService', () => {
   });
 
   it('issues a six-digit code', async () => {
-    const { code } = await otp.issueCode('+212600000000');
+    const { code } = await otp.issueCode('atlas@example.invalid');
 
     expect(code).toMatch(/^\d{6}$/);
   });
 
   it('never stores the code in clear text', async () => {
-    const { code } = await otp.issueCode('+212600000000');
+    const { code } = await otp.issueCode('atlas@example.invalid');
     const stored = [...(redis as unknown as { store: Map<string, string> }).store.values()];
 
     // A Redis dump must not hand over live authentication codes.
@@ -156,44 +157,44 @@ describe('OtpService', () => {
   });
 
   it('accepts the issued code', async () => {
-    const phone = '+212600000000';
-    const { code } = await otp.issueCode(phone);
+    const email = 'atlas@example.invalid';
+    const { code } = await otp.issueCode(email);
 
-    await expect(otp.verifyCode(phone, code)).resolves.toBe(true);
+    await expect(otp.verifyCode(email, code)).resolves.toBe(true);
   });
 
   it('consumes the code — a replay fails', async () => {
-    const phone = '+212600000000';
-    const { code } = await otp.issueCode(phone);
+    const email = 'atlas@example.invalid';
+    const { code } = await otp.issueCode(email);
 
-    await expect(otp.verifyCode(phone, code)).resolves.toBe(true);
-    await expect(otp.verifyCode(phone, code)).resolves.toBe(false);
+    await expect(otp.verifyCode(email, code)).resolves.toBe(true);
+    await expect(otp.verifyCode(email, code)).resolves.toBe(false);
   });
 
   it('rejects a wrong code', async () => {
-    const phone = '+212600000000';
-    const { code } = await otp.issueCode(phone);
+    const email = 'atlas@example.invalid';
+    const { code } = await otp.issueCode(email);
     const wrong = code === '000000' ? '111111' : '000000';
 
-    await expect(otp.verifyCode(phone, wrong)).resolves.toBe(false);
+    await expect(otp.verifyCode(email, wrong)).resolves.toBe(false);
   });
 
   it('burns the challenge once the attempt budget is exhausted', async () => {
-    const phone = '+212600000000';
-    const { code } = await otp.issueCode(phone);
+    const email = 'atlas@example.invalid';
+    const { code } = await otp.issueCode(email);
     const wrong = code === '000000' ? '111111' : '000000';
 
     // A six-digit code is brute-forceable within its lifetime without a cap.
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      await otp.verifyCode(phone, wrong);
+      await otp.verifyCode(email, wrong);
     }
 
     // Even the correct code no longer works: the challenge is spent.
-    await expect(otp.verifyCode(phone, code)).resolves.toBe(false);
+    await expect(otp.verifyCode(email, code)).resolves.toBe(false);
   });
 
-  it('returns false for a phone with no outstanding challenge', async () => {
-    await expect(otp.verifyCode('+212611111111', '123456')).resolves.toBe(false);
+  it('returns false for an address with no outstanding challenge', async () => {
+    await expect(otp.verifyCode('nobody@example.invalid', '123456')).resolves.toBe(false);
   });
 });
 
@@ -291,49 +292,53 @@ describe('RateLimitService', () => {
   });
 
   it('allows requests up to the budget', async () => {
-    for (let i = 0; i < RATE_LIMITS.otpPerPhone.limit; i += 1) {
+    for (let i = 0; i < RATE_LIMITS.otpPerEmail.limit; i += 1) {
       await expect(
-        limiter.consume('otp', '+212600000000', RATE_LIMITS.otpPerPhone),
+        limiter.consume('otp', 'atlas@example.invalid', RATE_LIMITS.otpPerEmail),
       ).resolves.toBeUndefined();
     }
   });
 
   it('refuses beyond the budget', async () => {
-    for (let i = 0; i < RATE_LIMITS.otpPerPhone.limit; i += 1) {
-      await limiter.consume('otp', '+212600000000', RATE_LIMITS.otpPerPhone);
+    for (let i = 0; i < RATE_LIMITS.otpPerEmail.limit; i += 1) {
+      await limiter.consume('otp', 'atlas@example.invalid', RATE_LIMITS.otpPerEmail);
     }
 
-    await expect(limiter.consume('otp', '+212600000000', RATE_LIMITS.otpPerPhone)).rejects.toThrow(
-      /too many attempts/i,
-    );
+    await expect(
+      limiter.consume('otp', 'atlas@example.invalid', RATE_LIMITS.otpPerEmail),
+    ).rejects.toThrow(/too many attempts/i);
   });
 
   it('budgets each identifier separately', async () => {
-    for (let i = 0; i < RATE_LIMITS.otpPerPhone.limit; i += 1) {
-      await limiter.consume('otp', '+212600000000', RATE_LIMITS.otpPerPhone);
+    for (let i = 0; i < RATE_LIMITS.otpPerEmail.limit; i += 1) {
+      await limiter.consume('otp', 'atlas@example.invalid', RATE_LIMITS.otpPerEmail);
     }
 
     // One operator exhausting their budget must not lock out everyone else.
     await expect(
-      limiter.consume('otp', '+212611111111', RATE_LIMITS.otpPerPhone),
+      limiter.consume('otp', 'nobody@example.invalid', RATE_LIMITS.otpPerEmail),
     ).resolves.toBeUndefined();
   });
 
   it('budgets each bucket separately', async () => {
     // The same identifier under two buckets must not share a counter, or the
-    // per-address budget would eat the per-number one and both would be wrong.
-    for (let i = 0; i < RATE_LIMITS.otpPerPhone.limit; i += 1) {
-      await limiter.consume('operator-otp', '+212600000000', RATE_LIMITS.otpPerPhone);
+    // per-IP budget would eat the per-address one and both would be wrong.
+    for (let i = 0; i < RATE_LIMITS.otpPerEmail.limit; i += 1) {
+      await limiter.consume('operator-otp', 'atlas@example.invalid', RATE_LIMITS.otpPerEmail);
     }
 
     await expect(
-      limiter.consume('operator-otp-verify', '+212600000000', RATE_LIMITS.otpVerifyPerPhone),
+      limiter.consume(
+        'operator-otp-verify',
+        'atlas@example.invalid',
+        RATE_LIMITS.otpVerifyPerEmail,
+      ),
     ).resolves.toBeUndefined();
   });
 
-  it('caps OTP sends per address more tightly than the number space is large', () => {
-    // The per-number budget cannot bound cost: the number is chosen by the
-    // caller, so rotating it resets that counter for free. Only the per-address
+  it('caps OTP sends per IP more tightly than the address space is large', () => {
+    // The per-address budget cannot bound cost: the address is chosen by the
+    // caller, so rotating it resets that counter for free. Only the per-IP
     // budget puts a ceiling on how many messages one caller can make us pay
     // for, which is why it has to exist at all.
     expect(RATE_LIMITS.otpPerIp.limit).toBeLessThanOrEqual(20);
@@ -564,15 +569,62 @@ describe('RolesGuard', () => {
 
 // -----------------------------------------------------------------------------
 
-describe('FakeOtpSender', () => {
-  it('refuses to be constructed in production', () => {
-    // It logs codes in clear text; in production that would put live
-    // credentials into every log sink.
-    expect(() => new FakeOtpSender('production')).toThrow(/never run in production/i);
+describe('EmailOtpSender', () => {
+  function capturingTransport() {
+    const sent: OutboundMessage[] = [];
+    const transport: MessageSender = {
+      channel: 'EMAIL',
+      send: (message) => {
+        sent.push(message);
+        return Promise.resolve({ messageId: `msg-${sent.length}` });
+      },
+    };
+
+    return { sent, transport };
+  }
+
+  it('sends the code to the address it was asked to, and nowhere else', async () => {
+    const { sent, transport } = capturingTransport();
+
+    await new EmailOtpSender(transport).send('atlas@example.invalid', '482913');
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe('atlas@example.invalid');
   });
 
-  it('is available in development', () => {
-    expect(() => new FakeOtpSender('development')).not.toThrow();
+  it('puts the code in the plain-text body, not in the subject', async () => {
+    const { sent, transport } = capturingTransport();
+
+    await new EmailOtpSender(transport).send('atlas@example.invalid', '482913');
+
+    // The text body is what a bare client shows; the subject is what a
+    // notification preview on a shared desk phone shows to whoever walks past.
+    expect(sent[0]?.text).toContain('482913');
+    expect(sent[0]?.html).toContain('482913');
+    expect(sent[0]?.subject).not.toContain('482913');
+  });
+
+  it('carries no link', () => {
+    // A link in a sign-in email is what a phishing email looks like, and the
+    // operator already has the sign-in screen open.
+    const { text, html } = otpMessage('482913');
+
+    expect(text).not.toMatch(/https?:\/\//);
+    expect(html).not.toMatch(/<a\b/i);
+  });
+
+  it('lets a transport failure surface rather than reporting a send', async () => {
+    const failing: MessageSender = {
+      channel: 'EMAIL',
+      send: () => Promise.reject(new Error('SMTP unreachable')),
+    };
+
+    // The controller has already told the caller a code is on its way; a
+    // swallowed failure here would leave an operator waiting for a message
+    // that was never handed to any transport.
+    await expect(new EmailOtpSender(failing).send('atlas@example.invalid', '1')).rejects.toThrow(
+      /SMTP unreachable/,
+    );
   });
 });
 

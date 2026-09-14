@@ -87,7 +87,8 @@ secours ; notifications J-2 et J-0 ; marquage « client absent » ; version impr
 
 ## Module 6 — Espace opérateur (PRO)
 
-EF-200 à EF-211, RG-200 à RG-203. Inscription par OTP téléphonique ; dépôt de pièces justificatives ;
+EF-200 à EF-211, RG-200 à RG-203. Inscription par code à usage unique envoyé par e-mail (ADR-0007) ;
+dépôt de pièces justificatives ;
 **assistant de création d'expérience en moins de 10 minutes** ; tableau de bord ; **feuille de route
 quotidienne imprimable** ; réception des réservations par WhatsApp ; **lien de réservation
 partageable à commission nulle** ; suivi des règlements ; facturation conforme DGI ; déclaration des

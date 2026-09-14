@@ -27,6 +27,12 @@ import postgres from 'postgres';
 const API_BASE = process.env['ACCEPTANCE_API_BASE'] ?? 'http://localhost:3101';
 const API = `${API_BASE}/api/v1`;
 
+// Where the sign-in code lands. The host port is the one compose.yaml
+// publishes for Mailpit's web UI; its HTTP API lives on the same port.
+const MAILPIT =
+  process.env['ACCEPTANCE_MAILPIT_BASE'] ??
+  `http://localhost:${process.env['MAILPIT_UI_HOST_PORT'] ?? '8026'}`;
+
 const MIGRATION_URL = process.env['DATABASE_MIGRATION_URL'];
 if (!MIGRATION_URL) {
   console.error('DATABASE_MIGRATION_URL is required — this script writes fixture data.');
@@ -101,6 +107,37 @@ function png(width, height) {
 
 // -----------------------------------------------------------------------------
 
+/**
+ * The one-time code, read back from Mailpit.
+ *
+ * Polled briefly: SMTP delivery is asynchronous from the API's point of view,
+ * and the message can land a few hundred milliseconds after the 202. Ten
+ * seconds is far beyond any local delivery and short enough that a stack with
+ * no Mailpit fails fast with a clear message.
+ */
+async function readCodeFromMailpit(recipient) {
+  const deadline = Date.now() + 10_000;
+
+  while (Date.now() < deadline) {
+    const search = await fetch(
+      `${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${recipient}`)}&limit=1`,
+    ).catch(() => null);
+
+    const latest = search?.ok ? (await search.json()).messages?.[0] : undefined;
+
+    if (latest?.ID) {
+      const message = await fetch(`${MAILPIT}/api/v1/message/${latest.ID}`);
+      const text = message.ok ? ((await message.json()).Text ?? '') : '';
+      const code = text.match(/\b(\d{6})\b/)?.[1];
+      if (code) return code;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  return undefined;
+}
+
 async function call(method, path, body, token) {
   const response = await fetch(`${API}${path}`, {
     method,
@@ -127,10 +164,13 @@ async function main() {
   // Digits only: the API normalises and validates the number, and RUN is
   // base36 — a suffix taken from it carries letters.
   const phone = `+2126${String(Date.now() % 100_000_000).padStart(8, '0')}`;
+  // The sign-in identity. Unique per run, so the code read back from Mailpit
+  // below is this run's and not a previous one's.
+  const email = `publish-${RUN}@example.invalid`;
 
   const [operator] = await sql`
     INSERT INTO operators (legal_name, contact_name, phone, email, city, status, verified_at)
-    VALUES (${`Publish ${RUN}`}, 'Recette', ${phone}, ${`publish-${RUN}@example.invalid`},
+    VALUES (${`Publish ${RUN}`}, 'Recette', ${phone}, ${email},
             'Marrakech', 'VERIFIED', now())
     RETURNING id
   `;
@@ -155,35 +195,28 @@ async function main() {
 
   // Signed in over HTTP, through the real one-time-code flow.
   //
-  // The local sender writes the code to the log rather than sending an SMS, so
-  // the test reads it from there. Minting a token by hand would be simpler and
-  // would prove less: the guard, the session store and the revocation check
-  // would all be stepped around, and those are exactly what every route below
-  // depends on.
-  const { execFileSync } = await import('node:child_process');
-
-  const requested = await call('POST', '/operator/auth/otp', { phone }, null);
+  // The code goes out by email over real SMTP, and locally Mailpit holds what
+  // it receives — so the test reads it back from Mailpit's API, the same way a
+  // developer reads it from Mailpit's screen. Minting a token by hand would be
+  // simpler and would prove less: the guard, the session store and the
+  // revocation check would all be stepped around, and those are exactly what
+  // every route below depends on.
+  const requested = await call('POST', '/operator/auth/otp', { email }, null);
   if (requested.status >= 400) {
     console.error('Envoi du code refuse :', JSON.stringify(requested.payload));
     process.exitCode = 1;
     return;
   }
 
-  const logs = execFileSync('docker', ['logs', '--tail', '400', 'aslivo-api-1'], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  const pattern = new RegExp('\\[SIMULATED OTP\\] \\' + phone + ' -> (\\d{6})', 'g');
-  const code = [...logs.matchAll(pattern)].at(-1)?.[1];
+  const code = await readCodeFromMailpit(email);
 
   if (!code) {
-    console.error('Code introuvable dans les journaux de API.');
+    console.error(`Code introuvable dans Mailpit (${MAILPIT}) pour ${email}.`);
     process.exitCode = 1;
     return;
   }
 
-  const session = await call('POST', '/operator/auth/session', { phone, code }, null);
+  const session = await call('POST', '/operator/auth/session', { email, code }, null);
   const token = session.payload?.accessToken;
 
   if (!token) {

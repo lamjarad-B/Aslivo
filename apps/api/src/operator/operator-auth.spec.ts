@@ -9,12 +9,12 @@ import type { Db } from '../database/database.module';
 /**
  * Regression test for an unbounded outbound-message cost.
  *
- * The OTP endpoint was budgeted per phone number, and the phone number comes
+ * The OTP endpoint was budgeted per email address, and the address comes
  * from the request body. A caller who changes it every time never approaches
- * that budget, and every attempt sends a message we pay for to a number we
+ * that budget, and every attempt sends a message we pay for to an address we
  * never chose. Rotating the identifier is the obvious move precisely because
- * the per-identifier budget is the obvious defence, so the address has to be
- * budgeted as well.
+ * the per-identifier budget is the obvious defence, so the caller's IP has to
+ * be budgeted as well.
  *
  * The controller is built by hand rather than through the Nest container: what
  * is under test is which buckets it consumes, and a real module would drag in
@@ -67,8 +67,8 @@ describe('operator OTP request budgets', () => {
     } as unknown as OtpService;
 
     const sender: OtpSender = {
-      send: vi.fn((phone: string) => {
-        sent.push(phone);
+      send: vi.fn((email: string) => {
+        sent.push(email);
         return Promise.resolve();
       }),
     };
@@ -82,17 +82,17 @@ describe('operator OTP request budgets', () => {
     );
   });
 
-  it('stops a caller who rotates the phone number', async () => {
+  it('stops a caller who rotates the email address', async () => {
     const attempts = RATE_LIMITS.otpPerIp.limit + 5;
     let refused = 0;
 
     for (let i = 0; i < attempts; i += 1) {
-      // A different number every time, so no per-number counter ever climbs
+      // A different address every time, so no per-address counter ever climbs
       // above one. Only the address budget can see this at all.
-      const phone = `+2126${String(10_000_000 + i)}`;
+      const email = `op-${i}@example.invalid`;
 
       try {
-        await controller.requestCode({ phone } as never, '203.0.113.7');
+        await controller.requestCode({ email } as never, '203.0.113.7');
       } catch {
         refused += 1;
       }
@@ -106,29 +106,26 @@ describe('operator OTP request budgets', () => {
 
   it('does not let one address exhaust another address', async () => {
     for (let i = 0; i < RATE_LIMITS.otpPerIp.limit; i += 1) {
-      await controller.requestCode(
-        { phone: `+2126${String(10_000_000 + i)}` } as never,
-        '198.51.100.1',
-      );
+      await controller.requestCode({ email: `op-${i}@example.invalid` } as never, '198.51.100.1');
     }
 
     await expect(
-      controller.requestCode({ phone: '+212600000000' } as never, '203.0.113.9'),
+      controller.requestCode({ email: 'atlas@example.invalid' } as never, '203.0.113.9'),
     ).resolves.toEqual({ expiresInSeconds: 300 });
   });
 
-  it('still protects a targeted number from a distributed caller', async () => {
-    // The per-number budget is the one that stops a single operator being
+  it('still protects a targeted address from a distributed caller', async () => {
+    // The per-address budget is the one that stops a single operator being
     // spammed from many addresses. Both budgets exist because neither covers
     // the other's case.
-    const victim = '+212600000000';
+    const victim = 'atlas@example.invalid';
 
-    for (let i = 0; i < RATE_LIMITS.otpPerPhone.limit; i += 1) {
-      await controller.requestCode({ phone: victim } as never, `203.0.113.${i + 10}`);
+    for (let i = 0; i < RATE_LIMITS.otpPerEmail.limit; i += 1) {
+      await controller.requestCode({ email: victim } as never, `203.0.113.${i + 10}`);
     }
 
     await expect(
-      controller.requestCode({ phone: victim } as never, '203.0.113.99'),
+      controller.requestCode({ email: victim } as never, '203.0.113.99'),
     ).rejects.toThrow(/too many attempts/i);
   });
 });

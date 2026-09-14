@@ -30,13 +30,14 @@ const fr = {
   'nav.signOut': 'Se déconnecter',
 
   'login.title': 'Accéder à mon espace',
-  'login.phone': 'Numéro de téléphone',
-  'login.phoneHint': 'Par exemple 0612345678',
+  'login.email': 'Adresse e-mail',
+  'login.emailHint': 'Celle que vous avez donnée à l’inscription.',
   'login.sendCode': 'Recevoir un code',
-  'login.code': 'Code reçu par message',
+  'login.code': 'Code reçu par e-mail',
   'login.verify': 'Se connecter',
-  'login.codeSent': 'Un code vous a été envoyé si ce numéro est enregistré.',
-  'login.back': 'Changer de numéro',
+  'login.codeSent':
+    'Un code vous a été envoyé si cette adresse est enregistrée. Pensez à vérifier les courriers indésirables.',
+  'login.back': 'Changer d’adresse',
 
   'roadsheet.title': 'Départs du jour',
   'roadsheet.empty': "Aucun départ prévu aujourd'hui.",
@@ -285,9 +286,10 @@ const fr = {
   'register.legalForm.COOPERATIVE': 'Coopérative',
   'register.contactName': 'Votre nom',
   'register.phone': 'Téléphone',
-  'register.phoneHint':
-    'C’est avec ce numéro que vous vous connecterez : choisissez celui que vous avez sur vous.',
-  'register.email': 'Courriel',
+  'register.phoneHint': 'Le numéro que vos clients et vos guides pourront appeler.',
+  'register.email': 'Adresse e-mail',
+  'register.emailHint':
+    'C’est avec cette adresse que vous vous connecterez : choisissez celle que vous lisez sur votre téléphone.',
   'register.city': 'Ville',
   'register.baseline': 'Votre taux de remplissage aujourd’hui (%)',
   'register.baselineHint':
@@ -359,13 +361,14 @@ const ar: Record<TranslationKey, string> = {
   'nav.signOut': 'تسجيل الخروج',
 
   'login.title': 'الدخول إلى فضائي',
-  'login.phone': 'رقم الهاتف',
-  'login.phoneHint': 'مثال 0612345678',
+  'login.email': 'البريد الإلكتروني',
+  'login.emailHint': 'العنوان الذي أعطيتموه عند التسجيل.',
   'login.sendCode': 'إرسال رمز',
-  'login.code': 'الرمز المستلم عبر رسالة',
+  'login.code': 'الرمز المستلم عبر البريد الإلكتروني',
   'login.verify': 'تسجيل الدخول',
-  'login.codeSent': 'تم إرسال رمز إذا كان هذا الرقم مسجلاً.',
-  'login.back': 'تغيير الرقم',
+  'login.codeSent':
+    'تم إرسال رمز إذا كان هذا العنوان مسجلاً. تحققوا أيضاً من مجلد الرسائل غير المرغوب فيها.',
+  'login.back': 'تغيير العنوان',
 
   'roadsheet.title': 'رحلات اليوم',
   'roadsheet.empty': 'لا توجد رحلات اليوم.',
@@ -612,8 +615,9 @@ const ar: Record<TranslationKey, string> = {
   'register.legalForm.COOPERATIVE': 'تعاونية',
   'register.contactName': 'اسمك',
   'register.phone': 'الهاتف',
-  'register.phoneHint': 'بهذا الرقم ستسجل الدخول: اختر الرقم الذي يكون معك.',
+  'register.phoneHint': 'الرقم الذي يمكن لزبنائكم ومرشديكم الاتصال به.',
   'register.email': 'البريد الإلكتروني',
+  'register.emailHint': 'بهذا العنوان ستسجلون الدخول: اختاروا العنوان الذي تقرؤونه على هاتفكم.',
   'register.city': 'المدينة',
   'register.baseline': 'نسبة الامتلاء الحالية (٪)',
   'register.baselineHint':

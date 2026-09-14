@@ -45,10 +45,10 @@ export class OperatorController {
     @Body(new ZodValidationPipe(operatorRegistrationSchema)) body: OperatorRegistration,
     @ClientIp() clientIp: string,
   ): Promise<{ operatorId: string; status: string }> {
-    // Open registration, writing a row, telling the caller whether a number is
-    // already known. Each of those is right on its own; together and
+    // Open registration, writing a row, telling the caller whether an address
+    // is already known. Each of those is right on its own; together and
     // unbudgeted they are a way to fill the operators table and to test a list
-    // of numbers against it. Five a day from one address is far above what a
+    // of addresses against it. Five a day from one IP is far above what a
     // person registering their own business needs.
     await this.rateLimit.consume(
       'operator-registration',
@@ -56,17 +56,19 @@ export class OperatorController {
       RATE_LIMITS.operatorRegistration,
     );
 
+    // On lower(email), matching the unique index, so this check and the
+    // constraint behind it agree on what "the same address" means.
     const existing = await this.db
       .select({ id: operators.id })
       .from(operators)
-      .where(eq(operators.phone, body.phone))
+      .where(eq(sql`lower(${operators.email})`, body.email))
       .limit(1);
 
-    // The phone is the sign-in identity, so it has to be unique. Saying so
+    // The email is the sign-in identity, so it has to be unique. Saying so
     // plainly is right here: the person is registering their own business and
-    // needs to know the number is already taken, not be left guessing.
+    // needs to know the address is already taken, not be left guessing.
     if (existing[0]) {
-      throw ApiException.conflict('Ce numéro est déjà associé à un compte opérateur.');
+      throw ApiException.conflict('Ce courriel est déjà associé à un compte opérateur.');
     }
 
     const [created] = await this.db

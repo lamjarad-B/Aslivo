@@ -8,7 +8,7 @@ import { PasswordService } from './password.service';
  * One-time codes for operator sign-in.
  *
  * Operators are onboarded in the field and will not manage a password. A code
- * sent to the phone they already use for business is both the usable option and
+ * sent to the email they already use for business is both the usable option and
  * a genuine possession factor.
  *
  * Codes live in Redis, never in PostgreSQL: they expire in minutes, and a table
@@ -16,7 +16,7 @@ import { PasswordService } from './password.service';
  */
 
 export interface OtpChallenge {
-  /** Always returned, even for an unknown number — see requestCode. */
+  /** Always returned, even for an unknown address — see requestCode. */
   expiresInSeconds: number;
 }
 
@@ -33,13 +33,13 @@ export class OtpService {
   ) {}
 
   /**
-   * Issues a code for a phone number.
+   * Issues a code for an email address.
    *
-   * The caller must not vary its response based on whether the number is known:
-   * a different answer for an unregistered number turns this endpoint into a
+   * The caller must not vary its response based on whether the address is known:
+   * a different answer for an unregistered address turns this endpoint into a
    * directory of registered operators.
    */
-  async issueCode(phone: string): Promise<{ code: string; expiresInSeconds: number }> {
+  async issueCode(email: string): Promise<{ code: string; expiresInSeconds: number }> {
     // randomInt is cryptographically secure; Math.random is not, and a
     // predictable code is no factor at all.
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -50,8 +50,8 @@ export class OtpService {
 
     await this.redis
       .multi()
-      .set(this.codeKey(phone), hash, 'EX', CODE_TTL_SECONDS)
-      .set(this.attemptsKey(phone), '0', 'EX', CODE_TTL_SECONDS)
+      .set(this.codeKey(email), hash, 'EX', CODE_TTL_SECONDS)
+      .set(this.attemptsKey(email), '0', 'EX', CODE_TTL_SECONDS)
       .exec();
 
     return { code, expiresInSeconds: CODE_TTL_SECONDS };
@@ -63,8 +63,8 @@ export class OtpService {
    * A code is single-use and the attempt budget is bounded: without a cap, a
    * six-digit code is guessable by brute force within its lifetime.
    */
-  async verifyCode(phone: string, code: string): Promise<boolean> {
-    const [hash, attemptsRaw] = await this.redis.mget(this.codeKey(phone), this.attemptsKey(phone));
+  async verifyCode(email: string, code: string): Promise<boolean> {
+    const [hash, attemptsRaw] = await this.redis.mget(this.codeKey(email), this.attemptsKey(email));
 
     if (!hash) {
       // Equalise timing against the success path, so a missing challenge is
@@ -75,7 +75,7 @@ export class OtpService {
 
     const attempts = Number(attemptsRaw ?? 0);
     if (attempts >= MAX_ATTEMPTS) {
-      await this.invalidate(phone);
+      await this.invalidate(email);
       this.logger.warn({ event: 'otp.attempts_exhausted' }, 'OTP challenge burned');
       return false;
     }
@@ -83,29 +83,29 @@ export class OtpService {
     const valid = await this.passwords.verify(hash, code);
 
     if (!valid) {
-      await this.redis.incr(this.attemptsKey(phone));
+      await this.redis.incr(this.attemptsKey(email));
       return false;
     }
 
     // Single use: consumed on success, so a replayed code buys nothing.
-    await this.invalidate(phone);
+    await this.invalidate(email);
     return true;
   }
 
-  async invalidate(phone: string): Promise<void> {
-    await this.redis.del(this.codeKey(phone), this.attemptsKey(phone));
+  async invalidate(email: string): Promise<void> {
+    await this.redis.del(this.codeKey(email), this.attemptsKey(email));
   }
 
   /**
-   * Phone numbers are namespaced but not hashed: Redis is not a durable store
+   * Addresses are namespaced but not hashed: Redis is not a durable store
    * and the key is meaningless without the code, which is hashed.
    */
-  private codeKey(phone: string): string {
-    return `otp:code:${phone}`;
+  private codeKey(email: string): string {
+    return `otp:code:${email}`;
   }
 
-  private attemptsKey(phone: string): string {
-    return `otp:attempts:${phone}`;
+  private attemptsKey(email: string): string {
+    return `otp:attempts:${email}`;
   }
 }
 

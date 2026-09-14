@@ -9,7 +9,9 @@ import { SessionRevocationService } from './session-revocation.service';
 import { RateLimitService } from './rate-limit.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
-import { FakeOtpSender, OTP_SENDER } from './messaging/otp-sender';
+import { loadApiEnv } from '@aslivo/config';
+import { SmtpEmailSender } from '@aslivo/integrations';
+import { EmailOtpSender, OTP_SENDER } from './messaging/otp-sender';
 import { AuthController } from './auth.controller';
 
 @Module({
@@ -47,9 +49,26 @@ import { AuthController } from './auth.controller';
     SessionRevocationService,
     {
       provide: OTP_SENDER,
-      // No real provider exists yet: the WhatsApp Business account needs a
-      // verified business and approved templates, on their own timeline.
-      useFactory: () => new FakeOtpSender(process.env['NODE_ENV'] ?? 'development'),
+      // Real SMTP, locally as well: Mailpit holds what it receives, so a
+      // developer reads the code there rather than in a log line — the same
+      // path production takes, with the same failure modes. A second
+      // transport rather than NotificationsModule's: that module reaches into
+      // the voucher renderer, and the sign-in path must not depend on it.
+      useFactory: () => {
+        const env = loadApiEnv();
+
+        return new EmailOtpSender(
+          new SmtpEmailSender({
+            host: env.SMTP_HOST,
+            port: env.SMTP_PORT,
+            secure: env.SMTP_SECURE,
+            from: env.SMTP_FROM,
+            ...(env.SMTP_USER
+              ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD ?? '' } }
+              : {}),
+          }),
+        );
+      },
     },
 
     // Registered globally: every route is authenticated unless explicitly

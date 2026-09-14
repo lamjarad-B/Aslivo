@@ -64,20 +64,36 @@ export const adminTotpVerifySchema = z.object({
 export type AdminTotpVerify = z.infer<typeof adminTotpVerifySchema>;
 
 // -----------------------------------------------------------------------------
-// Operator — phone plus one-time code
+// Operator — email plus one-time code
 // -----------------------------------------------------------------------------
+
+/**
+ * The operator's sign-in identity, after normalisation.
+ *
+ * Lower-cased and trimmed before validation, so `Contact@Atlas-Trek.ma` and
+ * `contact@atlas-trek.ma ` are the same operator rather than two rows and a
+ * support call. The local part of an address is case-sensitive by RFC 5321 and
+ * case-insensitive at every mail provider anyone actually uses; the second
+ * fact is the one that matters at a sign-in screen.
+ *
+ * 320 is the RFC's ceiling, which is generous — the bound is against abuse,
+ * not against real addresses.
+ */
+export const emailSchema = z.string().trim().toLowerCase().email().max(320);
 
 /**
  * E.164, after normalisation.
  *
  * Operators are onboarded in the field and type their number the way they know
  * it — `0612345678`, `+212 612 345 678`, `06 12 34 56 78`. Accepting only the
- * canonical form would reject the shape a Moroccan operator actually knows, on
- * the sign-in screen, with nothing to tell them what is wrong.
+ * canonical form would reject the shape a Moroccan operator actually knows,
+ * with nothing to tell them what is wrong.
  *
  * So the input is normalised first and validated after: separators dropped, a
  * national leading zero replaced by the country code. What reaches the database
- * is always E.164, which is what makes the number usable as a stable identity.
+ * is always E.164 — the number is the contact a traveller or a guide will
+ * actually call, and a roadsheet with two shapes of the same number is a
+ * roadsheet somebody misreads.
  */
 export const phoneSchema = z
   .string()
@@ -99,12 +115,12 @@ export const phoneSchema = z
   });
 
 export const operatorOtpRequestSchema = z.object({
-  phone: phoneSchema,
+  email: emailSchema,
 });
 export type OperatorOtpRequest = z.infer<typeof operatorOtpRequestSchema>;
 
 export const operatorOtpVerifySchema = z.object({
-  phone: phoneSchema,
+  email: emailSchema,
   code: z.string().regex(/^\d{6}$/, 'A six-digit code is expected'),
 });
 export type OperatorOtpVerify = z.infer<typeof operatorOtpVerifySchema>;

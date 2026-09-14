@@ -1,5 +1,15 @@
 import { relations, sql } from 'drizzle-orm';
-import { boolean, date, index, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  date,
+  index,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import {
   complianceAlertLevel,
   documentStatus,
@@ -24,9 +34,17 @@ export const operators = pgTable(
     status: operatorStatus('status').notNull().default('PENDING'),
 
     contactName: text('contact_name').notNull(),
+    /** The number a traveller or a guide calls. A contact, not an identity. */
     phone: text('phone').notNull(),
     whatsapp: text('whatsapp'),
-    email: text('email'),
+    /**
+     * The sign-in identity: the one-time code goes here.
+     *
+     * Stored lower-cased — the contracts normalise it on the way in — and
+     * unique on `lower(email)` below, so a row written by any other path
+     * cannot create a second account that differs only in case.
+     */
+    email: text('email').notNull(),
     city: text('city').notNull(),
     address: text('address'),
 
@@ -73,6 +91,7 @@ export const operators = pgTable(
   (table) => [
     index('operators_status_city_idx').on(table.status, table.city),
     index('operators_phone_idx').on(table.phone),
+    uniqueIndex('operators_email_idx').on(sql`lower(${table.email})`),
   ],
 );
 

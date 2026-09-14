@@ -14,6 +14,7 @@ raison de leur rejet**. Un ADR n'est jamais réécrit : s'il est remplacé, il e
 | [0004](0004-explicit-log-format.md)         | Log format is explicit, never inferred from NODE_ENV      | Accepted | 1     |
 | [0005](0005-image-variants-at-upload.md)    | Image renditions are generated at upload, not per request | Accepted | 20    |
 | [0006](0006-brand-package-single-source.md) | The charte graphique lives in one package                 | Accepted | 21    |
+| [0007](0007-operator-signs-in-by-email.md)  | The operator signs in with an email address               | Accepted | 21    |
 
 Décisions déjà arrêtées en cadrage et à formaliser à leur phase d'implémentation : ORM Drizzle et
 immuabilité au niveau base (Phase 2), NestJS + Fastify et Zod comme source unique (Phase 2),
