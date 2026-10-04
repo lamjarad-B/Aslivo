@@ -194,8 +194,13 @@ export class VoucherService {
 
       const outcome: ScanOutcome = evaluateScan(
         {
-          bookingStatus: row.status as
-            'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED',
+          // The database names four kinds of cancellation and a refund; the
+          // scan rule knows one. Passed through raw, a cancelled voucher was
+          // refused as "not confirmed", which tells the guide nothing useful.
+          bookingStatus:
+            row.status.startsWith('CANCELLED') || row.status === 'REFUNDED'
+              ? 'CANCELLED'
+              : (row.status as 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW'),
           slotStartsAt: row.startsAt,
           alreadyScannedAt: row.scannedAt,
         },

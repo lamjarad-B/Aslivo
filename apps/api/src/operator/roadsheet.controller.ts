@@ -141,31 +141,43 @@ export class RoadsheetController {
     @Principal() principal: AccessTokenClaims,
     @Body(new ZodValidationPipe(noShowSchema)) body: { bookingId: string; reason: string },
   ): Promise<{ recorded: true }> {
-    const updated = await this.db
-      .update(bookings)
-      .set({
-        status: 'NO_SHOW',
-        customerNote: sql`coalesce(${bookings.customerNote} || E'\n', '') || ${'No-show: ' + body.reason}`,
-      })
-      .where(
-        and(
-          eq(bookings.id, body.bookingId),
-          eq(bookings.operatorId, principal.sub),
-          // Only a confirmed booking can become a no-show. One already scanned
-          // was executed, and reversing that would take back a payout the
-          // operator has already earned.
-          eq(bookings.status, 'CONFIRMED'),
-        ),
-      )
-      .returning({ id: bookings.id });
+    return this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(bookings)
+        .set({
+          status: 'NO_SHOW',
+          updatedAt: new Date(),
+          customerNote: sql`coalesce(${bookings.customerNote} || E'\n', '') || ${'No-show: ' + body.reason}`,
+        })
+        .where(
+          and(
+            eq(bookings.id, body.bookingId),
+            eq(bookings.operatorId, principal.sub),
+            // Only a confirmed booking can become a no-show. One already scanned
+            // was executed, and reversing that would take back a payout the
+            // operator has already earned.
+            eq(bookings.status, 'CONFIRMED'),
+          ),
+        )
+        .returning({ id: bookings.id });
 
-    if (!updated[0]) {
-      throw ApiException.conflict(
-        'Cette réservation ne peut pas être marquée absente : elle est déjà scannée, annulée, ou ne vous appartient pas.',
-      );
-    }
+      if (!updated[0]) {
+        throw ApiException.conflict(
+          'Cette réservation ne peut pas être marquée absente : elle est déjà scannée, annulée, ou ne vous appartient pas.',
+        );
+      }
 
-    return { recorded: true };
+      // Every transition leaves an event. A no-show decides whether the
+      // operator is paid without a scan, so it is the last one to leave
+      // unexplained.
+      await tx.execute(sql`
+        INSERT INTO booking_events (booking_id, from_status, to_status, actor_type, actor_id, reason)
+        VALUES (${body.bookingId}, 'CONFIRMED', 'NO_SHOW', 'OPERATOR', ${principal.sub},
+                ${body.reason})
+      `);
+
+      return { recorded: true as const };
+    });
   }
 
   @Post('external-block')
