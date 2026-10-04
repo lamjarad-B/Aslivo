@@ -60,7 +60,16 @@ services:
   # MinIO — S3-compatible object storage (media, documents, PDFs)
   # ---------------------------------------------------------------------------
   minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    # MinIO withdrew its images from Docker Hub and quay.io, so a fresh machine
+    # or a CI runner can no longer pull `minio/minio` or `minio/mc` at any tag —
+    # only a cache that already held them kept working. Chainguard still
+    # publishes the server, and its image carries `mc` and a shell too, so the
+    # same image serves the healthcheck and the bucket setup below. Pinned by
+    # digest: Chainguard's free tier only publishes `latest`.
+    image: cgr.dev/chainguard/minio@sha256:4cf4831a2bbcf13ddca09c1cbcc9faff716dd3c4247e0babc32864b8ee8e0034
+    # Root, as the previous image ran: an existing `minio-data` volume was
+    # written as root, and the image's default uid 65532 could not read it.
+    user: '0'
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:
@@ -82,7 +91,7 @@ services:
   # Creates the media bucket once MinIO is ready, opens the photograph prefix to
   # anonymous reads, then exits.
   minio-init:
-    image: minio/mc:RELEASE.2024-11-21T17-21-54Z
+    image: cgr.dev/chainguard/minio@sha256:4cf4831a2bbcf13ddca09c1cbcc9faff716dd3c4247e0babc32864b8ee8e0034
     depends_on:
       minio:
         condition: service_healthy
