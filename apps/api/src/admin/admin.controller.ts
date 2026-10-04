@@ -30,6 +30,7 @@ import { ReviewService } from '../reviews/review.service';
 import { ReconciliationService } from './reconciliation.service';
 import { PayoutBatchService } from './payout-batch.service';
 import { ResourceService } from '../resources/resource.service';
+import { SessionRevocationService } from '../auth/session-revocation.service';
 
 /**
  * The back-office.
@@ -119,6 +120,7 @@ export class AdminController {
     private readonly disputes: DisputeService,
     private readonly payoutBatches: PayoutBatchService,
     private readonly resources: ResourceService,
+    private readonly sessions: SessionRevocationService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -296,7 +298,7 @@ export class AdminController {
 
     if (!before) throw ApiException.notFound('Hotel');
 
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       await tx.update(hotels).set({ status: body.status }).where(eq(hotels.id, hotelId));
 
       await tx.insert(auditLog).values({
@@ -310,6 +312,20 @@ export class AdminController {
 
       return { hotelId, status: body.status };
     });
+
+    // A suspended desk stops now, not when its staff next sign in. Every
+    // receptionist's session is ended; a reinstated one lifts the denylist so
+    // the desk is not locked out for the remaining minutes of it.
+    const staff = await this.db.execute<{ id: string }>(sql`
+      SELECT id FROM hotel_users WHERE hotel_id = ${hotelId}
+    `);
+
+    for (const member of staff) {
+      if (body.status === 'SUSPENDED') await this.sessions.endAllSessions(member.id);
+      else await this.sessions.clear(member.id);
+    }
+
+    return result;
   }
 
   @Post('hotels/:id/billing')
@@ -382,7 +398,7 @@ export class AdminController {
 
     if (!before) throw ApiException.notFound('Operator');
 
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       await tx.update(operators).set({ status }).where(eq(operators.id, operatorId));
 
       // Written inside the same transaction as the change. An audit entry that
@@ -399,6 +415,13 @@ export class AdminController {
 
       return { operatorId, status };
     });
+
+    // A refusal suspends the account, and a suspended account must stop
+    // working now — not keep renewing its session for as long as it likes.
+    if (status === 'SUSPENDED') await this.sessions.endAllSessions(operatorId);
+    else await this.sessions.clear(operatorId);
+
+    return result;
   }
 
   @Get('compliance/alerts')

@@ -28,6 +28,26 @@ function fakeRedis() {
   return {
     store,
     get: vi.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
+    getdel: vi.fn((key: string) => {
+      const value = store.get(key) ?? null;
+      store.delete(key);
+      return Promise.resolve(value);
+    }),
+    sadd: vi.fn((key: string, member: string) => {
+      const set = new Set<string>(JSON.parse(store.get(key) ?? '[]') as string[]);
+      set.add(member);
+      store.set(key, JSON.stringify([...set]));
+      return Promise.resolve(1);
+    }),
+    srem: vi.fn((key: string, member: string) => {
+      const set = new Set<string>(JSON.parse(store.get(key) ?? '[]') as string[]);
+      const removed = set.delete(member) ? 1 : 0;
+      store.set(key, JSON.stringify([...set]));
+      return Promise.resolve(removed);
+    }),
+    smembers: vi.fn((key: string) =>
+      Promise.resolve(JSON.parse(store.get(key) ?? '[]') as string[]),
+    ),
     set: vi.fn((key: string, value: string) => {
       store.set(key, value);
       return Promise.resolve('OK');
@@ -276,6 +296,34 @@ describe('TokenService', () => {
 
     await tokens.revoke(session.refreshToken);
 
+    await expect(tokens.rotate(session.refreshToken)).resolves.toBeNull();
+  });
+
+  it('revokes every session of one principal and leaves the others alone', async () => {
+    const phone = await tokens.issue(claims);
+    const laptop = await tokens.issue(claims);
+    const colleague = await tokens.issue({
+      ...claims,
+      sub: '77777777-7777-4777-8777-777777777777',
+    });
+
+    await expect(tokens.revokeAllFor(claims.sub)).resolves.toBe(2);
+
+    await expect(tokens.rotate(phone.refreshToken)).resolves.toBeNull();
+    await expect(tokens.rotate(laptop.refreshToken)).resolves.toBeNull();
+    await expect(tokens.rotate(colleague.refreshToken)).resolves.not.toBeNull();
+  });
+
+  it('refuses to renew the session of an account suspended since sign-in', async () => {
+    // Renewal used to trust the claims stored beside the refresh token, so a
+    // suspended account renewed every fifteen minutes for as long as it liked.
+    const suspended = new TokenService(jwt, redis, {
+      isActive: () => Promise.resolve(false),
+    } as never);
+    const session = await suspended.issue(claims);
+
+    await expect(suspended.rotate(session.refreshToken)).resolves.toBeNull();
+    // And the token is spent, not left for another try.
     await expect(tokens.rotate(session.refreshToken)).resolves.toBeNull();
   });
 });

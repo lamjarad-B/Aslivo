@@ -100,12 +100,17 @@ export class ConciergeController {
         id: hotels.id,
         rebateRateBps: hotels.rebateRateBps,
         billingModel: hotels.billingModel,
+        status: hotels.status,
       })
       .from(hotels)
       .where(eq(hotels.id, hotelId))
       .limit(1);
 
     if (!hotel) throw ApiException.notFound('Hotel');
+
+    // Checked here as well as at sign-in: a desk suspended mid-shift still
+    // holds a token, and a booking is the one thing it must not be able to do.
+    if (hotel.status !== 'ACTIVE') throw ApiException.forbidden();
 
     // Seats first, and through the same locked path the traveller site uses.
     // A desk booking that skipped the advisory lock would be the one that

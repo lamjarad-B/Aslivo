@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type Redis from 'ioredis';
 import { REDIS } from '../redis/redis.module';
+import { TokenService } from './token.service';
 
 /**
  * Cuts off a session before its access token expires.
@@ -28,7 +29,23 @@ export class SessionRevocationService {
    */
   private static readonly TTL_SECONDS = 20 * 60;
 
-  constructor(@Inject(REDIS) private readonly redis: Redis) {}
+  constructor(
+    @Inject(REDIS) private readonly redis: Redis,
+    @Optional() private readonly tokens?: TokenService,
+  ) {}
+
+  /**
+   * Ends every session of a principal, now.
+   *
+   * Both halves, because each covers what the other cannot: the denylist stops
+   * the access token already in hand, and revoking the refresh tokens stops the
+   * next renewal. This existed in pieces and nothing ever called it — an
+   * account suspended for cause went on working.
+   */
+  async endAllSessions(principalId: string): Promise<void> {
+    await this.revoke(principalId);
+    await this.tokens?.revokeAllFor(principalId);
+  }
 
   private key(principalId: string): string {
     return `session:revoked:${principalId}`;

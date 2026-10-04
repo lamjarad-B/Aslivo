@@ -6,6 +6,7 @@ import { TotpService } from './totp.service';
 import { OtpService } from './otp.service';
 import { TokenService } from './token.service';
 import { SessionRevocationService } from './session-revocation.service';
+import { PrincipalStatusService } from './principal-status.service';
 import { RateLimitService } from './rate-limit.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
@@ -47,6 +48,7 @@ import { AuthController } from './auth.controller';
     OtpService,
     TokenService,
     SessionRevocationService,
+    PrincipalStatusService,
     {
       provide: OTP_SENDER,
       // Real SMTP, locally as well: Mailpit holds what it receives, so a
