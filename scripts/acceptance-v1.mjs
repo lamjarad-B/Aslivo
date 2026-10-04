@@ -78,8 +78,8 @@ async function seedFixture() {
   const pinHash = await hashPin(PIN);
 
   const [operator] = await sql`
-    INSERT INTO operators (legal_name, contact_name, phone, city, status, verified_at)
-    VALUES (${`Acceptance Operator ${RUN}`}, 'Recette', ${`+2126${RUN.slice(-8).padStart(8, '0')}`},
+    INSERT INTO operators (email, legal_name, contact_name, phone, city, status, verified_at)
+    VALUES (gen_random_uuid()::text || '@example.invalid', ${`Acceptance Operator ${RUN}`}, 'Recette', ${`+2126${RUN.slice(-8).padStart(8, '0')}`},
             'Marrakech', 'VERIFIED', now())
     RETURNING id
   `;

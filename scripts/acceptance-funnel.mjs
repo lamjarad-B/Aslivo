@@ -65,8 +65,8 @@ const check = (label, condition, detail = '') => {
 
 async function seedExperience(label, priceAdultCents, city, slots) {
   const [operator] = await sql`
-    INSERT INTO operators (legal_name, contact_name, phone, city, status, verified_at)
-    VALUES (${`Funnel ${label} ${RUN}`}, 'Recette',
+    INSERT INTO operators (email, legal_name, contact_name, phone, city, status, verified_at)
+    VALUES (gen_random_uuid()::text || '@example.invalid', ${`Funnel ${label} ${RUN}`}, 'Recette',
             ${`+2127${label.charCodeAt(0)}${RUN.slice(-7).padStart(7, '0')}`},
             ${city}, 'VERIFIED', now())
     RETURNING id
