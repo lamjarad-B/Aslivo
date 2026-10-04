@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voucherShortCodeSchema } from './disputes';
 
 /**
  * Reviews.
@@ -32,6 +33,9 @@ export const reviewSubmissionSchema = z.object({
     .min(8)
     .max(64)
     .regex(/^[A-Z0-9-]+$/i, 'Référence de bon attendue'),
+
+  /** The six-digit code beside it on the voucher: the reference alone is countable. */
+  shortCode: voucherShortCodeSchema,
 
   rating: mark,
 

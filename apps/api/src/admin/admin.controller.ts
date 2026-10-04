@@ -1011,10 +1011,24 @@ export class AdminController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Moves a dispute between working states' })
   async changeDisputeStatus(
+    @Principal() principal: AccessTokenClaims,
     @Param('id') disputeId: string,
     @Body(new ZodValidationPipe(disputeStatusChangeSchema)) body: DisputeStatusChange,
   ) {
-    return this.disputes.changeStatus(disputeId, body.status);
+    const outcome = await this.disputes.changeStatus(disputeId, body.status);
+
+    // Every other back-office action on a dispute was audited; this one moved
+    // its deadline-relevant state without leaving a trace of who did it.
+    await this.db.insert(auditLog).values({
+      actorId: principal.sub,
+      actorType: 'ADMIN',
+      action: 'DISPUTE_STATUS_CHANGED',
+      entityType: 'dispute',
+      entityId: disputeId,
+      diff: { status: body.status },
+    });
+
+    return outcome;
   }
 
   @Post('disputes/:id/resolution')

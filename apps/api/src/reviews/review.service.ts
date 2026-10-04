@@ -68,7 +68,13 @@ export class ReviewService {
       })
       .from(bookings)
       .leftJoin(vouchers, eq(vouchers.bookingId, bookings.id))
-      .where(eq(bookings.reference, input.bookingReference.toUpperCase()))
+      .where(
+        and(
+          eq(bookings.reference, input.bookingReference.toUpperCase()),
+          // The pair, never the reference alone: references come from a sequence.
+          eq(vouchers.shortCode, input.shortCode),
+        ),
+      )
       .limit(1);
 
     // One answer for an unknown reference and for an ineligible one would be

@@ -58,10 +58,13 @@ const COPY: Record<TravellerLocale, Copy> = {
 export function ReviewForm({
   apiUrl,
   bookingReference,
+  shortCode,
   locale,
 }: {
   apiUrl: string;
   bookingReference: string;
+  /** The voucher's six-digit code: the reference alone authorises nothing. */
+  shortCode: string;
   locale: TravellerLocale;
 }) {
   const copy = COPY[locale];
@@ -96,6 +99,7 @@ export function ReviewForm({
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({
                   bookingReference,
+                  shortCode,
                   rating,
                   ...(title.trim() ? { title: title.trim() } : {}),
                   ...(body.trim() ? { body: body.trim() } : {}),

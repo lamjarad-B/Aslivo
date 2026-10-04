@@ -233,6 +233,7 @@ export default async function VoucherPage({
         <ReviewForm
           apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
           bookingReference={voucher.reference}
+          shortCode={voucher.shortCode}
           locale={locale}
         />
       ) : null}

@@ -6,7 +6,10 @@ import {
   disputeEvidence,
   disputeMessages,
   disputes,
+  availabilitySlots,
+  experiences,
   incidents,
+  vouchers,
 } from '@aslivo/database';
 import {
   PLATFORM_ENTITY_ID,
@@ -79,7 +82,7 @@ export class DisputeService {
     openedBy: 'CUSTOMER' | 'OPERATOR' | 'ADMIN' | 'HOTEL',
     now = new Date(),
   ): Promise<{ id: string; resolutionDueAt: Date }> {
-    const booking = await this.bookingByReference(input.bookingReference);
+    const booking = await this.bookingByReference(input.bookingReference, input.shortCode);
 
     const due = resolutionDueAt(now, input.reason as DisputeReason);
 
@@ -129,7 +132,8 @@ export class DisputeService {
     authorId: string | null,
     internal: boolean,
   ): Promise<{ id: string }> {
-    await this.requireDispute(disputeId);
+    const dispute = await this.requireDispute(disputeId);
+    this.assertParty(dispute, authorType, authorId);
 
     const [created] = await this.db
       .insert(disputeMessages)
@@ -143,8 +147,10 @@ export class DisputeService {
     disputeId: string,
     input: DisputeEvidenceInput,
     uploadedBy: 'CUSTOMER' | 'OPERATOR' | 'ADMIN',
+    uploaderId: string | null = null,
   ): Promise<{ id: string }> {
-    await this.requireDispute(disputeId);
+    const dispute = await this.requireDispute(disputeId);
+    this.assertParty(dispute, uploadedBy, uploaderId);
 
     const [created] = await this.db
       .insert(disputeEvidence)
@@ -473,15 +479,46 @@ export class DisputeService {
    * lost.
    */
   async reportIncident(
-    input: IncidentReport,
+    input: IncidentReport & { shortCode?: string },
     reportedBy: 'OPERATOR' | 'CUSTOMER' | 'HOTEL' | 'ADMIN',
     reporterId: string | null,
     operatorIdHint?: string,
     now = new Date(),
   ): Promise<{ id: string; escalated: boolean }> {
+    // A traveller proves the booking with the pair on their voucher; anyone
+    // else reaching this without an account would be walking the sequence.
+    if (reportedBy === 'CUSTOMER' && (!input.bookingReference || !input.shortCode)) {
+      throw ApiException.notFound('Booking');
+    }
+
     const booking = input.bookingReference
-      ? await this.bookingByReference(input.bookingReference)
+      ? await this.bookingByReference(input.bookingReference, input.shortCode)
       : null;
+
+    // An operator reports on their own departures. Accepted against any
+    // reference, it let one operator file incidents — and, at CRITICAL, wake
+    // somebody up — against a competitor's bookings.
+    if (reportedBy === 'OPERATOR') {
+      if (booking && booking.operatorId !== operatorIdHint) {
+        throw ApiException.notFound('Booking');
+      }
+
+      if (!booking && input.slotId) {
+        const [owned] = await this.db
+          .select({ id: availabilitySlots.id })
+          .from(availabilitySlots)
+          .innerJoin(experiences, eq(experiences.id, availabilitySlots.experienceId))
+          .where(
+            and(
+              eq(availabilitySlots.id, input.slotId),
+              eq(experiences.operatorId, operatorIdHint ?? ''),
+            ),
+          )
+          .limit(1);
+
+        if (!owned) throw ApiException.notFound('Departure');
+      }
+    }
 
     const operatorId = booking?.operatorId ?? operatorIdHint;
 
@@ -536,7 +573,15 @@ export class DisputeService {
 
   // ---------------------------------------------------------------------------
 
-  private async bookingByReference(reference: string) {
+  /**
+   * A booking by its voucher reference.
+   *
+   * With `shortCode`, only the pair printed on the voucher matches — the form a
+   * traveller must use, since a reference alone comes from a countable
+   * sequence. Without it, for an authenticated operator whose ownership is
+   * checked by the caller.
+   */
+  private async bookingByReference(reference: string, shortCode?: string) {
     const [booking] = await this.db
       .select({
         id: bookings.id,
@@ -544,12 +589,35 @@ export class DisputeService {
         customerId: bookings.customerId,
       })
       .from(bookings)
-      .where(eq(bookings.reference, reference.toUpperCase()))
+      .leftJoin(vouchers, eq(vouchers.bookingId, bookings.id))
+      .where(
+        and(
+          eq(bookings.reference, reference.toUpperCase()),
+          shortCode === undefined ? undefined : eq(vouchers.shortCode, shortCode),
+        ),
+      )
       .limit(1);
 
     if (!booking) throw ApiException.notFound('Booking');
 
     return booking;
+  }
+
+  /**
+   * An operator may write only on disputes about their own bookings.
+   *
+   * Without this any operator could post messages and evidence into a
+   * competitor's dispute. Answered as "not found" rather than "forbidden", so
+   * the ids of other operators' disputes cannot be confirmed either.
+   */
+  private assertParty(
+    dispute: { operatorId: string },
+    actorType: 'CUSTOMER' | 'OPERATOR' | 'ADMIN',
+    actorId: string | null,
+  ): void {
+    if (actorType === 'OPERATOR' && dispute.operatorId !== actorId) {
+      throw ApiException.notFound('Dispute');
+    }
   }
 
   private async requireDispute(disputeId: string) {

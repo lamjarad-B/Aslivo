@@ -5,11 +5,13 @@ import {
   disputeMessageSchema,
   disputeOpenSchema,
   incidentReportSchema,
+  travellerIncidentReportSchema,
   type AccessTokenClaims,
   type DisputeEvidenceInput,
   type DisputeMessageInput,
   type DisputeOpen,
   type IncidentReport,
+  type TravellerIncidentReport,
 } from '@aslivo/contracts';
 import { ClientIp } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -83,7 +85,12 @@ export class DisputeController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(disputeEvidenceSchema)) body: DisputeEvidenceInput,
   ) {
-    return this.disputes.addEvidence(id, body, principal.typ === 'ADMIN' ? 'ADMIN' : 'OPERATOR');
+    return this.disputes.addEvidence(
+      id,
+      body,
+      principal.typ === 'ADMIN' ? 'ADMIN' : 'OPERATOR',
+      principal.sub,
+    );
   }
 
   @ApiBearerAuth()
@@ -126,7 +133,7 @@ export class IncidentController {
   @HttpCode(201)
   @ApiOperation({ summary: 'A traveller reports an incident against their booking' })
   async reportAsTraveller(
-    @Body(new ZodValidationPipe(incidentReportSchema)) body: IncidentReport,
+    @Body(new ZodValidationPipe(travellerIncidentReportSchema)) body: TravellerIncidentReport,
     @ClientIp() clientIp: string,
   ) {
     await this.rateLimit.consume('incident-report', clientIp, RATE_LIMITS.incidentReport);

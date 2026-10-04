@@ -27,8 +27,23 @@ const bookingReference = z
   .max(64)
   .regex(/^[A-Z0-9-]+$/i, 'Référence de bon attendue');
 
+/**
+ * The six-digit code printed beside the reference on the voucher.
+ *
+ * Required on every route a traveller reaches with their voucher. The
+ * reference comes from a sequence so support can take it over the phone, which
+ * means anyone can count through it: accepted alone, it let a stranger post a
+ * one-star review on a competitor's departures or open disputes that freeze
+ * their payouts. The pair is what the traveller was actually given.
+ */
+export const voucherShortCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'Code à six chiffres attendu');
+
 export const disputeOpenSchema = z.object({
   bookingReference,
+  shortCode: voucherShortCodeSchema,
   reason: disputeReasonSchema,
   /**
    * Long enough to be investigable.
@@ -86,3 +101,13 @@ export const incidentReportSchema = z.object({
   description: z.string().trim().min(10, 'Décrivez l’incident').max(4000),
 });
 export type IncidentReport = z.infer<typeof incidentReportSchema>;
+
+/**
+ * A traveller's incident: always against their own booking, proved by the pair
+ * on their voucher. An operator reports against a departure they run instead.
+ */
+export const travellerIncidentReportSchema = incidentReportSchema.extend({
+  bookingReference,
+  shortCode: voucherShortCodeSchema,
+});
+export type TravellerIncidentReport = z.infer<typeof travellerIncidentReportSchema>;
