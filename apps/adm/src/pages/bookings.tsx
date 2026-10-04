@@ -236,6 +236,116 @@ export function BookingsPage() {
           ) : null}
         </div>
       ) : null}
+
+      <UnscannedBookings />
     </section>
+  );
+}
+
+interface UnscannedRow {
+  bookingId: string;
+  reference: string;
+  startsAt: string;
+  experienceTitle: string;
+  operatorName: string;
+  operatorPhone: string | null;
+  customerName: string;
+  pax: number;
+}
+
+/**
+ * Paid bookings whose departure ended with nobody checked in.
+ *
+ * The payout follows the scan, so each of these is an operator who will not be
+ * paid — or a traveller who never came — until somebody decides which. The
+ * decision is taken after calling the operator, and its reason is required:
+ * it is what the operator and the audit log will read later.
+ */
+function UnscannedBookings() {
+  const queryClient = useQueryClient();
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+
+  const list = useQuery({
+    queryKey: ['bookings', 'unscanned'],
+    queryFn: () => api<UnscannedRow[]>('/admin/bookings/unscanned'),
+  });
+
+  const settle = useMutation({
+    mutationFn: (input: { id: string; outcome: 'EXECUTED' | 'NO_SHOW'; reason: string }) =>
+      api(`/admin/bookings/${input.id}/execution`, {
+        method: 'POST',
+        body: { outcome: input.outcome, reason: input.reason },
+      }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['bookings', 'unscanned'] }),
+  });
+
+  return (
+    <>
+      <h3>Départs passés jamais pointés</h3>
+      <p className="muted">
+        Réservations payées dont le départ est terminé depuis plus de 48 h sans pointage.
+        L’opérateur n’est pas réglé tant qu’elles ne sont pas tranchées : appelez-le, puis notez ce
+        qui s’est passé.
+      </p>
+
+      {list.isPending ? <p role="status">Chargement…</p> : null}
+      {list.data?.length === 0 ? <p>Aucune réservation en attente.</p> : null}
+
+      <ul className="findings">
+        {(list.data ?? []).map((row) => {
+          const reason = reasons[row.bookingId] ?? '';
+          const ready = reason.trim().length >= 10 && !settle.isPending;
+
+          return (
+            <li key={row.bookingId}>
+              <strong>
+                {row.reference} · {row.experienceTitle}
+              </strong>
+              <span className="muted">
+                {row.startsAt.slice(0, 16).replace('T', ' ')} · {row.customerName} ×{row.pax}
+              </span>
+              <span className="muted">
+                {row.operatorName}
+                {row.operatorPhone ? ` · ${row.operatorPhone}` : ''}
+              </span>
+
+              <label htmlFor={`unscanned-${row.bookingId}`}>Ce que l’opérateur a confirmé</label>
+              <input
+                id={`unscanned-${row.bookingId}`}
+                value={reason}
+                minLength={10}
+                onChange={(event) =>
+                  setReasons((current) => ({ ...current, [row.bookingId]: event.target.value }))
+                }
+              />
+
+              <span className="actions">
+                <button
+                  type="button"
+                  disabled={!ready}
+                  onClick={() => settle.mutate({ id: row.bookingId, outcome: 'EXECUTED', reason })}
+                >
+                  Prestation effectuée
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={!ready}
+                  onClick={() => settle.mutate({ id: row.bookingId, outcome: 'NO_SHOW', reason })}
+                >
+                  Client absent
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {settle.isError ? (
+        <p role="alert" className="error">
+          La décision n’a pas pu être enregistrée.
+        </p>
+      ) : null}
+    </>
   );
 }

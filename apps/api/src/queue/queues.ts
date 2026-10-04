@@ -34,6 +34,7 @@ export const JOB_NAMES = {
   prearrivalPurge: 'prearrival-purge',
   cashReconciliation: 'cash-reconciliation',
   generateMediaVariants: 'generate-media-variants',
+  unscannedSweep: 'unscanned-sweep',
 } as const;
 
 /**
@@ -111,6 +112,15 @@ export const SCHEDULES = [
     // scanned and their guides have got back to signal. Running it in the
     // evening would raise every departure still out on the road.
     pattern: '0 4 * * *',
+    timezone: 'Africa/Casablanca',
+  },
+  {
+    queue: QUEUE_NAMES.inventory,
+    name: JOB_NAMES.unscannedSweep,
+    jobId: 'inventory:unscanned-sweep',
+    // 07:00 Africa/Casablanca, once the night's sweeps are done and someone is
+    // at a desk to pick up the phone to the operators it names.
+    pattern: '0 7 * * *',
     timezone: 'Africa/Casablanca',
   },
 ] as const;

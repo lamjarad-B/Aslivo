@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { HoldReaperJob } from './hold-reaper.job';
+import { UnscannedSweepJob } from './unscanned-sweep.job';
 
 /**
  * Inventory: seat holds and their release.
@@ -9,7 +10,7 @@ import { HoldReaperJob } from './hold-reaper.job';
  * waiting for wall-clock time to pass.
  */
 @Module({
-  providers: [HoldReaperJob],
-  exports: [HoldReaperJob],
+  providers: [HoldReaperJob, UnscannedSweepJob],
+  exports: [HoldReaperJob, UnscannedSweepJob],
 })
 export class InventoryModule {}

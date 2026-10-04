@@ -9,6 +9,7 @@ import { PinoLoggerService } from './common';
 import { WorkerModule } from './worker.module';
 import { ComplianceJob } from './compliance/compliance.job';
 import { HoldReaperJob } from './inventory/hold-reaper.job';
+import { UnscannedSweepJob } from './inventory/unscanned-sweep.job';
 import { ReminderJob } from './notifications/reminder.job';
 import { PrearrivalService } from './hotel-network/prearrival.service';
 import { CashReconciliationJob } from './admin/cash-reconciliation.job';
@@ -84,6 +85,7 @@ async function bootstrap(): Promise<void> {
   const prearrival = app.get(PrearrivalService);
   const cash = app.get(CashReconciliationJob);
   const mediaVariants = app.get(MediaVariantsJob);
+  const unscanned = app.get(UnscannedSweepJob);
 
   const connection = new IORedis(env.REDIS_URL, {
     // BullMQ requires this to be null: it blocks on commands by design.
@@ -101,6 +103,8 @@ async function bootstrap(): Promise<void> {
     // Settles the cash collections that agree with the scan and the ledger, so
     // the queue a person opens holds only the ones that do not (EF-211b).
     [JOB_NAMES.cashReconciliation]: () => cash.run(),
+    // Paid bookings whose departure ended without a check-in: unpaid operators otherwise.
+    [JOB_NAMES.unscannedSweep]: () => unscanned.run(),
     // Enqueued on confirmation rather than scheduled: it is about one booking,
     // and the traveller is waiting for it.
     [JOB_NAMES.renderVoucherPdf]: (job) =>

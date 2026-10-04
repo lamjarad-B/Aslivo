@@ -10,6 +10,7 @@ import { AllowPrincipals, RequireRoles } from '../auth/decorators/roles.decorato
 import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
 import { CancellationService } from '../checkout/cancellation.service';
+import { UNSCANNED_GRACE_HOURS } from '../inventory/unscanned-sweep.job';
 
 /**
  * Booking search, and the one action support needs on top of it: cancel and
@@ -28,6 +29,12 @@ const searchSchema = z.object({
 
 const cancelSchema = z.object({
   reason: z.string().trim().min(4).max(1000),
+});
+
+/** Required reason: it records what the phone call established, for the operator and for audit. */
+const executionSchema = z.object({
+  outcome: z.enum(['EXECUTED', 'NO_SHOW']),
+  reason: z.string().trim().min(10).max(1000),
 });
 
 export interface BookingSearchRow {
@@ -181,6 +188,113 @@ export class BookingAdminController {
       shortCode: booking.short_code,
       scannedAt: booking.scanned_at,
     };
+  }
+
+  @Get('unscanned')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'Paid bookings whose departure ended without a check-in' })
+  async unscanned() {
+    const rows = await this.db.execute<{
+      booking_id: string;
+      reference: string;
+      starts_at: string;
+      experience_title: string;
+      operator_name: string;
+      operator_phone: string | null;
+      customer_name: string;
+      pax: number;
+    }>(sql`
+      SELECT b.id AS booking_id, b.reference, s.starts_at::text AS starts_at,
+             coalesce(i.title, e.slug) AS experience_title,
+             o.legal_name AS operator_name, o.phone AS operator_phone,
+             c.full_name AS customer_name, (b.pax_adult + b.pax_child) AS pax
+      FROM bookings b
+      JOIN availability_slots s ON s.id = b.slot_id
+      JOIN experiences e ON e.id = b.experience_id
+      JOIN operators o ON o.id = b.operator_id
+      JOIN customers c ON c.id = b.customer_id
+      LEFT JOIN experience_i18n i ON i.experience_id = e.id AND i.lang = 'fr'
+      WHERE b.status = 'CONFIRMED'
+        AND s.starts_at + make_interval(mins => e.duration_minutes)
+            < now() - make_interval(hours => ${UNSCANNED_GRACE_HOURS})
+      -- Oldest first: the operator waiting longest for their money.
+      ORDER BY s.starts_at
+      LIMIT 200
+    `);
+
+    return rows.map((row) => ({
+      bookingId: row.booking_id,
+      reference: row.reference,
+      startsAt: row.starts_at,
+      experienceTitle: row.experience_title,
+      operatorName: row.operator_name,
+      operatorPhone: row.operator_phone,
+      customerName: row.customer_name,
+      pax: Number(row.pax),
+    }));
+  }
+
+  /**
+   * Settles a past booking nobody checked in, after a phone call.
+   *
+   * `EXECUTED` records the scan the guide could not make, with the method
+   * `MANUAL_ADMIN` the schema has reserved for exactly this, so the payout
+   * follows. `NO_SHOW` records that the traveller never came. Only for a
+   * departure that has started: settling one still to come would pay for a
+   * trip that has not happened.
+   */
+  @Post(':id/execution')
+  @RequireRoles('ADMIN', 'OPS')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Records a past departure as run or as a no-show, by hand' })
+  async settleExecution(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') bookingId: string,
+    @Body(new ZodValidationPipe(executionSchema)) body: z.infer<typeof executionSchema>,
+  ) {
+    return this.db.transaction(async (tx) => {
+      const updated = await tx.execute<{ id: string }>(sql`
+        UPDATE bookings b
+        SET status = ${body.outcome}::booking_status,
+            executed_at = CASE WHEN ${body.outcome} = 'EXECUTED' THEN now() ELSE executed_at END,
+            updated_at = now()
+        FROM availability_slots s
+        WHERE b.id = ${bookingId} AND s.id = b.slot_id
+          AND b.status = 'CONFIRMED' AND s.starts_at < now()
+        RETURNING b.id
+      `);
+
+      if (updated.length === 0) {
+        throw ApiException.conflict(
+          'Seule une réservation confirmée dont le départ a eu lieu peut être tranchée ici.',
+        );
+      }
+
+      if (body.outcome === 'EXECUTED') {
+        await tx.execute(sql`
+          UPDATE vouchers
+          SET scanned_at = now(), scanned_by = ${principal.sub}, scan_method = 'MANUAL_ADMIN'
+          WHERE booking_id = ${bookingId} AND scanned_at IS NULL
+        `);
+      }
+
+      await tx.execute(sql`
+        INSERT INTO booking_events (booking_id, from_status, to_status, actor_type, actor_id, reason)
+        VALUES (${bookingId}, 'CONFIRMED', ${body.outcome}::booking_status, 'ADMIN',
+                ${principal.sub}, ${body.reason})
+      `);
+
+      await tx.insert(auditLog).values({
+        actorId: principal.sub,
+        actorType: 'ADMIN',
+        action: body.outcome === 'EXECUTED' ? 'BOOKING_EXECUTED_MANUAL' : 'BOOKING_NO_SHOW_MANUAL',
+        entityType: 'booking',
+        entityId: bookingId,
+        diff: { reason: body.reason },
+      });
+
+      return { bookingId, status: body.outcome };
+    });
   }
 
   @Post(':id/cancel')
