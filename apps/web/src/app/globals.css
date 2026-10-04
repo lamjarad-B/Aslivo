@@ -3876,3 +3876,11 @@ main.wide {
   gap: 0.5rem;
   max-width: 28rem;
 }
+
+/* Report a problem (voucher page) ------------------------------------------- */
+
+.report-problem form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 36rem;
+}

@@ -6,6 +6,7 @@ import { fetchVoucher, formatDeparture, formatDuration } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { messages } from '@/lib/site';
 import { ReviewForm } from '@/components/review-form';
+import { ReportProblem } from '@/components/report-problem';
 import { ChangeDate } from '@/components/change-date';
 import { PrintButton } from '@/components/print-button';
 
@@ -244,6 +245,13 @@ export default async function VoucherPage({
           locale={locale}
         />
       ) : null}
+
+      <ReportProblem
+        apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+        bookingReference={voucher.reference}
+        shortCode={voucher.shortCode}
+        locale={locale}
+      />
     </main>
   );
 }
