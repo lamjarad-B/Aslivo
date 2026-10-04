@@ -13,10 +13,8 @@ import {
 import {
   AvailabilityRepository,
   LedgerRepository,
-  availabilitySlots,
   bookings,
   customers,
-  experiences,
   hotels,
   orders,
 } from '@aslivo/database';
@@ -36,6 +34,7 @@ import { JobDispatcher } from '../queue/job-dispatcher.service';
 import { CashReconciliationJob } from '../admin/cash-reconciliation.job';
 import { InvoicingService } from '../payments/invoicing.service';
 import { VoucherDeliveryJob } from '../voucher/voucher-delivery.job';
+import { CheckoutPricingService } from '../checkout/pricing.service';
 import { ConciergeService } from './concierge.service';
 
 /**
@@ -64,6 +63,7 @@ export class ConciergeController {
     private readonly cash: CashReconciliationJob,
     private readonly invoicing: InvoicingService,
     private readonly voucherDelivery: VoucherDeliveryJob,
+    private readonly pricing: CheckoutPricingService,
   ) {
     this.availability = new AvailabilityRepository(db);
     this.ledger = new LedgerRepository(db);
@@ -93,7 +93,6 @@ export class ConciergeController {
     @Body(new ZodValidationPipe(conciergeBookingSchema)) body: ConciergeBooking,
   ) {
     const hotelId = requireHotel(principal);
-    const pax = body.paxAdult + body.paxChild;
 
     const [hotel] = await this.db
       .select({
@@ -112,6 +111,33 @@ export class ConciergeController {
     // holds a token, and a booking is the one thing it must not be able to do.
     if (hotel.status !== 'ACTIVE') throw ApiException.forbidden();
 
+    // Priced by the same engine as the website, before anything is held.
+    //
+    // The desk used to compute `adult price × (adults + children)` from one
+    // pricing rule: children paid the adult fare, a per-group or tiered
+    // experience was multiplied per head, and seasonal surcharges and the
+    // resident fare never applied — so the same departure cost something
+    // different depending on which door the guest came through. The engine
+    // also refuses a departure that is closed, past, or whose experience is no
+    // longer ACTIVE: the desk could otherwise sell an experience the
+    // compliance sweep had withdrawn for an expired insurance certificate.
+    const priced = await this.pricing.price({
+      lines: [
+        {
+          slotId: body.slotId,
+          adults: body.paxAdult,
+          children: body.paxChild,
+          infants: body.paxInfant,
+          private: false,
+        },
+      ],
+      isResident: body.guest.isResident,
+    });
+
+    const line = priced.lines[0]!;
+    const pax = line.pax;
+    const grossAmountCents = line.grossAmountCents;
+
     // Seats first, and through the same locked path the traveller site uses.
     // A desk booking that skipped the advisory lock would be the one that
     // oversells a departure, and it would do it at the moment a guest is
@@ -127,26 +153,7 @@ export class ConciergeController {
 
     try {
       const booked = await this.db.transaction(async (tx) => {
-        const [slot] = await tx
-          .select({
-            experienceId: availabilitySlots.experienceId,
-            operatorId: experiences.operatorId,
-            priceAdultCents: sql<string>`(
-              SELECT pr.price_adult_cents FROM pricing_rules pr
-              WHERE pr.experience_id = ${experiences.id} AND pr.audience = 'STANDARD'
-                AND (pr.valid_from IS NULL OR pr.valid_from <= (${availabilitySlots.startsAt} AT TIME ZONE 'Africa/Casablanca')::date)
-                AND (pr.valid_to   IS NULL OR pr.valid_to   >= (${availabilitySlots.startsAt} AT TIME ZONE 'Africa/Casablanca')::date)
-              ORDER BY pr.priority DESC LIMIT 1
-            )`.as('price_adult_cents'),
-          })
-          .from(availabilitySlots)
-          .innerJoin(experiences, eq(experiences.id, availabilitySlots.experienceId))
-          .where(eq(availabilitySlots.id, body.slotId))
-          .limit(1);
-
-        if (!slot?.priceAdultCents) throw ApiException.notFound('Departure');
-
-        const grossAmountCents = Number(slot.priceAdultCents) * pax;
+        const slot = { experienceId: line.experienceId, operatorId: line.operatorId };
 
         // RG-163, checked against the price the API resolved and never against
         // a total the client sent. A desk that could decide for itself whether
@@ -258,7 +265,8 @@ export class ConciergeController {
             commissionCents: commission.commissionCents,
             hotelCommissionCents: commission.hotelCommissionCents,
             operatorAmountCents: commission.operatorAmountCents,
-            priceBreakdown: { unitAdultCents: Number(slot.priceAdultCents), pax },
+            // The resolved quote, frozen, in the same shape the website stores.
+            priceBreakdown: { quote: line.breakdown, surcharge: line.surcharge, discountCents: 0 },
             ...(body.guarantee
               ? {
                   guaranteeKind: body.guarantee.kind,
