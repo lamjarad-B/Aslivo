@@ -36,6 +36,8 @@ import type {
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
 import { RefundService } from '../payments/refund.service';
+import { ALERT_SINK } from '../alerts/alerts.module';
+import type { AlertSink } from '@aslivo/integrations';
 
 /**
  * Disputes and incidents.
@@ -65,6 +67,7 @@ export class DisputeService {
     // Optional so the service can be exercised on its own against a database;
     // in the application it is always present.
     @Optional() private readonly refunds?: RefundService,
+    @Optional() @Inject(ALERT_SINK) private readonly alerts?: AlertSink,
   ) {
     this.ledger = new LedgerRepository(db);
   }
@@ -554,6 +557,21 @@ export class DisputeService {
         { incidentId: created!.id, severity: input.severity, reportedBy },
         'Incident escalated',
       );
+
+      // A log line is read the next morning, if at all. An escalated incident
+      // is somebody's safety at a meeting point now, so it goes where a person
+      // is woken up (the protocol for serious incidents, EF-275).
+      void this.alerts?.report({
+        severity: input.severity === 'CRITICAL' ? 'FATAL' : 'ERROR',
+        title: `Incident ${input.severity} signalé`,
+        detail: input.description.slice(0, 500),
+        context: {
+          incidentId: created!.id,
+          operatorId,
+          bookingId: booking?.id ?? null,
+          reportedBy,
+        },
+      });
     }
 
     return { id: created!.id, escalated };

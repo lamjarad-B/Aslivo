@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { bookings, reviews, vouchers } from '@aslivo/database';
 import {
@@ -15,6 +15,8 @@ import {
 import type { ReviewSubmission } from '@aslivo/contracts';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
+import { ALERT_SINK } from '../alerts/alerts.module';
+import type { AlertSink } from '@aslivo/integrations';
 
 /**
  * Reviews.
@@ -41,7 +43,10 @@ const REFUSAL_MESSAGES: Record<string, string> = {
 export class ReviewService {
   private readonly logger = new Logger(ReviewService.name);
 
-  constructor(@Inject(DATABASE) private readonly db: Db) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    @Optional() @Inject(ALERT_SINK) private readonly alerts?: AlertSink,
+  ) {}
 
   /**
    * Records a review against a voucher reference.
@@ -216,6 +221,19 @@ export class ReviewService {
         { operatorId, average: summary.average, count: summary.count },
         'Operator has two or more poor reviews within 30 days',
       );
+
+      // EF-254 asks for an internal *alert*, and a log line is not one: the
+      // whole point is a phone call while the problem is still one guide or
+      // one vehicle. Grouped by operator in the title, so a third poor review
+      // reads as the same alert rather than a new subject.
+      void this.alerts?.report({
+        severity: 'ERROR',
+        title: `Avis en baisse : opérateur ${operatorId}`,
+        detail:
+          'Au moins deux avis sous 3/5 en trente jours. Un appel maintenant coûte moins ' +
+          'que la perte de la mise en avant plus tard.',
+        context: { operatorId, average: summary.average, count: summary.count, standard },
+      });
     }
 
     if (standard !== 'GOOD') {

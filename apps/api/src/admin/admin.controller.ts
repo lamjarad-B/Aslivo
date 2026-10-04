@@ -1101,6 +1101,79 @@ export class AdminController {
     return this.disputes.resolve(disputeId, body, principal.sub);
   }
 
+  // ---------------------------------------------------------------------------
+  // Incidents (EF-187, EF-275)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Incidents, the ones nobody has acknowledged first.
+   *
+   * They were stored and escalated into a log line, and no screen listed them:
+   * `acknowledgeIncident` existed with no route in front of it, so an incident
+   * could never be marked as handled.
+   */
+  @Get('incidents')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @ApiOperation({ summary: 'Incidents, unacknowledged and most severe first' })
+  async incidents() {
+    const rows = await this.db.execute<{
+      id: string;
+      severity: string;
+      reported_by: string;
+      description: string;
+      created_at: string;
+      escalated_at: string | null;
+      acknowledged_at: string | null;
+      operator_name: string;
+      operator_phone: string | null;
+      booking_reference: string | null;
+    }>(sql`
+      SELECT i.id, i.severity::text, i.reported_by::text, i.description,
+             i.created_at::text, i.escalated_at::text, i.acknowledged_at::text,
+             o.legal_name AS operator_name, o.phone AS operator_phone,
+             b.reference AS booking_reference
+      FROM incidents i
+      JOIN operators o ON o.id = i.operator_id
+      LEFT JOIN bookings b ON b.id = i.booking_id
+      ORDER BY (i.acknowledged_at IS NULL) DESC,
+               CASE i.severity WHEN 'CRITICAL' THEN 0 WHEN 'MAJOR' THEN 1 ELSE 2 END,
+               i.created_at DESC
+      LIMIT 200
+    `);
+
+    return rows.map((row) => ({
+      id: row.id,
+      severity: row.severity,
+      reportedBy: row.reported_by,
+      description: row.description,
+      createdAt: row.created_at,
+      escalatedAt: row.escalated_at,
+      acknowledgedAt: row.acknowledged_at,
+      operatorName: row.operator_name,
+      operatorPhone: row.operator_phone,
+      bookingReference: row.booking_reference,
+    }));
+  }
+
+  @Post('incidents/:id/acknowledge')
+  @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Records that a person has taken an incident in hand' })
+  async acknowledgeIncident(@Principal() principal: AccessTokenClaims, @Param('id') id: string) {
+    const outcome = await this.disputes.acknowledgeIncident(id, principal.sub);
+
+    await this.db.insert(auditLog).values({
+      actorId: principal.sub,
+      actorType: 'ADMIN',
+      action: 'INCIDENT_ACKNOWLEDGED',
+      entityType: 'incident',
+      entityId: id,
+      diff: {},
+    });
+
+    return outcome;
+  }
+
   @Get('operators/:id/disputes')
   @RequireRoles('ADMIN', 'OPS', 'SUPPORT')
   @ApiOperation({ summary: 'An operator’s consolidated dispute record' })

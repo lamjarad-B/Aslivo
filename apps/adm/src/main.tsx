@@ -6,6 +6,7 @@ import { ReconciliationPage } from '@/pages/reconciliation';
 import { CatalogReviewPage } from '@/pages/catalog-review';
 import { CompliancePage } from '@/pages/compliance';
 import { DisputesPage } from '@/pages/disputes';
+import { IncidentsPage } from '@/pages/incidents';
 import { BookingsPage } from '@/pages/bookings';
 import { PayoutsPage } from '@/pages/payouts';
 import { HotelsPage } from '@/pages/hotels';
@@ -59,6 +60,7 @@ const VIEWS = [
   { id: 'editorial', label: 'Éditorial', render: () => <EditorialPage /> },
   { id: 'currencies', label: 'Devises', render: () => <CurrenciesPage /> },
   { id: 'disputes', label: 'Litiges', render: () => <DisputesPage /> },
+  { id: 'incidents', label: 'Incidents', render: () => <IncidentsPage /> },
   { id: 'audit', label: 'Audit', render: () => <AuditPage /> },
 ] as const;
 

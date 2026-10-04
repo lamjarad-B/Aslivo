@@ -1,7 +1,9 @@
-import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnApplicationShutdown } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { loadApiEnv } from '@aslivo/config';
+import type { AlertSink } from '@aslivo/integrations';
+import { ALERT_SINK } from '../alerts/alerts.module';
 import { DEFAULT_JOB_OPTIONS, JOB_NAMES, QUEUE_NAMES } from './queues';
 
 /**
@@ -24,7 +26,7 @@ export class JobDispatcher implements OnApplicationShutdown {
   private readonly connection: IORedis;
   private readonly queues = new Map<string, Queue>();
 
-  constructor() {
+  constructor(@Optional() @Inject(ALERT_SINK) private readonly alerts?: AlertSink) {
     this.connection = new IORedis(loadApiEnv().REDIS_URL, { maxRetriesPerRequest: null });
     this.connection.on('error', () => undefined);
   }
@@ -102,6 +104,16 @@ export class JobDispatcher implements OnApplicationShutdown {
         },
         'Could not enqueue job',
       );
+
+      // Swallowed for the caller, not for everyone. A voucher that never
+      // reaches the queue is a traveller who paid and has nothing to show at
+      // the meeting point; until now its only trace was this log line.
+      void this.alerts?.report({
+        severity: 'ERROR',
+        title: `Travail non mis en file : ${queueName}/${jobName}`,
+        detail: error instanceof Error ? error.message : 'unknown error',
+        context: { jobId },
+      });
     }
   }
 
