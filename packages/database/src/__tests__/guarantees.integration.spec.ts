@@ -104,8 +104,8 @@ describe.skipIf(!canRun)('database guarantees', () => {
     /** Creates the minimal chain an availability slot depends on. */
     async function seedSlot(capacityTotal: number): Promise<string> {
       const [operator] = await asMigration`
-        INSERT INTO operators (legal_name, contact_name, phone, city)
-        VALUES ('Test Operator', 'Contact', '+212600000000', 'Marrakech')
+        INSERT INTO operators (email, legal_name, contact_name, phone, city)
+        VALUES (gen_random_uuid()::text || '@test.invalid', 'Test Operator', 'Contact', '+212600000000', 'Marrakech')
         RETURNING id
       `;
       const [experience] = await asMigration`
@@ -161,8 +161,8 @@ describe.skipIf(!canRun)('database guarantees', () => {
   describe('pricing rules', () => {
     async function seedExperience(): Promise<string> {
       const [operator] = await asMigration`
-        INSERT INTO operators (legal_name, contact_name, phone, city)
-        VALUES ('Pricing Operator', 'Contact', '+212600000001', 'Marrakech')
+        INSERT INTO operators (email, legal_name, contact_name, phone, city)
+        VALUES (gen_random_uuid()::text || '@test.invalid', 'Pricing Operator', 'Contact', '+212600000001', 'Marrakech')
         RETURNING id
       `;
       const [experience] = await asMigration`

@@ -47,8 +47,8 @@ describe.skipIf(!canRun)('multi-experience cart', () => {
 
     const make = async (label: string, tail: string): Promise<string> => {
       const [operator] = await db.execute<{ id: string }>(sql`
-        INSERT INTO operators (legal_name, contact_name, phone, city, status)
-        VALUES (${`Cart ${label} ${suffix}`}, 'Contact',
+        INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+        VALUES (gen_random_uuid()::text || '@test.invalid', ${`Cart ${label} ${suffix}`}, 'Contact',
                 ${`+2122${tail}${suffix.slice(-6).padStart(6, '0')}`}, 'Tanger', 'VERIFIED')
         RETURNING id
       `);

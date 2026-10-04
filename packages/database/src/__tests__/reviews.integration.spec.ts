@@ -46,8 +46,8 @@ describe.skipIf(!canRun)('reviews', () => {
     const suffix = Date.now().toString(36);
 
     const [operator] = await migration.execute<{ id: string }>(sql`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES (${'Review Operator ' + suffix}, 'Contact',
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', ${'Review Operator ' + suffix}, 'Contact',
               ${'+2128' + suffix.slice(-8).padStart(8, '0')}, 'Fès', 'VERIFIED')
       RETURNING id
     `);

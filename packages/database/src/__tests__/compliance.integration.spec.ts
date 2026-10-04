@@ -37,8 +37,8 @@ describe.skipIf(!canRun)('compliance — acceptance criteria 7 and 8', () => {
 
   beforeEach(async () => {
     const [operator] = await sql<{ id: string }[]>`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES ('Compliance Operator', 'Contact', ${'+2126' + Date.now().toString().slice(-8)},
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', 'Compliance Operator', 'Contact', ${'+2126' + Date.now().toString().slice(-8)},
               'Marrakech', 'VERIFIED')
       RETURNING id
     `;

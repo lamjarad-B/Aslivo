@@ -43,8 +43,8 @@ describe.skipIf(!canRun)('disputes', () => {
     const suffix = Date.now().toString(36);
 
     const [operator] = await migration.execute<{ id: string }>(sql`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES (${'Dispute Operator ' + suffix}, 'Contact',
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', ${'Dispute Operator ' + suffix}, 'Contact',
               ${'+2125' + suffix.slice(-8).padStart(8, '0')}, 'Essaouira', 'VERIFIED')
       RETURNING id
     `);

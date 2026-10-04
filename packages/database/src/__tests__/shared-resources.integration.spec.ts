@@ -45,8 +45,8 @@ describe.skipIf(!canRun)('shared resources', () => {
     const suffix = Date.now().toString(36);
 
     const [operator] = await db.execute<{ id: string }>(sql`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES (${'Resource Operator ' + suffix}, 'Contact',
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', ${'Resource Operator ' + suffix}, 'Contact',
               ${'+2124' + suffix.slice(-8).padStart(8, '0')}, 'Merzouga', 'VERIFIED')
       RETURNING id
     `);

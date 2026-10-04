@@ -41,8 +41,8 @@ describe.skipIf(!canRun)('rescheduling', () => {
     const suffix = Date.now().toString(36);
 
     const [operator] = await db.execute<{ id: string }>(sql`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES (${'Move Operator ' + suffix}, 'Contact',
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', ${'Move Operator ' + suffix}, 'Contact',
               ${'+2123' + suffix.slice(-8).padStart(8, '0')}, 'Chefchaouen', 'VERIFIED')
       RETURNING id
     `);
@@ -233,9 +233,21 @@ describe.skipIf(!canRun)('rescheduling', () => {
     const to = await slot(12);
 
     const hold = await repository.holdSeats({ slotId: from, pax: 1 });
-    expect(hold.granted).toBe(true);
+    if (!hold.granted) throw new Error('hold refused');
 
     const bookingId = await booking(from, 1);
+
+    // Confirmed the way payment confirms it, which closes the hold. Left open,
+    // the hold reads as a checkout still in progress on this departure — and
+    // that traveller still needs the van, so it rightly stays allocated.
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        UPDATE availability_slots SET capacity_booked = capacity_booked - 1 WHERE id = ${from}
+      `);
+      const outcome = await repository.confirmHoldWithin(tx, hold.holdId, bookingId);
+      expect(outcome.confirmed).toBe(true);
+    });
+
     await repository.moveBooking({ bookingId, fromSlotId: from, toSlotId: to, pax: 1 });
 
     const left = await db.execute<{ count: string }>(sql`

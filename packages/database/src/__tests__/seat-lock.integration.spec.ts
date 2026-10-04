@@ -37,8 +37,8 @@ describe.skipIf(!canRun)('seat lock', () => {
 
     const [operator] = await db.execute<{ id: string }>(
       (await import('drizzle-orm')).sql`
-        INSERT INTO operators (legal_name, contact_name, phone, city, status)
-        VALUES ('Lock Operator', 'Contact', ${'+2129' + Date.now().toString().slice(-8)},
+        INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+        VALUES (gen_random_uuid()::text || '@test.invalid', 'Lock Operator', 'Contact', ${'+2129' + Date.now().toString().slice(-8)},
                 'Marrakech', 'VERIFIED')
         RETURNING id
       `,

@@ -29,8 +29,8 @@ describe.skipIf(!canRun)('search and availability', () => {
     sql = postgres(migrationUrl!, { max: 2, onnotice: () => undefined });
 
     const [operator] = await sql<{ id: string }[]>`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES ('Search Operator', 'Contact', ${'+2127' + Date.now().toString().slice(-8)},
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', 'Search Operator', 'Contact', ${'+2127' + Date.now().toString().slice(-8)},
               'Marrakech', 'VERIFIED')
       RETURNING id
     `;
@@ -136,8 +136,8 @@ describe.skipIf(!canRun)('external blocks and availability (EF-126)', () => {
     sql = postgres(migrationUrl!, { max: 2, onnotice: () => undefined });
 
     const [operator] = await sql<{ id: string }[]>`
-      INSERT INTO operators (legal_name, contact_name, phone, city, status)
-      VALUES ('Blocks Operator', 'Contact', ${'+2128' + Date.now().toString().slice(-8)},
+      INSERT INTO operators (email, legal_name, contact_name, phone, city, status)
+      VALUES (gen_random_uuid()::text || '@test.invalid', 'Blocks Operator', 'Contact', ${'+2128' + Date.now().toString().slice(-8)},
               'Marrakech', 'VERIFIED')
       RETURNING id
     `;
