@@ -257,6 +257,26 @@ async function main() {
   // ---------------------------------------------------------------------------
   console.warn('\nCommande et paiement');
 
+  // The booking conditions are accepted, or nothing is held. Refused before
+  // the real order so it cannot take seats the next check counts.
+  const unaccepted = await post('/checkout/orders', {
+    lines: basket,
+    traveller: {
+      fullName: 'Sans Conditions',
+      email: `terms-${RUN}@example.invalid`,
+      phone: '+212600000002',
+      language: 'fr',
+      isResident: false,
+    },
+    source: 'SEO',
+    idempotencyKey: randomUUID(),
+  });
+  check(
+    'une commande sans acceptation des conditions est refusée',
+    unaccepted.status >= 400 && unaccepted.status < 500 && unaccepted.status !== 409,
+    `HTTP ${unaccepted.status}`,
+  );
+
   const started = Date.now();
   const idempotencyKey = randomUUID();
 
@@ -271,6 +291,7 @@ async function main() {
     },
     source: 'SEO',
     idempotencyKey,
+    acceptTerms: true,
   });
 
   check('la commande est créée', created.status === 201, JSON.stringify(created.payload));
@@ -314,6 +335,7 @@ async function main() {
     },
     source: 'SEO',
     idempotencyKey,
+    acceptTerms: true,
   });
 
   check(
@@ -573,6 +595,7 @@ async function main() {
     },
     source: 'DIRECT',
     idempotencyKey: randomUUID(),
+    acceptTerms: true,
   });
 
   check(

@@ -150,9 +150,24 @@ export const createOrderSchema = z.object({
    * of seats, and the second one is discovered when two vouchers arrive.
    */
   idempotencyKey: z.string().uuid(),
+  /**
+   * The traveller ticked "I have read the booking conditions".
+   *
+   * A literal `true`, not a boolean: an order sent without it, or with
+   * `false`, is refused rather than recorded as a refusal nobody acted on.
+   */
+  acceptTerms: z.literal(true, { error: 'Acceptez les conditions de réservation' }),
 });
 
 export type CreateOrder = z.infer<typeof createOrderSchema>;
+
+/**
+ * The version of the booking conditions the site currently shows.
+ *
+ * Recorded on every web order. Change it whenever the conditions page changes
+ * in substance, so each order keeps pointing at the text its traveller accepted.
+ */
+export const TERMS_VERSION = '2026-10-04';
 
 /**
  * How the traveller pays.

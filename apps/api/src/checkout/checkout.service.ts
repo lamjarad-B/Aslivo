@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import type { CreateOrder } from '@aslivo/contracts';
+import { TERMS_VERSION, type CreateOrder } from '@aslivo/contracts';
 import { AvailabilityRepository } from '@aslivo/database';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
@@ -221,7 +221,8 @@ export class CheckoutService {
       const orderRows = await tx.execute<{ id: string }>(sql`
         INSERT INTO orders (
           reference, customer_id, source, channel, hotel_id, status, currency_displayed,
-          gross_amount_cents, discount_amount_cents, idempotency_key, promotion_id
+          gross_amount_cents, discount_amount_cents, idempotency_key, promotion_id,
+          terms_accepted_at, terms_version
         )
         VALUES (
           ${reference}, ${customerId}, ${source}::booking_source,
@@ -232,7 +233,10 @@ export class CheckoutService {
           'PENDING', 'MAD',
           ${basket.cart.grossCents}, ${basket.cart.discountCents},
           ${input.idempotencyKey},
-          ${basket.promotion?.applied ? basket.promotion.promotionId : null}
+          ${basket.promotion?.applied ? basket.promotion.promotionId : null},
+          -- The conditions the traveller accepted, by version: they will change,
+          -- and a dispute is decided on the text in force when they booked.
+          now(), ${TERMS_VERSION}
         )
         RETURNING id
       `);

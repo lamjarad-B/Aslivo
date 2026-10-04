@@ -123,6 +123,10 @@ export const orders = pgTable(
      */
     settledByPaymentId: uuid('settled_by_payment_id'),
 
+    /** When the traveller accepted the booking conditions, and which version. Web orders only. */
+    termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
+    termsVersion: text('terms_version'),
+
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     ...timestamps(),

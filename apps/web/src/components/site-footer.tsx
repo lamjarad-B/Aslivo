@@ -79,7 +79,7 @@ export function SiteFooter({ locale }: { locale: TravellerLocale }) {
               <Link href={`/${locale}/contact/`}>{copy['footerContact']}</Link>
             </li>
             <li>
-              <Link href={`/${locale}/`}>{copy['footerTerms']}</Link>
+              <Link href={`/${locale}/conditions/`}>{copy['footerTerms']}</Link>
             </li>
             <li>
               {/*

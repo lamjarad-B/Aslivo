@@ -54,6 +54,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // carries nothing personal — it is a form — and a right somebody cannot
     // find is a right they do not have (ENF-09).
     ...entry({ destination: 'donnees' }, 0.3),
+    // The terms every traveller accepts before paying: as findable as the rights page.
+    ...entry({ destination: 'conditions' }, 0.3),
     ...destinations.flatMap((page) =>
       entry({ destination: 'destinations', theme: page.slug }, 0.7),
     ),

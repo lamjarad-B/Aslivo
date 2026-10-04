@@ -119,6 +119,30 @@ interface Quote {
   lines?: QuoteLine[];
 }
 
+/**
+ * The booking conditions, accepted before anything is held.
+ *
+ * Kept here rather than in each page's copy: it is the same sentence on the
+ * fiche and on the basket, and it must not drift between the two.
+ */
+const TERMS_COPY: Record<TravellerLocale, { before: string; link: string; required: string }> = {
+  fr: {
+    before: 'J’ai lu et j’accepte les ',
+    link: 'conditions de réservation',
+    required: 'Acceptez les conditions de réservation pour continuer.',
+  },
+  en: {
+    before: 'I have read and accept the ',
+    link: 'booking conditions',
+    required: 'Please accept the booking conditions to continue.',
+  },
+  es: {
+    before: 'He leído y acepto las ',
+    link: 'condiciones de reserva',
+    required: 'Acepte las condiciones de reserva para continuar.',
+  },
+};
+
 const LOCALE_TAG: Record<TravellerLocale, string> = {
   fr: 'fr-FR',
   en: 'en-GB',
@@ -161,6 +185,7 @@ export function CheckoutForm({
   const [children, setChildren] = useState(single?.children ?? 0);
   const [infants, setInfants] = useState(single?.infants ?? 0);
   const [isResident, setResident] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [promoCode, setPromoCode] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'CARD_INTL' | 'CARD_MA' | 'WALLET_MA'>(
     'CARD_INTL',
@@ -261,6 +286,14 @@ export function CheckoutForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+
+    // Checked here because the form is `noValidate`: the API refuses an order
+    // without it, and saying so before a round trip is kinder than a refusal.
+    if (!acceptedTerms) {
+      setError(TERMS_COPY[locale].required);
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
 
@@ -291,6 +324,7 @@ export function CheckoutForm({
           // submit and presses the button again gets their original order back
           // rather than a second set of seats.
           idempotencyKey: crypto.randomUUID(),
+          acceptTerms: true,
         }),
       });
 
@@ -580,6 +614,23 @@ export function CheckoutForm({
         role="alert" rather than aria-live: a refusal has to interrupt. Somebody
         who has just pressed the button is not reading the rest of the page.
       */}
+      <p className="checkout-check">
+        <input
+          id={`${ids}-terms`}
+          type="checkbox"
+          checked={acceptedTerms}
+          onChange={(event) => setAcceptedTerms(event.target.checked)}
+          aria-required="true"
+        />
+        <label htmlFor={`${ids}-terms`}>
+          {TERMS_COPY[locale].before}
+          {/* A new tab: following the link must not lose a half-filled form. */}
+          <a href={`/${locale}/conditions/`} target="_blank" rel="noopener">
+            {TERMS_COPY[locale].link}
+          </a>
+        </label>
+      </p>
+
       {error ? (
         <p role="alert" className="notice notice-error">
           {error}
