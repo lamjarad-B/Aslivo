@@ -114,6 +114,15 @@ export const orders = pgTable(
      */
     promotionId: uuid('promotion_id'),
 
+    /**
+     * The payment whose capture confirmed this order.
+     *
+     * Distinguishes a redelivered capture (the same payment, nothing to do)
+     * from a second charge on an order already paid (refunded). References
+     * `payments` in the migration; not declared here to avoid an import cycle.
+     */
+    settledByPaymentId: uuid('settled_by_payment_id'),
+
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     ...timestamps(),

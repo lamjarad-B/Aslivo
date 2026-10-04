@@ -60,7 +60,14 @@ export interface PaymentProvider {
 
   createIntent(input: CreateIntentInput): Promise<PaymentIntent>;
   capture(ref: string): Promise<CaptureResult>;
-  refund(ref: string, amountCents: number): Promise<RefundResult>;
+  /**
+   * Returns money to the payer.
+   *
+   * `idempotencyKey` is the platform's refund id. A refund is retried after a
+   * timeout whose outcome is unknown, and a provider that honours the key
+   * answers the retry with the first result instead of paying twice.
+   */
+  refund(ref: string, amountCents: number, idempotencyKey?: string): Promise<RefundResult>;
 
   /**
    * Verifies a webhook signature over the **raw** body.

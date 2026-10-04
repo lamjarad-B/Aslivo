@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import {
   LedgerRepository,
@@ -32,6 +32,7 @@ import type {
 } from '@aslivo/contracts';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
+import { RefundService } from '../payments/refund.service';
 
 /**
  * Disputes and incidents.
@@ -56,7 +57,12 @@ export class DisputeService {
   private readonly logger = new Logger(DisputeService.name);
   private readonly ledger: LedgerRepository;
 
-  constructor(@Inject(DATABASE) private readonly db: Db) {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    // Optional so the service can be exercised on its own against a database;
+    // in the application it is always present.
+    @Optional() private readonly refunds?: RefundService,
+  ) {
     this.ledger = new LedgerRepository(db);
   }
 
@@ -214,9 +220,13 @@ export class DisputeService {
     }
 
     const borneBy = refundBorneBy(input.outcome);
+    let refundId: string | null = null;
 
-    return this.db.transaction(async (tx) => {
-      await tx
+    const resolved = await this.db.transaction(async (tx) => {
+      // Guarded on the status in the same statement. Two moderators resolving
+      // at once both passed the check above and both wrote refund entries into
+      // an append-only ledger; now the second one finds nothing to update.
+      const updated = await tx
         .update(disputes)
         .set({
           status: 'RESOLVED',
@@ -226,7 +236,40 @@ export class DisputeService {
           resolvedBy,
           resolvedAt: now,
         })
-        .where(eq(disputes.id, disputeId));
+        .where(
+          and(eq(disputes.id, disputeId), sql`${disputes.status} NOT IN ('RESOLVED', 'CLOSED')`),
+        )
+        .returning({ id: disputes.id });
+
+      if (updated.length === 0) {
+        throw new ApiException('DISPUTE_NOT_ALLOWED', REFUSALS['ALREADY_SETTLED']!);
+      }
+
+      // The money itself. The ledger entries below record the decision; until
+      // this existed nothing ever returned the amount to the traveller's card.
+      // A booking paid in cash or on a room folio has no payment to refund
+      // through, and is settled by hand.
+      if (input.refundCents > 0 && this.refunds) {
+        const paid = await tx.execute<{ payment_id: string | null }>(sql`
+          SELECT coalesce(o.settled_by_payment_id,
+                          (SELECT p.id FROM payments p
+                           WHERE p.order_id = o.id
+                             AND p.status IN ('CAPTURED', 'PARTIALLY_REFUNDED')
+                           ORDER BY p.captured_at DESC NULLS LAST LIMIT 1)) AS payment_id
+          FROM bookings b JOIN orders o ON o.id = b.order_id
+          WHERE b.id = ${dispute.bookingId}
+        `);
+
+        if (paid[0]?.payment_id) {
+          refundId = await this.refunds.scheduleWithin(tx, {
+            paymentId: paid[0].payment_id,
+            bookingId: dispute.bookingId,
+            amountCents: input.refundCents,
+            reason: `dispute ${input.outcome}`,
+            idempotencyKey: `dispute:${disputeId}`,
+          });
+        }
+      }
 
       if (input.refundCents > 0) {
         const entries =
@@ -261,6 +304,10 @@ export class DisputeService {
 
       return { status: 'RESOLVED' as DisputeStatus, refundCents: input.refundCents, borneBy };
     });
+
+    if (refundId && this.refunds) await this.refunds.executeNow([refundId]);
+
+    return resolved;
   }
 
   /** An operator's consolidated record. */

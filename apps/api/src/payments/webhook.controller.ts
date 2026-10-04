@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Controller, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import type { FastifyRequest } from 'fastify';
@@ -9,6 +10,7 @@ import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import { ClientIp } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
 import { PaymentService } from './payment.service';
+import { markWebhookProcessed } from './webhook-processing';
 
 /**
  * Provider callbacks.
@@ -94,10 +96,18 @@ export class PaymentWebhookController {
     // Stored whether or not the signature held, and the verdict stored with it.
     // An invalid signature is evidence of an attempt, and discarding it would
     // leave the one thing worth investigating unrecorded.
+    //
+    // Only a correctly signed event may claim its event id. Deduplication runs
+    // on that id, so an unsigned forgery carrying the id of a real capture —
+    // stored first — would have turned the genuine delivery into a "duplicate"
+    // and left a paid traveller with no booking. A rejected event is stored
+    // under an id of its own; the id it claimed is still in the payload.
+    const eventKey = valid && event.eventId ? event.eventId : `invalid:${randomUUID()}`;
+
     const stored = await this.db.execute<{ id: string }>(sql`
       INSERT INTO payment_webhooks (provider, event_id, payload, signature_valid)
       VALUES (${routed.name}::payment_provider,
-              ${event.eventId || `unsigned:${Date.now()}`},
+              ${eventKey},
               ${JSON.stringify(payload ?? {})}::jsonb,
               ${valid})
       ON CONFLICT (provider, event_id) DO NOTHING
@@ -151,12 +161,7 @@ export class PaymentWebhookController {
     status: 'PROCESSED' | 'FAILED' | 'IGNORED',
     error: string | null,
   ): Promise<void> {
-    await this.db.execute(sql`
-      UPDATE payment_webhook_processing
-      SET status = ${status}::webhook_processing_status,
-          last_error = ${error}, processed_at = now(), updated_at = now()
-      WHERE webhook_id = ${webhookId}
-    `);
+    await markWebhookProcessed(this.db, webhookId, status, error);
   }
 }
 

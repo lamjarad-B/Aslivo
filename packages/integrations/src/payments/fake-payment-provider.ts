@@ -27,6 +27,7 @@ export class FakePaymentProvider implements PaymentProvider {
   private readonly intents = new Map<string, PaymentIntent>();
   private readonly amounts = new Map<string, number>();
   private readonly refunded = new Map<string, number>();
+  private readonly refundsByKey = new Map<string, RefundResult>();
 
   constructor(
     private readonly webhookSecret: string,
@@ -68,10 +69,21 @@ export class FakePaymentProvider implements PaymentProvider {
     return Promise.resolve({ ref, capturedCents: amount, status: 'CAPTURED' });
   }
 
-  refund(ref: string, amountCents: number): Promise<RefundResult> {
+  refund(ref: string, amountCents: number, idempotencyKey?: string): Promise<RefundResult> {
+    // A retried refund answers with its first result, as a real provider does.
+    const replayed = idempotencyKey ? this.refundsByKey.get(idempotencyKey) : undefined;
+    if (replayed) return Promise.resolve(replayed);
+
+    const result = this.refundOnce(ref, amountCents);
+    if (idempotencyKey && result.status === 'REFUNDED')
+      this.refundsByKey.set(idempotencyKey, result);
+    return Promise.resolve(result);
+  }
+
+  private refundOnce(ref: string, amountCents: number): RefundResult {
     const captured = this.amounts.get(ref);
     if (captured === undefined) {
-      return Promise.resolve({ ref, refundedCents: 0, status: 'FAILED' });
+      return { ref, refundedCents: 0, status: 'FAILED' };
     }
 
     const already = this.refunded.get(ref) ?? 0;
@@ -79,11 +91,11 @@ export class FakePaymentProvider implements PaymentProvider {
     // Refunding more than was captured must fail here rather than produce a
     // ledger entry the money cannot back.
     if (already + amountCents > captured) {
-      return Promise.resolve({ ref, refundedCents: 0, status: 'FAILED' });
+      return { ref, refundedCents: 0, status: 'FAILED' };
     }
 
     this.refunded.set(ref, already + amountCents);
-    return Promise.resolve({ ref, refundedCents: amountCents, status: 'REFUNDED' });
+    return { ref, refundedCents: amountCents, status: 'REFUNDED' };
   }
 
   /**

@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { HealthModule } from './health/health.module';
+import { AlertsModule } from './alerts/alerts.module';
 import { AuthModule } from './auth/auth.module';
 import { RedisModule } from './redis/redis.module';
 import { DatabaseModule } from './database/database.module';
@@ -33,6 +34,7 @@ import { CorrelationMiddleware } from './common';
  */
 @Module({
   imports: [
+    AlertsModule,
     DatabaseModule,
     RedisModule,
     QueueModule,

@@ -147,6 +147,25 @@ export function describePaymentProviderContract(config: {
           status: 'REFUNDED',
         });
       });
+
+      it('pays a refund retried under the same key only once', async () => {
+        // The platform retries a refund whose answer it never received. Paid
+        // twice, the second half comes out of the operator's next payout.
+        const gateway = config.create();
+        const intent = await gateway.createIntent(intentInput);
+        await gateway.capture(intent.ref);
+
+        await gateway.refund(intent.ref, 40_000, 'refund-1');
+        await expect(gateway.refund(intent.ref, 40_000, 'refund-1')).resolves.toMatchObject({
+          status: 'REFUNDED',
+          refundedCents: 40_000,
+        });
+
+        // Had the retry been paid, 80 000 would be gone and this would fail.
+        await expect(gateway.refund(intent.ref, 22_000)).resolves.toMatchObject({
+          status: 'REFUNDED',
+        });
+      });
     });
 
     describe('webhook signatures', () => {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { DisputeController, IncidentController } from './dispute.controller';
 import { DisputeService } from './dispute.service';
 
@@ -11,7 +12,7 @@ import { DisputeService } from './dispute.service';
  * ledger entries in the same transaction as the status change.
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PaymentsModule],
   controllers: [DisputeController, IncidentController],
   providers: [DisputeService],
   exports: [DisputeService],

@@ -131,11 +131,16 @@ export const refunds = pgTable(
     amountCents: moneyCents('amount_cents').notNull(),
     reason: text('reason').notNull(),
     idempotencyKey: text('idempotency_key'),
+    /** Null while owed and not yet accepted by the provider: the row is the decision. */
     executedAt: timestamp('executed_at', { withTimezone: true }),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
     ...timestamps(),
   },
   (table) => [
     check('refunds_amount_positive', sql`${table.amountCents} > 0`),
+    check('refunds_attempts_non_negative', sql`${table.attempts} >= 0`),
     unique('refunds_idempotency_unique').on(table.idempotencyKey),
     index('refunds_payment_idx').on(table.paymentId),
   ],

@@ -1,11 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '@aslivo/integrations';
 import { AvailabilityRepository } from '@aslivo/database';
 import { evaluateCancellation } from '@aslivo/domain';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
 import { SettlementService } from '../payments/settlement.service';
+import { RefundService } from '../payments/refund.service';
 
 /**
  * Cancelling one line of an order.
@@ -26,6 +26,8 @@ export interface CancellationResult {
   bookingId: string;
   status: 'CANCELLED';
   refundCents: number;
+  /** True when the provider has not yet accepted the refund; it is retried. */
+  refundPending: boolean;
   free: boolean;
   seatsReleased: number;
 }
@@ -37,8 +39,8 @@ export class CancellationService {
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
-    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
     private readonly settlement: SettlementService,
+    private readonly refunds: RefundService,
   ) {
     this.availability = new AvailabilityRepository(db);
   }
@@ -72,9 +74,18 @@ export class CancellationService {
              s.starts_at, e.cancellation_hours,
              p.id AS payment_id, p.provider_ref
       FROM bookings b
+      JOIN orders o ON o.id = b.order_id
       JOIN availability_slots s ON s.id = b.slot_id
       JOIN experiences e ON e.id = b.experience_id
-      LEFT JOIN payments p ON p.order_id = b.order_id AND p.status = 'CAPTURED'
+      -- The payment that bought the order. Matched on CAPTURED alone, the
+      -- second line of a cart found nothing once the first line's refund had
+      -- moved the payment to PARTIALLY_REFUNDED, and was cancelled for free.
+      LEFT JOIN payments p ON p.id = coalesce(
+        o.settled_by_payment_id,
+        (SELECT id FROM payments
+         WHERE order_id = b.order_id AND status IN ('CAPTURED', 'PARTIALLY_REFUNDED')
+         ORDER BY captured_at DESC NULLS LAST LIMIT 1)
+      )
       WHERE b.id = ${input.bookingId} AND b.order_id = ${input.orderId}
     `);
 
@@ -109,26 +120,18 @@ export class CancellationService {
       throw new ApiException('CHANGE_NOT_ALLOWED', `Cancellation refused: ${outcome.reason}`);
     }
 
-    // The refund is asked of the provider **before** the transaction, because a
-    // refund that succeeded at the provider and was rolled back here is money
-    // gone with no record of it. The reverse — a recorded refund the provider
-    // refused — is caught by reconciliation and repairable.
-    let refunded = 0;
-
-    if (outcome.refundCents > 0 && booking.provider_ref) {
-      const result = await this.provider.refund(booking.provider_ref, outcome.refundCents);
-
-      if (result.status === 'FAILED') {
-        throw new ApiException('PAYMENT_FAILED', 'The refund was refused by the payment provider');
-      }
-
-      refunded = result.refundedCents;
-    }
+    // The refund is **decided** inside the transaction, under the row lock, and
+    // paid after it commits. Asking the provider first meant two tabs — or a
+    // traveller and a support agent — both reached the provider before either
+    // took the lock, and the loser's refund was already paid when it was told
+    // "conflict". It also went to whichever simulator happened to be injected
+    // rather than to the company that took the money.
+    const refunded = outcome.refundCents > 0 && booking.payment_id ? outcome.refundCents : 0;
+    let refundId: string | null = null;
 
     const seatsReleased = await this.db.transaction(async (tx) => {
       // Re-read under the row lock. Two tabs, or a traveller and a support
-      // agent, must not both cancel — and the second refund would already have
-      // been asked of the provider by then.
+      // agent, must not both cancel.
       const current = await tx.execute<{ status: string }>(sql`
         SELECT status::text AS status FROM bookings WHERE id = ${booking.id} FOR UPDATE
       `);
@@ -164,11 +167,14 @@ export class CancellationService {
       await this.availability.releaseIdleAllocationsWithin(tx, booking.slot_id);
 
       if (refunded > 0 && booking.payment_id) {
-        await tx.execute(sql`
-          INSERT INTO refunds (payment_id, booking_id, amount_cents, reason, executed_at)
-          VALUES (${booking.payment_id}, ${booking.id}, ${refunded},
-                  ${input.reason ?? 'customer cancellation'}, now())
-        `);
+        // Owed, not yet paid: executed against the provider after the commit.
+        refundId = await this.refunds.scheduleWithin(tx, {
+          paymentId: booking.payment_id,
+          bookingId: booking.id,
+          amountCents: refunded,
+          reason: input.reason ?? 'customer cancellation',
+          idempotencyKey: `cancel:${booking.id}`,
+        });
 
         // In the same transaction as the status change, for the same reason a
         // sale is: a refund recorded apart from the cancellation it belongs to
@@ -204,6 +210,10 @@ export class CancellationService {
       return released.length;
     });
 
+    // A refusal here does not undo the cancellation: the refund stays owed and
+    // the sweep retries it until the provider accepts or a person is alerted.
+    const [execution] = refundId ? await this.refunds.executeNow([refundId]) : [];
+
     this.logger.log(
       { bookingId: booking.id, refundCents: refunded, free: outcome.free, actorType },
       actorType === 'ADMIN'
@@ -215,6 +225,7 @@ export class CancellationService {
       bookingId: booking.id,
       status: 'CANCELLED',
       refundCents: refunded,
+      refundPending: execution ? !execution.executed : false,
       free: outcome.free,
       seatsReleased,
     };

@@ -226,7 +226,7 @@ export class PaymentService {
           return { handled: false };
         }
 
-        await this.settlement.confirmOrder(payment.order_id);
+        await this.settlement.confirmOrder(payment.order_id, { paymentId: payment.id });
         return { handled: true };
       }
 

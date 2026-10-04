@@ -25,7 +25,7 @@ const ADMIN_ID = 'ad000000-0000-0000-0000-000000000004';
 /** A 1000 MAD booking at the 22 % concierge rate. */
 const BOOKING = { grossAmountCents: 100_000, commissionCents: 22_000, operatorId: OPERATOR_ID };
 
-function fakeDb(disputeStatus = 'IN_REVIEW') {
+function fakeDb(disputeStatus = 'IN_REVIEW', updatedRows = 1) {
   const executed: unknown[] = [];
 
   // Two selects in order: the dispute, then the booking.
@@ -42,6 +42,9 @@ function fakeDb(disputeStatus = 'IN_REVIEW') {
     limit: () => Promise.resolve(results[call++] ?? []),
     update: () => chain,
     set: () => chain,
+    // The guarded status update: one row when the dispute was still open,
+    // none when a concurrent resolution got there first.
+    returning: () => Promise.resolve(updatedRows > 0 ? [{ id: DISPUTE_ID }] : []),
     execute: (query: unknown) => {
       executed.push(query);
       return Promise.resolve([]);
@@ -64,8 +67,8 @@ function fakeDb(disputeStatus = 'IN_REVIEW') {
 describe('resolving a dispute', () => {
   let appended: { entries: LedgerEntryDraft[]; context: unknown }[];
 
-  function build(status = 'IN_REVIEW') {
-    const { db, executed } = fakeDb(status);
+  function build(status = 'IN_REVIEW', updatedRows = 1) {
+    const { db, executed } = fakeDb(status, updatedRows);
     const service = new DisputeService(db);
 
     // The ledger is replaced so the entries can be inspected. What matters is
@@ -210,6 +213,22 @@ describe('resolving a dispute', () => {
         ADMIN_ID,
       ),
     ).rejects.toThrow(/déjà clos/i);
+  });
+
+  it('refuses a second resolution that raced the first', async () => {
+    // Both read the dispute as open; only one may write refund entries into an
+    // append-only ledger. The status is re-checked in the update itself.
+    const { service } = build('IN_REVIEW', 0);
+
+    await expect(
+      service.resolve(
+        DISPUTE_ID,
+        { outcome: 'REFUND_FULL', refundCents: 100_000, note: 'Prestation non délivrée.' },
+        ADMIN_ID,
+      ),
+    ).rejects.toThrow(/déjà clos/i);
+
+    expect(appended).toHaveLength(0);
   });
 
   it('records who decided, in the same transaction', async () => {

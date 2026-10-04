@@ -3,7 +3,6 @@ import { loadApiEnv } from '@aslivo/config';
 import { AuthModule } from '../auth/auth.module';
 import {
   FakePaymentProvider,
-  PAYMENT_PROVIDER,
   PAYMENT_PROVIDER_REGISTRY,
   PaymentProviderRegistry,
 } from '@aslivo/integrations';
@@ -11,6 +10,8 @@ import { PaymentService } from './payment.service';
 import { SettlementService } from './settlement.service';
 import { InvoicingService } from './invoicing.service';
 import { PaymentWebhookController } from './webhook.controller';
+import { RefundService } from './refund.service';
+import { PaymentRecoveryService } from './payment-recovery.service';
 
 /**
  * Payments and the settlement they trigger.
@@ -33,23 +34,16 @@ import { PaymentWebhookController } from './webhook.controller';
  * shipping it by accident. That check lives in the provider itself rather than
  * here, so it holds however the class is reached.
  *
- * `PAYMENT_PROVIDER` stays bound to the same instance, because cancellation
- * and settlement refund through the adapter that took the money and are not
- * yet method-aware; they resolve through the registry the day a second real
- * adapter exists.
+ * Refunds resolve through the registry too, by the method of the payment they
+ * return. A single `PAYMENT_PROVIDER` used to be bound here for cancellation —
+ * a *second* simulator instance, which had never seen the intents the first
+ * one created, so every refund it was asked for came back refused.
  */
 @Module({
   // For the per-address budget on the webhook, which is public and writes.
   imports: [AuthModule],
   controllers: [PaymentWebhookController],
   providers: [
-    {
-      provide: PAYMENT_PROVIDER,
-      useFactory: () => {
-        const env = loadApiEnv();
-        return new FakePaymentProvider(env.PAYMENT_WEBHOOK_SECRET, env.NODE_ENV);
-      },
-    },
     {
       provide: PAYMENT_PROVIDER_REGISTRY,
       useFactory: () => {
@@ -72,12 +66,14 @@ import { PaymentWebhookController } from './webhook.controller';
     PaymentService,
     SettlementService,
     InvoicingService,
+    RefundService,
+    PaymentRecoveryService,
   ],
   exports: [
     PaymentService,
     SettlementService,
     InvoicingService,
-    PAYMENT_PROVIDER,
+    RefundService,
     PAYMENT_PROVIDER_REGISTRY,
   ],
 })
