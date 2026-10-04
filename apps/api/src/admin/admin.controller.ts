@@ -93,7 +93,7 @@ const fxRateSchema = z.object({
   referenceRate: z
     .string()
     .trim()
-    .regex(/^d+(.d{1,6})?$/, 'Taux décimal attendu, six décimales au plus')
+    .regex(/^\d+(\.\d{1,6})?$/, 'Taux décimal attendu, six décimales au plus')
     .refine((value) => Number(value) > 0, 'Le taux doit être positif'),
   marginBps: z.number().int().min(0).max(1000),
   enabled: z.boolean().default(true),
@@ -689,7 +689,7 @@ export class AdminController {
       LEFT JOIN category_i18n ci ON ci.category_id = c.id AND ci.lang = 'fr'
       WHERE b.confirmed_at >= ${from}::date
         AND b.confirmed_at < (${to}::date + 1)
-        AND b.status NOT LIKE 'CANCELLED%'
+        AND b.status::text NOT LIKE 'CANCELLED%'
       GROUP BY e.city, coalesce(ci.name, c.slug, 'non classé'), b.commission_channel
     `);
 

@@ -186,12 +186,12 @@ export class OperatorController {
       travellers: string;
     }>(sql`
       SELECT
-        count(*) FILTER (WHERE b.status NOT LIKE 'CANCELLED%')::text        AS bookings,
-        count(*) FILTER (WHERE b.status LIKE 'CANCELLED%')::text            AS cancelled,
+        count(*) FILTER (WHERE b.status::text NOT LIKE 'CANCELLED%')::text        AS bookings,
+        count(*) FILTER (WHERE b.status::text LIKE 'CANCELLED%')::text            AS cancelled,
         coalesce(sum(b.operator_amount_cents)
-                 FILTER (WHERE b.status NOT LIKE 'CANCELLED%'), 0)::text    AS revenue_cents,
+                 FILTER (WHERE b.status::text NOT LIKE 'CANCELLED%'), 0)::text    AS revenue_cents,
         coalesce(sum(b.pax_adult + b.pax_child)
-                 FILTER (WHERE b.status NOT LIKE 'CANCELLED%'), 0)::text    AS travellers
+                 FILTER (WHERE b.status::text NOT LIKE 'CANCELLED%'), 0)::text    AS travellers
       FROM bookings b
       WHERE b.operator_id = ${principal.sub}
         AND to_char(b.confirmed_at AT TIME ZONE 'Africa/Casablanca', 'YYYY-MM') = ${period}
