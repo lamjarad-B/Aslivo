@@ -7,8 +7,12 @@ import { fetchOrder, formatDeparture, formatMoney } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
 import { CancelBookingButton } from '@/components/cancel-booking-button';
 
-/** Lines in these statuses are still a live commitment; the rest are final. */
-const CANCELLABLE_STATUSES = new Set(['PENDING', 'CONFIRMED']);
+/**
+ * Lines a traveller may cancel: paid ones only. An unpaid line is left by
+ * abandoning the order, which releases its hold — cancelling it as if it were
+ * booked would free seats nobody paid for.
+ */
+const CANCELLABLE_STATUSES = new Set(['CONFIRMED']);
 
 /**
  * The order, after payment.

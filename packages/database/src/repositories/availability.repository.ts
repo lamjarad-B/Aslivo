@@ -90,8 +90,55 @@ class CartRefused extends Error {
   }
 }
 
+/** Refuses a single hold or a move for want of a shared resource. Thrown for the same reason. */
+class ResourceRefused extends Error {
+  constructor(readonly resourceId: string) {
+    super();
+    this.name = 'ResourceRefused';
+  }
+}
+
+/**
+ * Booking states that still occupy a departure.
+ *
+ * Everything else — the four cancellations and a refund — has given its seat
+ * back, so it no longer needs the vehicle or the guide either. `PENDING` is
+ * left out on purpose: an unpaid booking occupies the departure only through
+ * its live hold, which is checked separately, and once that hold is gone the
+ * booking is an abandoned checkout waiting for the reaper.
+ */
+const LIVE_BOOKING_STATUSES = sql`('CONFIRMED', 'EXECUTED', 'NO_SHOW')`;
+
 export class AvailabilityRepository {
   constructor(private readonly db: Database) {}
+
+  /**
+   * Gives a departure's shared resources back once nobody is left on it.
+   *
+   * A resource is committed by the first hold on a departure and was, until
+   * this existed, only ever returned by a date change. An abandoned checkout or
+   * a cancellation therefore left the minibus allocated to an empty departure
+   * for good, refusing every other departure that overlapped it. Called inside
+   * the transaction that released the last seat, so the check and the delete
+   * see the same state.
+   */
+  async releaseIdleAllocationsWithin(tx: TransactionScope, slotId: string): Promise<number> {
+    const released = await tx.execute<{ id: string }>(sql`
+      DELETE FROM resource_allocations
+      WHERE slot_id = ${slotId}
+        AND NOT EXISTS (
+          SELECT 1 FROM bookings b
+          WHERE b.slot_id = ${slotId} AND b.status IN ${LIVE_BOOKING_STATUSES}
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM capacity_holds h
+          WHERE h.slot_id = ${slotId} AND h.released_at IS NULL
+        )
+      RETURNING id
+    `);
+
+    return released.length;
+  }
 
   /**
    * Takes advisory locks on every target, in a globally consistent order.
@@ -142,6 +189,23 @@ export class AvailabilityRepository {
       ...(request.additionalTargets ?? []),
     ];
 
+    try {
+      return await this.holdSeatsLocked(request, targets, required, ttl);
+    } catch (error) {
+      // The transaction has already rolled back, resources included.
+      if (error instanceof ResourceRefused) {
+        return { granted: false, reason: 'RESOURCE_UNAVAILABLE', resourceId: error.resourceId };
+      }
+      throw error;
+    }
+  }
+
+  private async holdSeatsLocked(
+    request: HoldRequest,
+    targets: LockTarget[],
+    required: RequiredResource[],
+    ttl: number,
+  ): Promise<HoldOutcome> {
     return this.db.transaction(async (tx) => {
       await this.acquireLocks(tx, targets);
 
@@ -194,14 +258,10 @@ export class AvailabilityRepository {
         const claimed = await this.claimResource(tx, resource, request.slotId);
 
         if (!claimed) {
-          // Rolls the whole transaction back, seats included. A departure that
-          // held seats it cannot run is worse than one that refused them: the
-          // traveller finds out at the meeting point.
-          return {
-            granted: false,
-            reason: 'RESOURCE_UNAVAILABLE',
-            resourceId: resource.resourceId,
-          };
+          // Thrown, never returned: a returned value commits, and the
+          // resources claimed earlier in this loop would stay allocated to a
+          // departure that took no seat — the vehicle blocked for nobody.
+          throw new ResourceRefused(resource.resourceId);
         }
       }
 
@@ -674,6 +734,21 @@ export class AvailabilityRepository {
       ...required.map((resource) => ({ kind: 'RESOURCE' as const, id: resource.resourceId })),
     ];
 
+    try {
+      return await this.moveBookingLocked(request, targets, required);
+    } catch (error) {
+      if (error instanceof ResourceRefused) {
+        return { moved: false as const, reason: 'NOT_ENOUGH_SEATS' as const };
+      }
+      throw error;
+    }
+  }
+
+  private async moveBookingLocked(
+    request: { bookingId: string; fromSlotId: string; toSlotId: string; pax: number },
+    targets: LockTarget[],
+    required: RequiredResource[],
+  ): Promise<{ moved: true } | { moved: false; reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' }> {
     return this.db.transaction(async (tx) => {
       await this.acquireLocks(tx, targets);
 
@@ -707,10 +782,9 @@ export class AvailabilityRepository {
         const claimed = await this.claimResource(tx, resource, request.toSlotId);
 
         // Rolls the whole move back: the traveller keeps the departure they
-        // had, which is the only safe failure here.
-        if (!claimed) {
-          return { moved: false as const, reason: 'NOT_ENOUGH_SEATS' as const };
-        }
+        // had, which is the only safe failure here. Thrown, because a return
+        // would commit the resources already claimed on the target.
+        if (!claimed) throw new ResourceRefused(resource.resourceId);
       }
 
       await tx.execute(sql`
@@ -737,18 +811,7 @@ export class AvailabilityRepository {
 
       // The departure the traveller left may now be empty, and an allocation
       // held for nobody blocks a resource that could run something else.
-      await tx.execute(sql`
-        DELETE FROM resource_allocations
-        WHERE slot_id = ${request.fromSlotId}
-          AND NOT EXISTS (
-            SELECT 1 FROM bookings b
-            WHERE b.slot_id = ${request.fromSlotId}
-              AND b.status NOT IN (
-                'CANCELLED_CUSTOMER', 'CANCELLED_OPERATOR',
-                'CANCELLED_MINPAX', 'CANCELLED_TIMEOUT'
-              )
-          )
-      `);
+      await this.releaseIdleAllocationsWithin(tx, request.fromSlotId);
 
       return { moved: true as const };
     });
@@ -782,6 +845,10 @@ export class AvailabilityRepository {
         SET capacity_held = GREATEST(0, capacity_held - ${hold.pax}), updated_at = now()
         WHERE id = ${hold.slot_id}
       `);
+
+      // The last hold on an otherwise empty departure was the only thing
+      // keeping its vehicle and guide committed.
+      await this.releaseIdleAllocationsWithin(tx, hold.slot_id);
 
       return true;
     });

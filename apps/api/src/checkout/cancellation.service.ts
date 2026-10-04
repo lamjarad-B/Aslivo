@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { PAYMENT_PROVIDER, type PaymentProvider } from '@aslivo/integrations';
+import { AvailabilityRepository } from '@aslivo/database';
 import { evaluateCancellation } from '@aslivo/domain';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
@@ -32,12 +33,15 @@ export interface CancellationResult {
 @Injectable()
 export class CancellationService {
   private readonly logger = new Logger(CancellationService.name);
+  private readonly availability: AvailabilityRepository;
 
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
     private readonly settlement: SettlementService,
-  ) {}
+  ) {
+    this.availability = new AvailabilityRepository(db);
+  }
 
   async cancelLine(input: {
     orderId: string;
@@ -78,6 +82,18 @@ export class CancellationService {
     // Scoped to the order in the query above: knowing a booking id is not
     // enough, the caller must hold the order's capability URL too.
     if (!booking) throw ApiException.notFound('Booking');
+
+    // An unpaid line holds its seats in `capacity_held`, not `capacity_booked`.
+    // Cancelling it through this path decremented the booked counter — seats
+    // belonging to travellers who *had* paid — and left the hold in place, so
+    // every call manufactured free seats on a departure from a public route.
+    // An unpaid checkout is left through `abandon`, which releases the hold.
+    if (booking.status === 'PENDING') {
+      throw new ApiException(
+        'CHANGE_NOT_ALLOWED',
+        'Cette ligne n’est pas encore payée : abandonnez la commande pour libérer les places.',
+      );
+    }
 
     const outcome = evaluateCancellation(
       {
@@ -143,6 +159,9 @@ export class CancellationService {
         WHERE id = ${booking.slot_id}
         RETURNING id
       `);
+
+      // The last traveller off a departure frees its vehicle and guide.
+      await this.availability.releaseIdleAllocationsWithin(tx, booking.slot_id);
 
       if (refunded > 0 && booking.payment_id) {
         await tx.execute(sql`

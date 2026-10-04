@@ -131,6 +131,28 @@ describe.skipIf(!canRun)('shared resources', () => {
     expect(rows).toHaveLength(1);
   });
 
+  it('gives the resource back when the only hold on the departure is released', async () => {
+    // An abandoned checkout used to keep the minibus for good: allocations were
+    // only ever returned by a date change, so every overlapping departure of
+    // every other experience stayed unbookable.
+    const desertSlot = await slotFor(desertId, base);
+    const citySlot = await slotFor(cityId, new Date(base.getTime() + 3_600_000));
+
+    const first = await repository.holdSeats({ slotId: desertSlot, pax: 2 });
+    expect(first.granted).toBe(true);
+    if (!first.granted) return;
+
+    expect(await repository.releaseHold(first.holdId)).toBe(true);
+
+    const rows = await db.execute<{ count: string }>(sql`
+      SELECT count(*)::text FROM resource_allocations WHERE slot_id = ${desertSlot}
+    `);
+    expect(rows[0]?.count).toBe('0');
+
+    const city = await repository.holdSeats({ slotId: citySlot, pax: 1 });
+    expect(city.granted).toBe(true);
+  });
+
   it('does not take a second minibus for a second passenger', async () => {
     // The resource is consumed per departure. Charging it per passenger would
     // make a two-person booking impossible on a one-vehicle operator.
