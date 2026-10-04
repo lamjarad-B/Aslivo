@@ -31,6 +31,7 @@ import { ReconciliationService } from './reconciliation.service';
 import { PayoutBatchService } from './payout-batch.service';
 import { ResourceService } from '../resources/resource.service';
 import { SessionRevocationService } from '../auth/session-revocation.service';
+import { NotificationService } from '../notifications/notification.service';
 
 /**
  * The back-office.
@@ -121,6 +122,7 @@ export class AdminController {
     private readonly payoutBatches: PayoutBatchService,
     private readonly resources: ResourceService,
     private readonly sessions: SessionRevocationService,
+    private readonly notifications: NotificationService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -391,7 +393,11 @@ export class AdminController {
     const status = body.decision === 'APPROVE' ? 'VERIFIED' : 'SUSPENDED';
 
     const [before] = await this.db
-      .select({ status: operators.status })
+      .select({
+        status: operators.status,
+        email: operators.email,
+        contactName: operators.contactName,
+      })
       .from(operators)
       .where(eq(operators.id, operatorId))
       .limit(1);
@@ -400,6 +406,21 @@ export class AdminController {
 
     const result = await this.db.transaction(async (tx) => {
       await tx.update(operators).set({ status }).where(eq(operators.id, operatorId));
+
+      // A suspended operator stops selling. The catalogue trusts the
+      // experience's own status, so suspending the account alone left every
+      // ACTIVE listing on sale — bookable by anyone — while its operator could
+      // no longer even sign in to run the departures. Paused rather than
+      // delisted: once reinstated, the operator resumes them from their space
+      // without going back through review.
+      const paused =
+        status === 'SUSPENDED'
+          ? await tx.execute<{ id: string }>(sql`
+              UPDATE experiences SET status = 'PAUSED', updated_at = now()
+              WHERE operator_id = ${operatorId} AND status = 'ACTIVE' AND deleted_at IS NULL
+              RETURNING id
+            `)
+          : [];
 
       // Written inside the same transaction as the change. An audit entry that
       // can be committed separately is one that can go missing exactly when it
@@ -410,16 +431,47 @@ export class AdminController {
         action: body.decision === 'APPROVE' ? 'OPERATOR_VERIFIED' : 'OPERATOR_REJECTED',
         entityType: 'operator',
         entityId: operatorId,
-        diff: { status: { from: before.status, to: status }, reason: body.reason ?? null },
+        diff: {
+          status: { from: before.status, to: status },
+          reason: body.reason ?? null,
+          pausedExperiences: paused.map((row) => row.id),
+        },
       });
 
-      return { operatorId, status };
+      return { operatorId, status, pausedExperiences: paused.length };
     });
 
     // A refusal suspends the account, and a suspended account must stop
     // working now — not keep renewing its session for as long as it likes.
     if (status === 'SUSPENDED') await this.sessions.endAllSessions(operatorId);
     else await this.sessions.clear(operatorId);
+
+    // Told why, in writing. Someone locked out of their account with no
+    // explanation calls support, and support then has to find the reason.
+    // Only for an operator who had been selling: a first refusal at
+    // onboarding is a different message, already given in the document review.
+    if (status === 'SUSPENDED' && before.status === 'VERIFIED') {
+      await this.notifications
+        .send({
+          dedupeKey: `operator-suspended:${operatorId}:${Date.now()}`,
+          recipientType: 'OPERATOR',
+          recipientId: operatorId,
+          type: 'OPERATOR_SUSPENDED',
+          channel: 'EMAIL',
+          message: {
+            to: before.email,
+            subject: 'Votre compte Aslivo est suspendu',
+            text:
+              `Bonjour ${before.contactName},\n\n` +
+              `Votre compte opérateur a été suspendu pour la raison suivante :\n\n` +
+              `${body.reason}\n\n` +
+              `Vos expériences sont retirées de la vente le temps de la suspension. ` +
+              `Les réservations déjà confirmées ne sont pas annulées : contactez-nous ` +
+              `pour convenir de leur exécution.\n`,
+          },
+        })
+        .catch(() => undefined);
+    }
 
     return result;
   }

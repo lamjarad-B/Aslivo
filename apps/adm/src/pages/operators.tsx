@@ -281,6 +281,12 @@ export function OperatorsPage() {
             ))}
           </ul>
 
+          <p className="muted">
+            Suspendre met fin à toutes ses sessions, met ses expériences en vente en pause et, s’il
+            vendait déjà, lui envoie le motif par courriel. Les réservations confirmées ne sont pas
+            annulées.
+          </p>
+
           <label htmlFor="verdict-reason">Motif (obligatoire pour refuser l’opérateur)</label>
           <input
             id="verdict-reason"

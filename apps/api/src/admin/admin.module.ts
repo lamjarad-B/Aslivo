@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { CheckoutModule } from '../checkout/checkout.module';
 import { DisputesModule } from '../disputes/disputes.module';
 import { ReviewsModule } from '../reviews/reviews.module';
@@ -28,6 +29,7 @@ import { CashModule } from './cash.module';
   // second path would eventually skip it.
   imports: [
     AuthModule,
+    NotificationsModule,
     ReviewsModule,
     DisputesModule,
     CashModule,
