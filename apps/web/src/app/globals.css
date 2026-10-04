@@ -3866,3 +3866,13 @@ main.wide {
     display: none;
   }
 }
+
+/* Find my booking ---------------------------------------------------------- */
+
+/* One field and a button, stacked: it is filled in on a phone, often by
+   somebody already at the meeting point looking for their voucher. */
+.find-booking {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 28rem;
+}

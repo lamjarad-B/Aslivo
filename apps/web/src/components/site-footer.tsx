@@ -79,14 +79,18 @@ export function SiteFooter({ locale }: { locale: TravellerLocale }) {
               <Link href={`/${locale}/contact/`}>{copy['footerContact']}</Link>
             </li>
             <li>
+              {/* Without an account, the confirmation email is the only copy
+                  of a traveller's links; this is the way back when it is lost. */}
+              <Link href={`/${locale}/retrouver/`}>{copy['footerFindBooking']}</Link>
+            </li>
+            <li>
+              {/* The conditions every traveller accepts before paying. */}
               <Link href={`/${locale}/conditions/`}>{copy['footerTerms']}</Link>
             </li>
             <li>
               {/*
-                A real destination, unlike the two above it: the page it points
-                at is the one where somebody exercises the rights the label
-                names (ENF-09). A right nobody can find is a right they do not
-                have.
+                The page where somebody exercises the rights the label names
+                (ENF-09). A right nobody can find is a right they do not have.
               */}
               <Link href={`/${locale}/donnees/`}>{copy['footerPrivacy']}</Link>
             </li>

@@ -208,6 +208,14 @@ export const RATE_LIMITS = {
    * meeting point with poor signal, so the allowance is comfortable.
    */
   voucherRead: { limit: 30, windowSeconds: 900 },
+
+  /**
+   * "Send me my bookings again". Per address, so nobody can fill an inbox with
+   * it; per caller, so nobody can walk a list of addresses through it. A
+   * traveller who lost an email asks once, perhaps twice.
+   */
+  voucherResendPerEmail: { limit: 3, windowSeconds: 3600 },
+  voucherResendPerIp: { limit: 10, windowSeconds: 3600 },
 } as const satisfies Record<string, RateLimitRule>;
 
 @Injectable()

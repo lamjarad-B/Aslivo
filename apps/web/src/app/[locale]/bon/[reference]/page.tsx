@@ -4,6 +4,7 @@ import type { TravellerLocale } from '@aslivo/seo';
 import { isTravellerLocale } from '@aslivo/seo';
 import { fetchVoucher, formatDeparture, formatDuration } from '@/lib/api';
 import { visitorIp } from '@/lib/visitor';
+import { messages } from '@/lib/site';
 import { ReviewForm } from '@/components/review-form';
 import { ChangeDate } from '@/components/change-date';
 import { PrintButton } from '@/components/print-button';
@@ -117,6 +118,9 @@ export default async function VoucherPage({
         <h1>{copy['title']}</h1>
         <p>{copy['missing']}</p>
         <p>{copy['missingHint']}</p>
+        <p>
+          <a href={`/${locale}/retrouver/`}>{messages[locale]['footerFindBooking']}</a>
+        </p>
       </main>
     );
   }
@@ -129,6 +133,9 @@ export default async function VoucherPage({
         <h1>{copy['title']}</h1>
         <p>{copy['notFound']}</p>
         <p>{copy['notFoundHint']}</p>
+        <p>
+          <a href={`/${locale}/retrouver/`}>{messages[locale]['footerFindBooking']}</a>
+        </p>
       </main>
     );
   }

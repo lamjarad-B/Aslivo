@@ -3,6 +3,7 @@ import { VoucherPdfService } from './voucher-pdf.service';
 import { VoucherService } from './voucher.service';
 import { VoucherDeliveryJob } from './voucher-delivery.job';
 import { VoucherController } from './voucher.controller';
+import { VoucherResendController } from './voucher-resend.controller';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
@@ -22,7 +23,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
   // voucher delivery needs the notification service to send it. The cycle is
   // real rather than accidental — the two halves of one delivery.
   imports: [forwardRef(() => NotificationsModule), AuthModule],
-  controllers: [VoucherController],
+  controllers: [VoucherController, VoucherResendController],
   providers: [VoucherService, VoucherPdfService, VoucherDeliveryJob],
   exports: [VoucherService, VoucherPdfService, VoucherDeliveryJob],
 })
