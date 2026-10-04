@@ -27,31 +27,51 @@ describe('loadApiEnv', () => {
     expect(env.API_PORT).toBe(8080);
   });
 
-  it('trusts no proxy unless told how many there are', () => {
-    // The hop count decides which X-Forwarded-For entry is read as the client
-    // address, and therefore what the per-IP rate limits count. Defaulting to
-    // anything above zero would believe a header the caller writes, and every
+  it('trusts no proxy unless told which ones', () => {
+    // The trusted proxies decide which X-Forwarded-For entry is read as the
+    // client address, and therefore what the per-IP rate limits count.
+    // Trusting by default would believe a header the caller writes, and every
     // address budget would reset on demand.
     //
-    // Zero is the failure that shows: behind an unconfigured proxy every client
-    // shares one bucket and someone notices within the hour. The opposite
-    // mistake is silent until the message bill arrives.
-    expect(loadApiEnv(minimalApiEnv).API_TRUSTED_PROXY_HOPS).toBe(0);
+    // Nothing is the failure that shows: behind an unconfigured proxy every
+    // client shares one bucket and someone notices within the hour. The
+    // opposite mistake is silent until the message bill arrives.
+    expect(loadApiEnv(minimalApiEnv).API_TRUSTED_PROXIES).toEqual([]);
   });
 
-  it('accepts an explicit proxy hop count', () => {
+  it('accepts proxies as addresses, ranges and presets', () => {
     const env = loadApiEnv({
       ...minimalApiEnv,
-      API_TRUSTED_PROXY_HOPS: '1',
+      API_TRUSTED_PROXIES: ' 10.0.0.5, 172.16.0.0/12 ,uniquelocal,::1,fd00::/8',
     } as NodeJS.ProcessEnv);
 
-    expect(env.API_TRUSTED_PROXY_HOPS).toBe(1);
+    expect(env.API_TRUSTED_PROXIES).toEqual([
+      '10.0.0.5',
+      '172.16.0.0/12',
+      'uniquelocal',
+      '::1',
+      'fd00::/8',
+    ]);
   });
 
-  it('refuses a negative proxy hop count', () => {
+  it.each(['1', 'nginx', '10.0.0.0/33', '10.0.0.1/8/2', 'true'])(
+    'refuses %s as a trusted proxy',
+    (value) => {
+      expect(() =>
+        loadApiEnv({ ...minimalApiEnv, API_TRUSTED_PROXIES: value } as NodeJS.ProcessEnv),
+      ).toThrow(/API_TRUSTED_PROXIES/);
+    },
+  );
+
+  it('refuses the retired hop count instead of ignoring it', () => {
+    // Fastify 5.12 ignores a hop count. Left in place it would boot, read every
+    // client as the proxy, and put the whole world in one rate-limit bucket.
     expect(() =>
-      loadApiEnv({ ...minimalApiEnv, API_TRUSTED_PROXY_HOPS: '-1' } as NodeJS.ProcessEnv),
-    ).toThrow(/API_TRUSTED_PROXY_HOPS/);
+      loadApiEnv({ ...minimalApiEnv, API_TRUSTED_PROXY_HOPS: '1' } as NodeJS.ProcessEnv),
+    ).toThrow(/API_TRUSTED_PROXIES/);
+    expect(() =>
+      loadApiEnv({ ...minimalApiEnv, API_TRUSTED_PROXY_HOPS: '0' } as NodeJS.ProcessEnv),
+    ).not.toThrow();
   });
 
   it('bounds the request body by default', () => {

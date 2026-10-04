@@ -57,7 +57,9 @@ Fastify était configuré avec `trustProxy: true`, ce qui fait confiance à tout
 `X-Forwarded-For` — y compris la partie écrite par l'appelant. `request.ip` devenait donc la valeur
 que le client déclare.
 
-**Correction.** `API_TRUSTED_PROXY_HOPS`, un nombre de sauts, jamais `true`. Défaut à `0` : ne rien
+**Correction.** `API_TRUSTED_PROXY_HOPS`, un nombre de sauts, jamais `true`. Remplacé depuis par
+`API_TRUSTED_PROXIES`, la liste des proxys par adresse : Fastify 5.12 ignore un nombre de sauts, qui
+ne distingue pas notre proxy d'un client joignant l'API directement. Défaut vide : ne rien
 croire. Le mauvais réglage dans ce sens est bruyant — tout le monde partage un compteur et
 quelqu'un s'en aperçoit dans l'heure ; dans l'autre sens il est silencieux jusqu'à la facture SMS.
 `compose.production.yaml` refuse de démarrer sans valeur explicite.

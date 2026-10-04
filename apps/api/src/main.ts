@@ -35,12 +35,13 @@ async function bootstrap(): Promise<void> {
   });
 
   const adapter = new FastifyAdapter({
-    // A hop count, never `true`. `trustProxy: true` believes the whole
-    // X-Forwarded-For chain, including the part the client wrote, so `req.ip`
-    // becomes whatever the caller says it is — and every per-IP rate limit
-    // below turns into a formality. The count says how many proxies we actually
-    // put there, and the addresses beyond them are ignored.
-    trustProxy: env.API_TRUSTED_PROXY_HOPS === 0 ? false : env.API_TRUSTED_PROXY_HOPS,
+    // Our proxies by address, never `true` and never a hop count. `true`
+    // believes the whole X-Forwarded-For chain, including the part the client
+    // wrote, so `req.ip` becomes whatever the caller says it is — and every
+    // per-IP rate limit below turns into a formality. A count is the same
+    // mistake one step removed: it cannot tell our proxy from a client that
+    // reached the API directly.
+    trustProxy: env.API_TRUSTED_PROXIES.length === 0 ? false : env.API_TRUSTED_PROXIES,
     bodyLimit: env.API_BODY_LIMIT_BYTES,
     // Fastify hands the raw Node request to genReqId, before its own wrapper exists.
     genReqId: (req: IncomingMessage) => resolveCorrelationId(req.headers[CORRELATION_HEADER]),

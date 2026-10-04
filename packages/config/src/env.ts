@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 /**
@@ -7,6 +8,21 @@ import { z } from 'zod';
  */
 
 const port = z.coerce.number().int().min(1).max(65535);
+
+/** What `@fastify/proxy-addr` accepts as one trusted proxy. */
+function isProxyAddress(entry: string): boolean {
+  if (entry === 'loopback' || entry === 'linklocal' || entry === 'uniquelocal') return true;
+
+  const [address, prefix, ...rest] = entry.split('/');
+  if (rest.length > 0 || !address) return false;
+
+  const family = isIP(address);
+  if (family === 0) return false;
+  if (prefix === undefined) return true;
+
+  const bits = Number(prefix);
+  return /^\d+$/.test(prefix) && bits <= (family === 4 ? 32 : 128);
+}
 
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -34,21 +50,49 @@ const apiSchema = baseSchema.extend({
   API_CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
   /**
-   * How many reverse proxies sit in front of the API.
+   * The reverse proxies in front of the API, by address: IPs, CIDR ranges, or
+   * the `loopback`, `linklocal` and `uniquelocal` presets, comma-separated.
    *
    * This decides which entry of `X-Forwarded-For` is believed to be the client,
    * and therefore what the per-IP rate limits are actually counting. Trusting
-   * one hop too many hands the attacker the value: they append their own header,
-   * the API reads it as the client address, and every IP budget resets on
-   * demand — which is the same as not having one.
+   * a peer that is not one of our proxies hands the attacker the value: they
+   * write their own header, the API reads it as the client address, and every
+   * IP budget resets on demand — which is the same as not having one.
    *
-   * The default is zero — trust nothing, use the socket address. Getting this
-   * too low throttles everyone behind the proxy together, which breaks loudly
-   * and gets fixed within the hour. Too high fails open and stays silent until
-   * the SMS bill arrives, so the default errs towards the failure that is
+   * By address rather than by hop count. A count cannot tell our proxy from a
+   * client that reached the API directly and wrote the same number of hops;
+   * Fastify 5.12 stopped honouring it for that reason (GHSA-p68q-wchp-6fh7)
+   * and now ignores a number entirely.
+   *
+   * The default is empty — trust nothing, use the socket address. Getting this
+   * too narrow throttles everyone behind the proxy together, which breaks
+   * loudly and gets fixed within the hour. Too wide fails open and stays silent
+   * until the SMS bill arrives, so the default errs towards the failure that is
    * visible.
    */
-  API_TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  API_TRUSTED_PROXIES: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0),
+    )
+    .pipe(z.array(z.string().refine(isProxyAddress, 'expected an IP, a CIDR range or a preset'))),
+
+  /**
+   * Retired: see `API_TRUSTED_PROXIES`. Refused rather than ignored, because
+   * Fastify now ignores it — a deployment still setting it would boot, read
+   * every client as the proxy, and lock everybody out of every per-IP budget.
+   */
+  API_TRUSTED_PROXY_HOPS: z
+    .string()
+    .optional()
+    .refine(
+      (value) => value === undefined || value === '' || value === '0',
+      'replaced by API_TRUSTED_PROXIES: list the proxies by address instead of counting them',
+    ),
 
   /**
    * Largest accepted request body, in bytes.

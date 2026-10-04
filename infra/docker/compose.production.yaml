@@ -64,11 +64,12 @@ services:
     environment:
       NODE_ENV: production
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      # Must match the number of reverse proxies actually in front of the API.
-      # This decides which X-Forwarded-For entry is read as the client address,
-      # and therefore what the per-IP rate limits count. Too high and the limits
+      # The addresses of the reverse proxies actually in front of the API. This
+      # decides which X-Forwarded-For entry is read as the client address, and
+      # therefore what the per-IP rate limits count. Too wide and the limits
       # count a header the caller writes, which is the same as having none.
-      API_TRUSTED_PROXY_HOPS: ${API_TRUSTED_PROXY_HOPS:?set the real proxy hop count in production}
+      # Must be set, even to an empty value when nothing sits in front.
+      API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES?set the addresses of the reverse proxies in production}
     deploy:
       replicas: 2
       resources:

@@ -160,10 +160,10 @@ services:
       API_PORT: 3001
       API_HOST: 0.0.0.0
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:-http://localhost:3000}
-      # Zero here: nothing sits in front of the container locally, so `req.ip`
-      # is the socket address. Production sets the real count — see
+      # Empty here: nothing sits in front of the container locally, so `req.ip`
+      # is the socket address. Production names its proxies — see
       # compose.production.yaml.
-      API_TRUSTED_PROXY_HOPS: ${API_TRUSTED_PROXY_HOPS:-0}
+      API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-}
       API_BODY_LIMIT_BYTES: ${API_BODY_LIMIT_BYTES:-524288}
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run "pnpm run env:init"}

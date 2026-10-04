@@ -16,22 +16,30 @@ courriel locale désactivée.
 
 ## Variables dont une erreur est silencieuse
 
-### `API_TRUSTED_PROXY_HOPS` — **obligatoire**
+### `API_TRUSTED_PROXIES` — **obligatoire**
 
-Le nombre de proxys inverses réellement placés devant l'API. `compose.production.yaml` refuse de
-démarrer sans valeur.
+Les adresses des proxys inverses réellement placés devant l'API : IP, plages CIDR ou préréglages
+`loopback`, `linklocal`, `uniquelocal`, séparés par des virgules. `compose.production.yaml` refuse de
+démarrer si la variable est absente ; une valeur vide est permise quand rien n'est devant l'API.
 
 Ce réglage décide quelle entrée de `X-Forwarded-For` est lue comme l'adresse du client, donc ce que
-comptent toutes les limitations par IP. **Une valeur trop élevée fait confiance à un en-tête que
+comptent toutes les limitations par IP. **Une liste trop large fait confiance à un en-tête que
 l'appelant écrit lui-même** : chaque budget se réinitialise à volonté, et la limite qui protège le
 budget SMS ne protège plus rien.
 
-- Un seul nginx ou un seul répartiteur de charge : `1`.
-- Un CDN devant un répartiteur : `2`.
-- Rien devant l'API : `0`.
+- Un nginx sur le réseau Docker : le sous-réseau de ce réseau (`docker network inspect`), par exemple
+  `172.18.0.0/16`.
+- Un nginx sur l'hôte qui joint le port publié : l'adresse de la passerelle Docker vue du conteneur.
+- Un répartiteur de charge géré : ses plages d'adresses publiées par le fournisseur.
+- Rien devant l'API : vide.
 
-Compter les sauts, ne pas estimer. Trop bas fait partager un compteur à tout le monde et se remarque
-dans l'heure ; trop haut ne se remarque pas.
+Lister des adresses, pas un nombre de sauts. Fastify 5.12 ne prend plus en compte un nombre
+(GHSA-p68q-wchp-6fh7) : il ne distingue pas notre proxy d'un client qui joint l'API directement et
+écrit autant de sauts. L'ancienne variable `API_TRUSTED_PROXY_HOPS` est refusée au démarrage si elle
+vaut plus que 0 — sans ce refus, l'API démarrerait en croyant que tous les clients sont le proxy.
+
+Trop étroit fait partager un compteur à tout le monde et se remarque dans l'heure ; trop large ne se
+remarque pas.
 
 ### `NEXT_PUBLIC_API_URL` — argument de **construction**
 
