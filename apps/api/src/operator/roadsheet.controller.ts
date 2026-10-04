@@ -1,11 +1,14 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import {
+  departureCancellationSchema,
   externalBlockSchema,
   noShowSchema,
   scanRequestSchema,
+  uuidSchema,
   type AccessTokenClaims,
+  type DepartureCancellationInput,
   type ExternalBlock,
   type ScanRequest,
 } from '@aslivo/contracts';
@@ -22,6 +25,7 @@ import { AllowPrincipals } from '../auth/decorators/roles.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
 import { DATABASE, type Db } from '../database/database.module';
 import { VoucherService } from '../voucher/voucher.service';
+import { DepartureCancellationService } from '../checkout/departure-cancellation.service';
 
 /**
  * The roadsheet: what an operator is running today, and who is on it.
@@ -44,7 +48,22 @@ export class RoadsheetController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly vouchers: VoucherService,
+    private readonly departures: DepartureCancellationService,
   ) {}
+
+  @Post('departures/:slotId/cancel')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Cancels a whole departure and refunds everyone on it' })
+  async cancelDeparture(
+    @Principal() principal: AccessTokenClaims,
+    @Param('slotId') slotId: string,
+    @Body(new ZodValidationPipe(departureCancellationSchema)) body: DepartureCancellationInput,
+  ) {
+    if (!uuidSchema.safeParse(slotId).success) throw ApiException.notFound('Departure');
+
+    // Scoped to the operator inside the service, under the slot's row lock.
+    return this.departures.cancel({ slotId, operatorId: principal.sub, reason: body.reason });
+  }
 
   @Get()
   @ApiOperation({ summary: 'Departures for a given day, with their passenger list' })

@@ -339,6 +339,17 @@ export const noShowSchema = z.object({
 });
 
 /**
+ * An operator calling off a whole departure — weather, a breakdown, an ill guide.
+ *
+ * The reason is sent to every traveller on it, so it is required and written by
+ * the operator: "annulé" alone leaves a family wondering whether to rebook.
+ */
+export const departureCancellationSchema = z.object({
+  reason: z.string().trim().min(10, 'Expliquez la raison aux voyageurs').max(500),
+});
+export type DepartureCancellationInput = z.infer<typeof departureCancellationSchema>;
+
+/**
  * Capacity the operator sold elsewhere.
  *
  * Declared rather than deduced: an operator who fills four of twelve seats at

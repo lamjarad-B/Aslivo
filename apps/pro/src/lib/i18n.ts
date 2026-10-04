@@ -51,6 +51,11 @@ const fr = {
   'roadsheet.noShowReason': "Que s'est-il passé ?",
   'roadsheet.confirm': 'Confirmer',
   'roadsheet.cancel': 'Annuler',
+  'roadsheet.cancelDeparture': 'Annuler ce départ',
+  'roadsheet.cancelDepartureWarning':
+    'Tous les voyageurs inscrits seront prévenus et remboursés intégralement. Voyageurs concernés',
+  'roadsheet.cancelDepartureReason': 'Raison, envoyée aux voyageurs',
+  'roadsheet.cancelDepartureConfirm': 'Annuler le départ et rembourser',
 
   'scan.accepted': 'Participant pointé',
   'scan.NOT_FOUND': 'Ce code ne correspond à aucune de vos réservations.',
@@ -382,6 +387,11 @@ const ar: Record<TranslationKey, string> = {
   'roadsheet.noShowReason': 'ماذا حدث؟',
   'roadsheet.confirm': 'تأكيد',
   'roadsheet.cancel': 'إلغاء',
+  'roadsheet.cancelDeparture': 'إلغاء هذه الرحلة',
+  'roadsheet.cancelDepartureWarning':
+    'سيتم إخبار جميع المسافرين المسجلين واسترداد مبالغهم بالكامل. عدد المسافرين',
+  'roadsheet.cancelDepartureReason': 'السبب، يُرسل إلى المسافرين',
+  'roadsheet.cancelDepartureConfirm': 'إلغاء الرحلة والاسترداد',
 
   'scan.accepted': 'تم تسجيل المشارك',
   'scan.NOT_FOUND': 'هذا الرمز لا يطابق أي حجز لديك.',

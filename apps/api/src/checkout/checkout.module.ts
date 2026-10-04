@@ -6,6 +6,8 @@ import { CheckoutController } from './checkout.controller';
 import { CheckoutService } from './checkout.service';
 import { CheckoutPricingService } from './pricing.service';
 import { CancellationService } from './cancellation.service';
+import { DepartureCancellationService } from './departure-cancellation.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 /**
  * The traveller funnel.
@@ -16,9 +18,19 @@ import { CancellationService } from './cancellation.service';
  * SEO pages in month 4 for a commercial opening in month 6.
  */
 @Module({
-  imports: [AuthModule, CatalogModule, PaymentsModule],
+  imports: [AuthModule, CatalogModule, PaymentsModule, NotificationsModule],
   controllers: [CheckoutController],
-  providers: [CheckoutPricingService, CheckoutService, CancellationService],
-  exports: [CheckoutPricingService, CheckoutService, CancellationService],
+  providers: [
+    CheckoutPricingService,
+    CheckoutService,
+    CancellationService,
+    DepartureCancellationService,
+  ],
+  exports: [
+    CheckoutPricingService,
+    CheckoutService,
+    CancellationService,
+    DepartureCancellationService,
+  ],
 })
 export class CheckoutModule {}

@@ -173,6 +173,9 @@ export function RoadsheetPage() {
               {departure.paxBooked}/{departure.capacityTotal} {t('roadsheet.seats')} ·{' '}
               {departure.paxCheckedIn} {t('roadsheet.checkedIn')}
             </p>
+            {new Date(departure.startsAt).getTime() > Date.now() ? (
+              <CancelDeparture slotId={departure.slotId} travellers={departure.paxBooked} />
+            ) : null}
           </header>
 
           {departure.passengers.length === 0 ? (
@@ -258,6 +261,67 @@ function downloadCsv(departures: Departure[]): void {
   // blob stays in memory for the life of the tab, and a guide leaves this page
   // open all day.
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Calling off the whole departure — a closed road, a broken-down vehicle.
+ *
+ * Two steps, and the reason is required: it is sent to every traveller on the
+ * departure, each of whom is refunded in full. A single tap on a shaking
+ * screen must not be enough to do that.
+ */
+function CancelDeparture({ slotId, travellers }: { slotId: string; travellers: number }) {
+  const t = useTranslate();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+
+  const cancel = useMutation({
+    mutationFn: (reason: string) =>
+      api<{ bookingsCancelled: number }>(`/operator/roadsheet/departures/${slotId}/cancel`, {
+        method: 'POST',
+        body: { reason },
+      }),
+    onSuccess: () => {
+      setOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['roadsheet'] });
+    },
+  });
+
+  if (!open) {
+    return (
+      <button type="button" className="secondary danger" onClick={() => setOpen(true)}>
+        {t('roadsheet.cancelDeparture')}
+      </button>
+    );
+  }
+
+  return (
+    <form
+      className="cancel-departure"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const reason = new FormData(event.currentTarget).get('reason');
+        if (typeof reason === 'string') cancel.mutate(reason);
+      }}
+    >
+      <p>
+        {t('roadsheet.cancelDepartureWarning')} ({travellers})
+      </p>
+      <label htmlFor={`cancel-${slotId}`}>{t('roadsheet.cancelDepartureReason')}</label>
+      <input id={`cancel-${slotId}`} name="reason" minLength={10} maxLength={500} required />
+      {cancel.error ? (
+        <p className="feedback error" role="alert">
+          {cancel.error instanceof ApiRequestError ? cancel.error.message : t('error.generic')}
+        </p>
+      ) : null}
+      <button type="submit" className="danger" disabled={cancel.isPending}>
+        {t('roadsheet.cancelDepartureConfirm')}
+      </button>
+      <button type="button" onClick={() => setOpen(false)}>
+        {t('roadsheet.cancel')}
+      </button>
+    </form>
+  );
 }
 
 function PassengerRow({ passenger }: { passenger: Passenger }) {

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { VoucherModule } from '../voucher/voucher.module';
+import { CheckoutModule } from '../checkout/checkout.module';
 import { OperatorAuthController } from './operator-auth.controller';
 import { OperatorController } from './operator.controller';
 import { RoadsheetController } from './roadsheet.controller';
@@ -19,7 +20,7 @@ import { DocumentStorageService } from './document-storage.service';
  * the only place that cannot be forgotten.
  */
 @Module({
-  imports: [AuthModule, VoucherModule],
+  imports: [AuthModule, VoucherModule, CheckoutModule],
   controllers: [
     OperatorAuthController,
     OperatorController,

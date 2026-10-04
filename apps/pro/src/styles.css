@@ -164,6 +164,23 @@ button.secondary {
 }
 
 /*
+ * An action that cannot be taken back — calling off a departure refunds and
+ * tells everyone on it. Drawn in ink and a heavier rule rather than red, which
+ * the charter keeps for the gauge: the word on the button carries the warning.
+ */
+button.danger {
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+}
+
+.cancel-departure {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+}
+
+/*
  * Solid, not translucent — transparency is proscribed, and `opacity` fades a
  * button's label and its ground by the same amount, which is how a disabled
  * control lands at a contrast nobody measured. Ink on this grey is 5.84:1, and
