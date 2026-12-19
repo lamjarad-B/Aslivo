@@ -239,6 +239,8 @@ export default async function CatalogPage({
                 <ExperienceCard
                   key={card.slug}
                   card={card}
+                  pax={filters.pax ?? 2}
+                  date={filters.date ?? ''}
                   locale={locale}
                   // Only the first card is above the fold. Eager-loading the grid
                   // downloads a screenful of photographs nobody has reached.

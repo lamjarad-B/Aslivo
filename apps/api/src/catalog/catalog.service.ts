@@ -54,6 +54,7 @@ export interface CatalogCard {
   ratingCount: number;
   /** Soonest bookable departure for the requested party, if any. */
   nextDepartureAt: Date | null;
+  availability?: { seatsRemaining: number; capacity: number };
 }
 
 /**
@@ -99,7 +100,7 @@ export interface Departure {
   currency: 'MAD';
 }
 
-export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
+export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt' | 'availability'> {
   experienceId: string;
   description: string;
   highlights: string[];
@@ -260,7 +261,7 @@ export interface CatalogActivity {
 const ACTIVITY_FLOOR = 5;
 
 /** One row of catalogue output, however it was queried. */
-interface CardRow {
+type CardRow = {
   slug: string;
   title: string;
   summary: string;
@@ -277,7 +278,9 @@ interface CardRow {
   rating_average: string | null;
   rating_count: string;
   next_departure_at: string | null;
-}
+  seats_remaining?: number;
+  capacity_total?: number;
+};
 
 @Injectable()
 export class CatalogService {
@@ -302,6 +305,14 @@ export class CatalogService {
       currency: 'MAD' as const,
       ratingAverage: row.rating_average === null ? null : Number(row.rating_average),
       ratingCount: Number(row.rating_count),
+      ...(row.seats_remaining !== undefined && row.capacity_total !== undefined
+        ? {
+            availability: {
+              seatsRemaining: Number(row.seats_remaining),
+              capacity: Number(row.capacity_total),
+            },
+          }
+        : {}),
       nextDepartureAt: row.next_departure_at ? new Date(row.next_departure_at) : null,
     };
   }
@@ -478,33 +489,18 @@ export class CatalogService {
             AND s.starts_at <  (${input.date}::date + 1) AT TIME ZONE 'Africa/Casablanca'`
       : sql`AND s.starts_at > now()`;
 
-    const rows = await this.db.execute<{
-      slug: string;
-      title: string;
-      summary: string;
-      city: string;
-      duration_minutes: number;
-      difficulty: string | null;
-      wheelchair_access: boolean;
-      hotel_pickup: boolean;
-      image_url: string | null;
-      image_alt: string | null;
-      image_variants: { format: string; width: number; url: string }[] | null;
-      from_cents: string;
-      price_basis: PriceBasis;
-      rating_average: string | null;
-      rating_count: string;
-      next_departure_at: string | null;
-      total: string;
-    }>(sql`
+    const rows = await this.db.execute<CardRow & { total: string }>(sql`
       WITH bookable AS (
-        SELECT s.experience_id, min(s.starts_at) AS next_departure_at
+        -- Keep capacity and remaining seats from the same slot as the displayed time.
+        SELECT DISTINCT ON (s.experience_id) s.experience_id, s.starts_at AS next_departure_at,
+               s.capacity_total,
+               s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external AS seats_remaining
         FROM availability_slots s
         WHERE s.status = 'OPEN'
           AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
                 >= ${input.pax}
           ${departureWindow}
-        GROUP BY s.experience_id
+        ORDER BY s.experience_id, s.starts_at, s.id
       ),
       matched AS (
         SELECT
@@ -514,7 +510,7 @@ export class CatalogService {
           price.from_cents, price.price_basis,
           rating.average AS rating_average, rating.count AS rating_count,
           media.url AS image_url, media.alt AS image_alt, media.variants AS image_variants,
-          b.next_departure_at
+          b.next_departure_at, b.capacity_total, b.seats_remaining
         FROM experiences e
         JOIN bookable b ON b.experience_id = e.id
         LEFT JOIN categories c ON c.id = e.category_id

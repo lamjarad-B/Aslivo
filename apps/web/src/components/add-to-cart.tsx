@@ -40,6 +40,7 @@ const COPY: Record<TravellerLocale, Record<'add' | 'added' | 'full' | 'duplicate
 };
 
 export function AddToCart({
+  adults,
   slotId,
   slug,
   title,
@@ -47,6 +48,7 @@ export function AddToCart({
   departureLabel,
   locale,
 }: {
+  adults: number;
   slotId: string;
   slug: string;
   title: string;
@@ -73,15 +75,12 @@ export function AddToCart({
         className="btn btn-secondary btn-small"
         aria-label={`${copy.add} — ${departureLabel}`}
         onClick={() => {
-          // A default party of two, matching the price the panel is showing.
-          // It is changed on the basket page, where the traveller can see the
-          // whole trip and what each change costs.
           const outcome = addLine({
             slotId,
             slug,
             title,
             startsAt,
-            adults: 2,
+            adults,
             children: 0,
             infants: 0,
           });

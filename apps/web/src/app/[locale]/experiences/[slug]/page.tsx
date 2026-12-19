@@ -1,3 +1,4 @@
+import { partySize, validDate } from '@/lib/home-search';
 import { notFound, permanentRedirect } from 'next/navigation';
 import Link from 'next/link';
 import type { Metadata } from 'next';
@@ -261,8 +262,11 @@ export default async function ExperiencePage({
     );
   }
 
+  const query = await searchParams;
+  const pax = partySize(query['pax']);
+  const date = validDate(query['date']);
   const [departures, related, reviews] = await Promise.all([
-    fetchDepartures(slug, 2, forFor),
+    fetchDepartures(slug, pax, forFor, date),
     fetchRelated(slug, locale, forFor),
     fetchReviews(experience.experienceId, forFor),
   ]);
@@ -311,10 +315,9 @@ export default async function ExperiencePage({
   // An operator's own share link (EF-206), carried through to checkout so the
   // booking is priced at their zero rate. Not in the canonical, which stays the
   // clean URL — this is an attribution parameter, not a different page.
-  const query = await searchParams;
   const ref = typeof query['ref'] === 'string' ? query['ref'] : undefined;
   const bookHref = (slotId: string, privately = false): string =>
-    `/${locale}/reserver/?slot=${slotId}${privately ? '&private=1' : ''}${
+    `/${locale}/reserver/?slot=${slotId}&pax=${pax}${privately ? '&private=1' : ''}${
       ref ? `&ref=${encodeURIComponent(ref)}` : ''
     }`;
   const url = buildCanonical(site.url, { locale, destination: 'experiences', experience: slug });
@@ -744,6 +747,7 @@ export default async function ExperiencePage({
                         visit that is planning four days.
                       */}
                       <AddToCart
+                        adults={pax}
                         slotId={departure.slotId}
                         slug={experience.slug}
                         title={experience.title}

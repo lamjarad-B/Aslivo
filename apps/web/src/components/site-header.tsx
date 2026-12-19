@@ -1,89 +1,67 @@
+import { MobileMenu } from './mobile-menu';
 import Link from 'next/link';
 import type { TravellerLocale } from '@aslivo/seo';
-import { TRAVELLER_LOCALES } from '@aslivo/seo';
-import { ENDONYMS, LOCALE_SHORT, messages, site } from '@/lib/site';
-import { AslivoMark } from '@/components/aslivo-mark';
-import { CartLink } from '@/components/cart-link';
+import { messages, site } from '@/lib/site';
+import { homeCopy } from '@/lib/home-copy';
+import type { DisplayCurrency } from '@/lib/api';
+import { CartLink } from './cart-link';
+import { CurrencySwitch } from './currency-switch';
+import { Icon } from './icon';
 
-/**
- * The site header.
- *
- * A server component with no client JavaScript, like everything else on the
- * traveller site: search is the first acquisition channel, and a header that
- * needs hydration to render its own links is a header a crawler may never see.
- *
- * The language switcher is real links, one per locale, never an automatic
- * redirect on Accept-Language. Redirecting gives one page two addresses, hides
- * the other language from crawlers, and traps anyone whose browser language is
- * not what they want to read.
- */
-export function SiteHeader({ locale }: { locale: TravellerLocale }) {
-  const copy = messages[locale];
-
+export function SiteHeader({
+  locale,
+  currencies,
+}: {
+  locale: TravellerLocale;
+  currencies: DisplayCurrency[];
+}) {
+  const ui = messages[locale];
+  const copy = homeCopy[locale];
+  const root = `/${locale}/`;
+  const links = (
+    <>
+      <Link href={root + 'experiences/'}>{ui['navExperiences']}</Link>
+      <Link href={root + '#villes'}>{copy.destinations}</Link>
+      <Link href={root + 'themes/'}>
+        {ui['navThemes']} <Icon name="down" size={15} />
+      </Link>
+    </>
+  );
   return (
     <header className="site-header">
-      <div className="header-inner">
-        {/*
-          Sign then logotype — the charter's lock-up for the traveller site.
-          The name is set in capitals by the stylesheet rather than written in
-          them here, so `site.name` stays the brand's actual spelling for every
-          other thing that reads it.
-        */}
-        <Link href={`/${locale}/`} className="wordmark">
-          <AslivoMark />
-          <span className="letters">{site.name}</span>
+      <div className="wrap bar">
+        <Link href={root} className="logo">
+          <img src="/marque/aslivo-principal.svg" width="181" height="30" alt={site.name} />
         </Link>
-
-        <nav className="site-nav" aria-label={site.name}>
-          <ul>
-            <li>
-              <Link href={`/${locale}/experiences/`}>{copy['navExperiences']}</Link>
-            </li>
-            <li>
-              <Link href={`/${locale}/destinations/`}>{copy['navCities']}</Link>
-            </li>
-            <li>
-              <Link href={`/${locale}/themes/`}>{copy['navThemes']}</Link>
-            </li>
-            {/* Appears only once there is something in it. */}
-            <CartLink locale={locale} />
-          </ul>
-        </nav>
-
-        {/*
-          `aria-current` is set here and not on the navigation above, because
-          the layout knows the locale and does not know the page. Marking the
-          wrong link as current is worse than marking none: it tells a screen
-          reader user they are somewhere they are not.
-        */}
-        <div className="lang-switch">
-          <nav aria-label={copy['languageLabel']}>
-            <ul>
-              {TRAVELLER_LOCALES.map((available) => (
-                <li key={available}>
-                  <Link
-                    href={`/${available}/`}
-                    hrefLang={available}
-                    lang={available}
-                    {...(available === locale ? { 'aria-current': 'page' as const } : {})}
-                  >
-                    {/*
-                      Two letters are what fits, but two letters are not a
-                      language name. The endonym is announced instead, in its
-                      own language, so the choice is intelligible to somebody
-                      who cannot see the abbreviation.
-                    */}
-                    <span aria-hidden="true">{LOCALE_SHORT[available]}</span>
-                    <span className="sr-only" lang={available}>
-                      {ENDONYMS[available]}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+        <nav aria-label={site.name}>{links}</nav>
+        <div className="account">
+          <CurrencySwitch locale={locale} currencies={currencies} />
+          <CartLink locale={locale} />
+          <Link className="outline bookings" href={root + 'retrouver/'}>
+            <Icon name="ticket" size={19} />
+            {copy.bookings}
+          </Link>
+          <button type="button" className="mobilemenu" aria-label="Menu" popoverTarget="site-menu">
+            <Icon name="menu" size={23} />
+          </button>
         </div>
       </div>
+      <MobileMenu>
+        <div className="panel-title">
+          Menu
+          <button
+            type="button"
+            popoverTarget="site-menu"
+            popoverTargetAction="hide"
+            aria-label={copy.close}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        {links}
+        <Link href={root + 'retrouver/'}>{copy.bookings}</Link>
+        <Link href={root + '#faq'}>{ui['footerHelp']}</Link>
+      </MobileMenu>
     </header>
   );
 }

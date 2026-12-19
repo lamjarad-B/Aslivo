@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Icon } from './icon';
 import Link from 'next/link';
 import type { TravellerLocale } from '@aslivo/seo';
 import { CART_CHANGED, readCart } from '@/lib/cart';
@@ -8,7 +9,7 @@ import { CART_CHANGED, readCart } from '@/lib/cart';
 /**
  * The basket, in the header (EF-169).
  *
- * The only client component in the header, and it renders nothing until it has
+ * Renders nothing until it has
  * something to show — the basket lives in this browser's storage, so on the
  * server there is nothing to count, and an empty basket has no link worth
  * offering. A header that hydrates into an extra item is a small layout shift;
@@ -45,10 +46,9 @@ export function CartLink({ locale }: { locale: TravellerLocale }) {
   if (count === 0) return null;
 
   return (
-    <li>
-      <Link href={`/${locale}/panier/`} className="cart-link">
-        {LABEL[locale]} <span className="cart-count">{count}</span>
-      </Link>
-    </li>
+    <Link href={`/${locale}/panier/`} className="cartBtn" aria-label={`${LABEL[locale]}, ${count}`}>
+      <Icon name="bag" />
+      {count}
+    </Link>
   );
 }

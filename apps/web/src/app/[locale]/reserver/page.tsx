@@ -1,3 +1,4 @@
+import { partySize } from '@/lib/home-search';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import type { TravellerLocale } from '@aslivo/seo';
@@ -175,11 +176,12 @@ export default async function CheckoutPage({
   const copy = COPY[locale];
   const ui = messages[locale];
 
-  // Priced on the server for a default party, so the page shows a real number
+  // Priced on the server for the chosen party, so the page shows a real number
   // before any script runs. The form re-prices as the party changes; this is
   // what the reader sees first, and what somebody with no JavaScript sees at
   // all.
-  const initial = await quoteSlot(slotId, await visitorIp());
+  const adults = partySize(query['pax']);
+  const initial = await quoteSlot(slotId, await visitorIp(), adults);
 
   if (!initial) {
     return (
@@ -215,7 +217,7 @@ export default async function CheckoutPage({
         </div>
 
         <CheckoutForm
-          lines={[{ slotId, adults: 2, children: 0, infants: 0 }]}
+          lines={[{ slotId, adults, children: 0, infants: 0 }]}
           locale={locale}
           {...(widgetSlug ? { widgetSlug } : {})}
           {...(operatorLinkToken ? { operatorLinkToken } : {})}

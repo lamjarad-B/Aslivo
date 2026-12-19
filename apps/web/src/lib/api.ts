@@ -64,10 +64,12 @@ export interface CatalogCard {
   ratingAverage: number | null;
   ratingCount: number;
   nextDepartureAt: string | null;
+  availability?: { seatsRemaining: number; capacity: number };
 }
 
 export interface CatalogPage {
   items: CatalogCard[];
+  unavailable?: boolean;
   page: number;
   perPage: number;
   total: number;
@@ -93,7 +95,7 @@ export interface ItineraryStep {
   durationMinutes?: number | null;
 }
 
-export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt'> {
+export interface CatalogDetail extends Omit<CatalogCard, 'nextDepartureAt' | 'availability'> {
   experienceId: string;
   description: string;
   highlights: string[];
@@ -206,11 +208,13 @@ export async function searchCatalog(input: CatalogQuery): Promise<CatalogPage> {
   if (input.wheelchairAccess) params.set('wheelchairAccess', 'true');
   if (input.sort && input.sort !== 'RECOMMENDED') params.set('sort', input.sort);
 
-  // Sixty seconds. A listing going out of stock within the minute is acceptable
-  // on a search page; a blank page while the cache refills is not.
+  // Date-specific results show remaining seats, so read a fresh count.
   return (
-    (await get<CatalogPage>(`/catalog/experiences?${params}`, 60, input.visitorIp)) ??
-    emptyPage(input)
+    (await get<CatalogPage>(
+      `/catalog/experiences?${params}`,
+      input.date ? 0 : 60,
+      input.visitorIp,
+    )) ?? { ...emptyPage(input), unavailable: true }
   );
 }
 
@@ -230,13 +234,14 @@ export async function fetchDepartures(
   slug: string,
   pax = 2,
   visitorIp?: string,
+  date?: string,
 ): Promise<Departure[]> {
   // Never cached. Seat counts move under concurrency, and a stale count shown
   // to fifty readers at once is fifty people told a departure is available that
   // filled a minute ago.
   return (
     (await get<Departure[]>(
-      `/catalog/experiences/${encodeURIComponent(slug)}/departures?pax=${pax}`,
+      `/catalog/experiences/${encodeURIComponent(slug)}/departures?pax=${pax}${date ? '&from=' + encodeURIComponent(date) + '&days=1' : ''}`,
       0,
       visitorIp,
     )) ?? []
@@ -543,7 +548,7 @@ export interface SlotQuote {
 }
 
 /**
- * What one departure costs for a default party.
+ * What one departure costs for the chosen party.
  *
  * Priced on the server so the checkout page shows a real number before any
  * script runs — and so a reader with no JavaScript still sees what they would
@@ -552,7 +557,11 @@ export interface SlotQuote {
  * The quote route reserves nothing, which is what makes it safe to call on
  * every page render: pricing and holding seats are deliberately separate steps.
  */
-export async function quoteSlot(slotId: string, visitorIp?: string): Promise<SlotQuote | null> {
+export async function quoteSlot(
+  slotId: string,
+  visitorIp?: string,
+  adults = 2,
+): Promise<SlotQuote | null> {
   try {
     const response = await fetch(`${INTERNAL_API}/api/v1/checkout/quote`, {
       method: 'POST',
@@ -563,7 +572,7 @@ export async function quoteSlot(slotId: string, visitorIp?: string): Promise<Slo
         ...callerHeaders(visitorIp),
       },
       body: JSON.stringify({
-        lines: [{ slotId, adults: 2, children: 0, infants: 0 }],
+        lines: [{ slotId, adults, children: 0, infants: 0 }],
         isResident: false,
       }),
     });

@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { TravellerLocale } from '@aslivo/seo';
+import { TRAVELLER_LOCALES, type TravellerLocale } from '@aslivo/seo';
+import { ENDONYMS, LOCALE_SHORT, messages } from '@/lib/site';
+import { homeCopy } from '@/lib/home-copy';
+import { Icon } from './icon';
 
 /**
  * Prices in the reader's own currency (EF-165, RG-164).
@@ -68,6 +71,8 @@ export function CurrencySwitch({
   currencies: DisplayCurrency[];
 }) {
   const copy = COPY[locale];
+  const ui = homeCopy[locale];
+  const [language, setLanguage] = useState(locale);
   const [chosen, setChosen] = useState<string>('MAD');
 
   // Read after mount. `localStorage` does not exist while the page is being
@@ -95,63 +100,118 @@ export function CurrencySwitch({
 
     const rate = active ? active.referenceRate * (1 + active.marginBps / 10_000) : 0;
 
-    for (const element of document.querySelectorAll<HTMLElement>('[data-mad]')) {
-      const existing = element.querySelector('.converted');
-      existing?.remove();
+    const updatePrices = () => {
+      for (const element of document.querySelectorAll<HTMLElement>('[data-mad]')) {
+        const existing = element.querySelector('.converted');
 
-      const cents = Number(element.dataset['mad']);
-      if (!formatter || !Number.isFinite(cents)) continue;
+        const cents = Number(element.dataset['mad']);
+        if (!formatter || !Number.isFinite(cents)) {
+          existing?.remove();
+          continue;
+        }
 
-      const converted = document.createElement('span');
-      converted.className = 'converted';
-      // Approximately, and said so. The figure is a conversion of a price, not
-      // a second price, and the tilde is the shortest honest way to say it.
-      converted.textContent = ` ≈ ${formatter.format((cents / 100) * rate)}`;
-      element.append(converted);
-    }
+        const converted = existing ?? document.createElement('span');
+        converted.className = 'converted';
+        // Approximately, and said so. The figure is a conversion of a price, not
+        // a second price, and the tilde is the shortest honest way to say it.
+        const value = ' ≈ ' + formatter.format((cents / 100) * rate);
+        if (converted.textContent !== value) converted.textContent = value;
+        if (!existing) element.append(converted);
+      }
+    };
+    updatePrices();
+    if (!active) return;
+    // The locale layout persists across catalogue navigations and price updates.
+    const observer = new MutationObserver(updatePrices);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['data-mad'],
+    });
+    return () => observer.disconnect();
   }, [active, locale]);
 
-  if (currencies.length === 0) return null;
-
   return (
-    <div className="currency-switch">
-      <label htmlFor="currency-switch">{copy['label']}</label>
-      <select
-        id="currency-switch"
-        value={chosen}
-        onChange={(event) => {
-          setChosen(event.target.value);
-          try {
-            window.localStorage.setItem(KEY, event.target.value);
-          } catch {
-            /* The choice applies to this page either way. */
-          }
-        }}
-      >
-        <option value="MAD">{copy['mad']}</option>
-        {currencies.map((entry) => (
-          <option key={entry.currency} value={entry.currency}>
-            {entry.currency}
-          </option>
-        ))}
-      </select>
+    <>
+      <button className="language" type="button" popoverTarget="preferences">
+        <Icon name="world" size={18} />
+        {LOCALE_SHORT[locale]} / {chosen}
+        <Icon name="down" size={14} />
+      </button>
+      <div id="preferences" className="site-panel" popover="auto">
+        <div className="panel-title">
+          {ui.preferences}
+          <button
+            type="button"
+            popoverTarget="preferences"
+            popoverTargetAction="hide"
+            aria-label={ui.close}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const currency = String(new FormData(event.currentTarget).get('currency'));
+            setChosen(currency);
+            try {
+              window.localStorage.setItem(KEY, currency);
+            } catch {
+              /* Session only. */
+            }
+            document.getElementById('preferences')?.hidePopover();
+            if (language !== locale) {
+              const url = new URL(window.location.href);
+              url.pathname = url.pathname.replace('/' + locale + '/', '/' + language + '/');
+              window.location.assign(url);
+            }
+          }}
+        >
+          <label htmlFor="language">{messages[locale]['languageLabel']}</label>
+          <select
+            id="language"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value as TravellerLocale)}
+          >
+            {TRAVELLER_LOCALES.map((lang) => (
+              <option key={lang} value={lang} lang={lang}>
+                {ENDONYMS[lang]}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="currency-switch">{copy['label']}</label>
+          <select name="currency" id="currency-switch" key={chosen} defaultValue={chosen}>
+            <option value="MAD">{copy['mad']}</option>
+            {currencies.map((entry) => (
+              <option key={entry.currency} value={entry.currency}>
+                {entry.currency}
+              </option>
+            ))}
+          </select>
+          <button className="primary" type="submit">
+            {ui.apply}
+          </button>
+        </form>
 
-      {/*
+        {/*
         RG-164: the rate and its margin, never hidden. Stated in full — the
         effective rate the figures above were computed with, the margin inside
         it, and the date a person last set it.
       */}
-      {active ? (
-        <p className="currency-terms">
-          {copy['rate']} : 1 MAD ={' '}
-          {(active.referenceRate * (1 + active.marginBps / 10_000)).toFixed(4)} {active.currency}{' '}
-          {active.marginBps > 0
-            ? `(${copy['margin']} ${(active.marginBps / 100).toFixed(2)} %)`
-            : null}{' '}
-          · {copy['updated']} {new Date(active.updatedAt).toLocaleDateString(locale)} ·{' '}
-          {copy['settled']}
-        </p>
-      ) : null}
-    </div>
+        {active ? (
+          <p className="currency-terms">
+            {copy['rate']} : 1 MAD ={' '}
+            {(active.referenceRate * (1 + active.marginBps / 10_000)).toFixed(4)} {active.currency}{' '}
+            {active.marginBps > 0
+              ? `(${copy['margin']} ${(active.marginBps / 100).toFixed(2)} %)`
+              : null}{' '}
+            · {copy['updated']} {new Date(active.updatedAt).toLocaleDateString(locale)} ·{' '}
+            {copy['settled']}
+          </p>
+        ) : null}
+      </div>
+    </>
   );
 }
