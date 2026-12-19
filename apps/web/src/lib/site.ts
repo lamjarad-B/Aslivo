@@ -622,6 +622,10 @@ export const CITIES = [
   'Ouarzazate',
   'Rabat',
   'Tanger',
+  'Agafay',
+  'Imlil',
+  'Safi',
+  'Taghazout',
 ] as const;
 
 /**
@@ -640,6 +644,10 @@ export const CITY_COORDS: Record<(typeof CITIES)[number], [number, number]> = {
   Ouarzazate: [-6.937, 30.9335],
   Rabat: [-6.8416, 34.0209],
   Tanger: [-5.834, 35.7595],
+  Agafay: [-8.236, 31.493],
+  Imlil: [-7.918, 31.136],
+  Safi: [-9.237, 32.303],
+  Taghazout: [-9.711, 30.544],
 };
 
 /**

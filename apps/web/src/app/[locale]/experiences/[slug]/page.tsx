@@ -752,6 +752,11 @@ export default async function ExperiencePage({
                         slug={experience.slug}
                         title={experience.title}
                         startsAt={departure.startsAt}
+                        localStart={
+                          new Date(departure.startsAt)
+                            .toLocaleString('sv-SE', { timeZone: 'Africa/Casablanca' })
+                            .replace(' ', 'T') + 'Z'
+                        }
                         departureLabel={formatDeparture(departure.startsAt, locale)}
                         locale={locale}
                       />

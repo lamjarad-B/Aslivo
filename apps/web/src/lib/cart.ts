@@ -27,6 +27,8 @@ export interface CartLine {
   slug: string;
   title: string;
   startsAt: string;
+  /** Casablanca wall time from the server, independent of the browser's timezone database. */
+  localStart?: string;
   adults: number;
   children: number;
   infants: number;
@@ -54,6 +56,9 @@ function isLine(value: unknown): value is CartLine {
     typeof line['slug'] === 'string' &&
     typeof line['title'] === 'string' &&
     typeof line['startsAt'] === 'string' &&
+    (line['localStart'] === undefined ||
+      (typeof line['localStart'] === 'string' &&
+        Number.isFinite(Date.parse(line['localStart'])))) &&
     typeof line['adults'] === 'number' &&
     typeof line['children'] === 'number' &&
     typeof line['infants'] === 'number'

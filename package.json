@@ -39,6 +39,8 @@
     "test:backup-crypto": "node scripts/verify-backup-crypto.mjs",
     "test:publish": "node scripts/acceptance-publish.mjs",
     "admin:create": "node scripts/create-admin.mjs",
+    "demo:accounts": "node scripts/demo-accounts.mjs",
+    "demo:code": "node scripts/demo-accounts.mjs code",
     "media:variants": "node scripts/backfill-media-variants.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",

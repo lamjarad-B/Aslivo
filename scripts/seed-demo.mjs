@@ -31,8 +31,11 @@
  * Usage:
  *   pnpm run seed:demo
  *   pnpm run seed:demo --no-photos    structure only, much faster
+ *   pnpm run seed:demo --photos-only  fill empty galleries without changing departures
  */
 
+import { readFile } from 'node:fs/promises';
+import { KIT_EXPERIENCES } from './demo-kit.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import postgres from 'postgres';
 import { Queue } from 'bullmq';
@@ -42,7 +45,10 @@ import { EXPERIENCES, OPERATORS } from './demo-data.mjs';
 import { loadLocalEnv } from './lib/local-env.mjs';
 import { MEDIA_QUEUE_NAME, enqueueMediaVariants } from './lib/media-queue.mjs';
 
+const KIT_ONLY = process.argv.includes('--kit-only');
 const WITH_PHOTOS = !process.argv.includes('--no-photos');
+const PHOTOS_ONLY = process.argv.includes('--photos-only');
+if (PHOTOS_ONLY && !WITH_PHOTOS) throw new Error('Choose --photos-only or --no-photos.');
 
 /**
  * Four photographs per listing.
@@ -97,6 +103,10 @@ const COORDS = {
   Ouarzazate: [-6.937, 30.9335],
   Rabat: [-6.8416, 34.0209],
   Tanger: [-5.834, 35.7595],
+  Agafay: [-8.236, 31.493],
+  Imlil: [-7.918, 31.136],
+  Safi: [-9.237, 32.303],
+  Taghazout: [-9.711, 30.544],
 };
 
 // -----------------------------------------------------------------------------
@@ -168,23 +178,29 @@ async function politeFetch(url, attempt = 0) {
  * carries an author and a licence that can be shown. CC BY and CC BY-SA oblige
  * whoever publishes to attribute, and a site displaying them is publishing.
  */
-async function findPhotos(query, count) {
+async function findPhotos(query, count, category) {
+  const generator = category
+    ? 'generator=categorymembers&gcmtype=file&gcmlimit=38&gcmtitle=' +
+      encodeURIComponent(`Category:${category}`)
+    : 'generator=search&gsrnamespace=6&gsrlimit=24&gsrsearch=' +
+      encodeURIComponent(`filetype:bitmap ${query}`);
   const url =
-    'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search' +
-    `&gsrsearch=${encodeURIComponent(`filetype:bitmap ${query}`)}` +
-    '&gsrnamespace=6&gsrlimit=24&prop=imageinfo&iiprop=url|extmetadata|size&iiurlwidth=1600';
+    'https://commons.wikimedia.org/w/api.php?action=query&format=json&' +
+    generator +
+    '&prop=imageinfo&iiprop=url|extmetadata|size&iiurlwidth=1600';
 
   const response = await politeFetch(url);
   if (!response) return [];
 
   const body = await response.json();
+  if (body.error) console.warn(`    Wikimedia: ${body.error.code} (${category ?? query})`);
   const pages = Object.values(body?.query?.pages ?? {});
 
   const usable = [];
 
   for (const page of pages) {
     const info = page.imageinfo?.[0];
-    if (!info?.thumburl) continue;
+    if (!info?.thumburl || !/\.jpe?g$/i.test(new URL(info.thumburl).pathname)) continue;
 
     const width = info.thumbwidth ?? 0;
     const height = info.thumbheight ?? 0;
@@ -419,6 +435,21 @@ async function upsertExperience(experience, operatorId, categories) {
  * booked, which is the failure that costs the booking.
  */
 async function seedSlots(experienceId, experience) {
+  // The prototype supplies a local departure time and a reproducible seat count.
+  // Leave existing slots alone, including any test bookings or holds.
+  if (experience.start) {
+    const inserted = await sql`
+      INSERT INTO availability_slots (experience_id, starts_at, capacity_total, capacity_external, status)
+      SELECT ${experienceId},
+        (((now() AT TIME ZONE 'Africa/Casablanca')::date + day_offset) + ${experience.start}::time)
+          AT TIME ZONE 'Africa/Casablanca',
+        ${experience.maxPax}, ${experience.maxPax - experience.seats}, 'OPEN'
+      FROM generate_series(1,42) AS days(day_offset)
+      ON CONFLICT (experience_id,starts_at) DO NOTHING
+    `;
+    return inserted.count;
+  }
+
   await sql`
     DELETE FROM availability_slots
     WHERE experience_id = ${experienceId} AND starts_at > now() AND capacity_booked = 0
@@ -461,7 +492,31 @@ async function seedSlots(experienceId, experience) {
   return rows.length;
 }
 
+async function seedIllustration(experienceId, experience) {
+  const key = `experiences/${experienceId}/${experience.photo}.webp`;
+  const file = new URL(`../apps/web/public/photos/${experience.photo}.webp`, import.meta.url);
+  const body = await readFile(file);
+  // All six supplied files are lossy WebP (VP8).
+  if (body.toString('ascii', 12, 16) !== 'VP8 ') throw new Error('Unexpected image format');
+  const width = body.readUInt16LE(26) & 0x3fff;
+  const height = body.readUInt16LE(28) & 0x3fff;
+  await s3.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'image/webp' }),
+  );
+  const result = await sql`
+    INSERT INTO experience_media (experience_id,url,storage_key,type,position,alt_fr,alt_en,alt_es,
+      width,height,is_portrait,review_status,reviewed_at,credit)
+    SELECT ${experienceId},${publicBase + '/' + bucket + '/' + key},${key},'PHOTO',0,
+      ${experience.fr.title},${experience.en.title},${experience.es.title},
+      ${width},${height},false,'APPROVED',now(),'Aslivo · Illustration IA de démonstration'
+    WHERE NOT EXISTS (SELECT 1 FROM experience_media WHERE experience_id=${experienceId})
+  `;
+  return result.count;
+}
+
 async function seedPhotos(experienceId, experience) {
+  if (experience.photo) return seedIllustration(experienceId, experience);
+
   // Resumable, and that is not a convenience.
   //
   // Wikimedia throttles, politely and correctly, and a run that takes minutes
@@ -481,6 +536,16 @@ async function seedPhotos(experienceId, experience) {
   }
 
   let photos = await findPhotos(experience.photoQuery, PHOTOS_PER_EXPERIENCE);
+
+  // Commons can return a search backend error in an HTTP 200 response.
+  // Category listings use a separate API and retain the same licence metadata.
+  if (photos.length === 0 && experience.photoCategory) {
+    photos = await findPhotos(
+      experience.photoQuery,
+      PHOTOS_PER_EXPERIENCE,
+      experience.photoCategory,
+    );
+  }
 
   // Some subjects are simply not well covered. Commons has very little of a
   // hammam interior, and reasonably so — it is a place people undress. Rather
@@ -502,7 +567,7 @@ async function seedPhotos(experienceId, experience) {
     return 0;
   }
 
-  await sql`DELETE FROM experience_media WHERE experience_id = ${experienceId}`;
+  if (!PHOTOS_ONLY) await sql`DELETE FROM experience_media WHERE experience_id = ${experienceId}`;
 
   let position = 0;
 
@@ -553,21 +618,51 @@ async function main() {
     return;
   }
 
+  const listings = KIT_ONLY ? KIT_EXPERIENCES : EXPERIENCES;
   const operatorIds = new Map();
-  for (const operator of OPERATORS) {
-    operatorIds.set(operator.key, await upsertOperator(operator));
+  if (!PHOTOS_ONLY) {
+    for (const operator of OPERATORS) {
+      if (KIT_ONLY) {
+        if (!listings.some((item) => item.operator === operator.key)) continue;
+        const [existing] =
+          await sql`SELECT id FROM operators WHERE email=${operator.key + '@demo.invalid'}`;
+        if (existing) {
+          operatorIds.set(operator.key, existing.id);
+          continue;
+        }
+      }
+      operatorIds.set(operator.key, await upsertOperator(operator));
+    }
+    console.warn(`  ${operatorIds.size} opérateurs vérifiés, agréments valides 2 ans`);
   }
-  console.warn(`  ${OPERATORS.length} opérateurs vérifiés, agréments valides 2 ans`);
 
   const mediaIds = [];
   let slotCount = 0;
   let photoCount = 0;
 
-  for (const experience of EXPERIENCES) {
-    const operatorId = operatorIds.get(experience.operator);
-    const experienceId = await upsertExperience(experience, operatorId, categories);
-
-    slotCount += await seedSlots(experienceId, experience);
+  for (const experience of listings) {
+    let experienceId;
+    if (PHOTOS_ONLY) {
+      const [row] = await sql`
+        SELECT e.id FROM experiences e
+        JOIN operators o ON o.id = e.operator_id
+        WHERE e.slug = ${experience.slug} AND o.email = ${experience.operator + '@demo.invalid'}
+          AND NOT EXISTS (SELECT 1 FROM experience_media m WHERE m.experience_id = e.id)
+      `;
+      if (!row) continue;
+      experienceId = row.id;
+    } else {
+      const operatorId = operatorIds.get(experience.operator);
+      if (KIT_ONLY) {
+        const [existing] =
+          await sql`SELECT id,operator_id FROM experiences WHERE slug=${experience.slug}`;
+        if (existing && existing.operator_id !== operatorId)
+          throw new Error('Existing listing belongs to a different operator');
+        experienceId = existing?.id;
+      }
+      experienceId ??= await upsertExperience(experience, operatorId, categories);
+      slotCount += await seedSlots(experienceId, experience);
+    }
 
     if (WITH_PHOTOS) {
       const added = await seedPhotos(experienceId, experience);
@@ -576,8 +671,10 @@ async function main() {
     }
   }
 
-  console.warn(`\n  ${EXPERIENCES.length} expériences publiées, trilingues`);
-  console.warn(`  ${slotCount} départs sur six semaines`);
+  if (!PHOTOS_ONLY) {
+    console.warn(`\n  ${listings.length} expériences publiées, trilingues`);
+    console.warn(`  ${slotCount} départs sur six semaines`);
+  }
 
   if (WITH_PHOTOS && photoCount > 0) {
     console.warn(`  ${photoCount} photographies, créditées`);

@@ -45,6 +45,7 @@ export function AddToCart({
   slug,
   title,
   startsAt,
+  localStart,
   departureLabel,
   locale,
 }: {
@@ -53,6 +54,7 @@ export function AddToCart({
   slug: string;
   title: string;
   startsAt: string;
+  localStart: string;
   /** The date in words, so eight identical buttons are distinguishable aloud. */
   departureLabel: string;
   locale: TravellerLocale;
@@ -80,6 +82,7 @@ export function AddToCart({
             slug,
             title,
             startsAt,
+            localStart,
             adults,
             children: 0,
             infants: 0,

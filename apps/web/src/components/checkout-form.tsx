@@ -88,6 +88,7 @@ interface Props {
   operatorLinkToken?: string;
   /** Empty the basket once the order exists. Set by the basket page only. */
   clearsCart?: boolean;
+  onCartQuote?: (quote: Quote | null) => void;
   /**
    * The single line is a privatisation (EF-110).
    *
@@ -107,12 +108,15 @@ interface BreakdownLine {
 }
 
 interface QuoteLine {
+  slotId: string;
+  grossAmountCents: number;
+  discountCents: number;
   title?: string;
   breakdown?: { lines?: BreakdownLine[] } | null;
   surcharge?: { label?: string; amountCents?: number } | null;
 }
 
-interface Quote {
+export interface Quote {
   totalCents: number;
   discountCents: number;
   promotion: { applied: boolean; reason?: string } | null;
@@ -173,12 +177,12 @@ export function CheckoutForm({
   widgetSlug,
   operatorLinkToken,
   clearsCart,
+  onCartQuote,
   privately,
 }: Props): React.ReactElement {
-  // One line is the fiche: the party is set here. Several is a basket: the
-  // parties came with them, and the steppers would be editing whichever line
-  // happened to be first.
-  const single = input.length === 1 ? input[0]! : null;
+  // Basket users edit each party beside its activity, even with a single item.
+  const single = !clearsCart && input.length === 1 ? input[0]! : null;
+  const cartKey = clearsCart ? JSON.stringify(input) : '';
   const ids = useId();
 
   const [adults, setAdults] = useState(single?.adults ?? 2);
@@ -201,7 +205,8 @@ export function CheckoutForm({
   // button — nobody should be able to buy at a figure being recomputed — but
   // only one of them is "Traitement…", and a label that says so while somebody
   // is still choosing how many people are coming reads as a payment underway.
-  const [pricing, setPricing] = useState(false);
+  const [pricing, setPricing] = useState(Boolean(clearsCart));
+  const [quoteFailed, setQuoteFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -238,17 +243,17 @@ export function CheckoutForm({
   // otherwise quote once for 1 and once for 12.
   const mounted = useRef(false);
   useEffect(() => {
-    // Not on mount. The server already priced this party, and the figure it
-    // rendered is the one on screen — re-asking for it buys nothing and makes
-    // the first paint of every checkout wait on a round trip.
-    if (!mounted.current) {
+    // Only the direct booking path receives an initial quote from the server.
+    if (!mounted.current && !clearsCart) {
       mounted.current = true;
       return;
     }
 
+    sequence.current += 1;
+    setPricing(true);
     const timer = setTimeout(() => void refreshQuote(), 350);
     return () => clearTimeout(timer);
-  }, [adults, children, infants, isResident]);
+  }, [adults, children, infants, isResident, cartKey]);
 
   async function refreshQuote(): Promise<void> {
     const ticket = (sequence.current += 1);
@@ -268,17 +273,20 @@ export function CheckoutForm({
 
       if (ticket !== sequence.current) return;
 
-      if (!response.ok) {
-        setError(copy.quoteFailed);
-        return;
-      }
+      if (!response.ok) throw new Error(copy.quoteFailed);
 
       const priced = (await response.json()) as Quote;
       if (ticket !== sequence.current) return;
 
       setQuote(priced);
+      setQuoteFailed(false);
+      onCartQuote?.(priced);
     } catch {
-      if (ticket === sequence.current) setError(copy.quoteFailed);
+      if (ticket === sequence.current) {
+        setError(copy.quoteFailed);
+        setQuoteFailed(true);
+        onCartQuote?.(null);
+      }
     } finally {
       if (ticket === sequence.current) setPricing(false);
     }
@@ -286,6 +294,7 @@ export function CheckoutForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (pricing || submitting || quoteFailed) return;
 
     // Checked here because the form is `noValidate`: the API refuses an order
     // without it, and saying so before a round trip is kinder than a refusal.
@@ -472,7 +481,7 @@ export function CheckoutForm({
       <div className="checkout-price">
         <p className="checkout-total" aria-live="polite" aria-busy={pricing}>
           <span>{copy.total}</span>
-          <strong>{money(quote.totalCents, locale)}</strong>
+          <strong>{pricing || quoteFailed ? '—' : money(quote.totalCents, locale)}</strong>
         </p>
 
         {pricing ? (
@@ -643,8 +652,12 @@ export function CheckoutForm({
         nothing and removes the one place a traveller could press "pay" while
         looking at a number further up the page.
       */}
-      <button type="submit" className="btn btn-block book" disabled={busy}>
-        {submitting ? copy.submitting : `${copy.submit} · ${money(quote.totalCents, locale)}`}
+      <button type="submit" className="btn btn-block book" disabled={busy || quoteFailed}>
+        {submitting
+          ? copy.submitting
+          : pricing || quoteFailed
+            ? copy.submit
+            : `${copy.submit} · ${money(quote.totalCents, locale)}`}
       </button>
     </form>
   );

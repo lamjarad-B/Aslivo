@@ -126,6 +126,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 24,
     photoQuery: 'Marrakech medina souk',
+    photoCategory: 'Medina of Marrakech',
     fr: {
       title: 'La médina de Marrakech au lever du jour',
       summary:
@@ -211,6 +212,7 @@ export const EXPERIENCES = [
     hotelPickup: false,
     cancellationHours: 48,
     photoQuery: 'Moroccan tagine cooking',
+    photoCategory: 'Tajines',
     fr: {
       title: 'Atelier tajine dans une maison de famille',
       summary:
@@ -285,6 +287,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 72,
     photoQuery: 'Erg Chebbi dunes Merzouga',
+    photoCategory: 'Erg Chebbi',
     fr: {
       title: 'Nuit au campement, dunes de l’Erg Chebbi',
       summary:
@@ -382,6 +385,7 @@ export const EXPERIENCES = [
     hotelPickup: false,
     cancellationHours: 24,
     photoQuery: 'Chefchaouen blue city',
+    photoCategory: 'Medina of Chefchaouen',
     fr: {
       title: 'Chefchaouen, la ville bleue à pied',
       summary:
@@ -456,6 +460,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 24,
     photoQuery: 'Fes tannery Chouara',
+    photoCategory: 'Chouara Tannery',
     fr: {
       title: 'Fès : tanneries et métiers de la médina',
       summary:
@@ -527,6 +532,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 24,
     photoQuery: 'Essaouira beach surf',
+    photoCategory: 'Surfing in Morocco',
     fr: {
       title: 'Essaouira : première vague, cours de surf',
       summary:
@@ -600,6 +606,7 @@ export const EXPERIENCES = [
     hotelPickup: false,
     cancellationHours: 12,
     photoQuery: 'Essaouira port fishing boats',
+    photoCategory: 'Port of Essaouira',
     fr: {
       title: 'Essaouira : le port, les remparts, le poisson grillé',
       summary:
@@ -671,6 +678,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 24,
     photoQuery: 'Paradise Valley Morocco waterfall',
+    photoCategory: 'Paradise Valley, Morocco',
     fr: {
       title: 'Vallée du Paradis : baignade et cascades',
       summary:
@@ -743,6 +751,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 24,
     photoQuery: 'Ait Benhaddou kasbah',
+    photoCategory: 'Aït Benhaddou',
     fr: {
       title: 'Aït Ben Haddou et les studios de Ouarzazate',
       summary:
@@ -824,6 +833,7 @@ export const EXPERIENCES = [
     hotelPickup: false,
     cancellationHours: 24,
     photoQuery: 'Kasbah Oudayas Rabat',
+    photoCategory: 'Kasbah of the Udayas',
     fr: {
       title: 'Rabat : la kasbah des Oudayas et Chellah',
       summary:
@@ -895,6 +905,7 @@ export const EXPERIENCES = [
     hotelPickup: true,
     cancellationHours: 12,
     photoQuery: 'Cap Spartel Tangier',
+    photoCategory: 'Cape Spartel',
     fr: {
       title: 'Cap Spartel et les grottes d’Hercule',
       summary:
@@ -965,6 +976,7 @@ export const EXPERIENCES = [
     hotelPickup: false,
     cancellationHours: 24,
     photoQuery: 'Moroccan hammam',
+    photoCategory: 'Riads in Marrakech',
     photoQueryFallback: 'Moroccan riad courtyard architecture',
     fr: {
       title: 'Hammam et gommage au savon noir',

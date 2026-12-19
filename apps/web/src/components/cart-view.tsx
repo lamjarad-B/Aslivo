@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { TravellerLocale } from '@aslivo/seo';
 import { readCart, removeLine, setParty, toQuoteLines, type CartLine } from '@/lib/cart';
-import { CheckoutForm, type CheckoutCopy } from '@/components/checkout-form';
+import { CheckoutForm, type Quote, type CheckoutCopy } from '@/components/checkout-form';
 
 /**
  * The basket (EF-169, EF-111).
@@ -36,19 +36,6 @@ export interface CartCopy {
   unavailable: string;
 }
 
-interface QuoteLine {
-  ref: string;
-  title: string;
-  startsAt: string;
-  totalCents: number;
-}
-
-interface Quote {
-  totalCents: number;
-  discountCents: number;
-  lines: QuoteLine[];
-}
-
 export function CartView({
   locale,
   apiUrl,
@@ -68,57 +55,19 @@ export function CartView({
     currency: 'MAD',
     maximumFractionDigits: 0,
   });
-  const departure = new Intl.DateTimeFormat(locale, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Africa/Casablanca',
-  });
+  const formatDeparture = (line: CartLine): string =>
+    new Intl.DateTimeFormat(locale, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: line.localStart ? 'UTC' : 'Africa/Casablanca',
+    }).format(new Date(line.localStart ?? line.startsAt));
   const formatMoney = (cents: number): string => money.format(cents / 100);
-  const formatDeparture = (iso: string): string => departure.format(new Date(iso));
   const [lines, setLines] = useState<CartLine[] | null>(null);
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  // Read after mount, never during render. `localStorage` does not exist on the
-  // server, and reading it during the first render would make the markup the
-  // server sent and the markup React expects disagree.
+  const [pricedCart, setPricedCart] = useState<{ lines: CartLine[]; quote: Quote | null }>();
   useEffect(() => setLines(readCart()), []);
-
-  const price = useCallback(
-    async (current: CartLine[]) => {
-      if (current.length === 0) {
-        setQuote(null);
-        return;
-      }
-
-      setFailed(false);
-
-      try {
-        const response = await fetch(`${apiUrl}/api/v1/checkout/quote`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ lines: toQuoteLines(current), isResident: false }),
-        });
-
-        if (!response.ok) {
-          setFailed(true);
-          return;
-        }
-
-        setQuote((await response.json()) as Quote);
-      } catch {
-        setFailed(true);
-      }
-    },
-    [apiUrl],
-  );
-
-  useEffect(() => {
-    if (lines) void price(lines);
-  }, [lines, price]);
 
   if (lines === null) return <p aria-live="polite">{copy.pricing}</p>;
 
@@ -136,20 +85,13 @@ export function CartView({
     );
   }
 
-  /**
-   * The quote's own line for a basket line.
-   *
-   * Matched by position, which is what `ref` is: the checkout contract numbers
-   * the lines it was sent and answers with those numbers. Matching on slot id
-   * would be matching on a value the response does not carry.
-   */
-  const quoted = (index: number): QuoteLine | undefined => quote?.lines[index];
-
+  const pending = pricedCart?.lines !== lines;
+  const quote = pending ? null : pricedCart?.quote;
   return (
     <>
       <ul className="cart-lines">
-        {lines.map((line, index) => {
-          const priced = quoted(index);
+        {lines.map((line) => {
+          const priced = quote?.lines?.find((item) => item.slotId === line.slotId);
 
           return (
             <li key={line.slotId}>
@@ -157,7 +99,7 @@ export function CartView({
                 <h2>
                   <Link href={`/${locale}/experiences/${line.slug}/`}>{line.title}</Link>
                 </h2>
-                <p className="meta">{formatDeparture(line.startsAt)}</p>
+                <p className="meta">{formatDeparture(line)}</p>
               </div>
 
               <div className="cart-line-party">
@@ -188,13 +130,10 @@ export function CartView({
               <div className="cart-line-foot">
                 <p className="price">
                   {priced ? (
-                    <strong>{formatMoney(priced.totalCents)}</strong>
+                    <strong>{formatMoney(priced.grossAmountCents - priced.discountCents)}</strong>
                   ) : (
-                    // A line the quote did not answer for is a departure that
-                    // is no longer sellable. Said plainly, next to the line it
-                    // is about, rather than as a failure of the whole basket.
-                    <span className="seats-complet">
-                      {failed ? copy.priceFailed : copy.unavailable}
+                    <span className={pending ? 'muted' : 'seats-complet'}>
+                      {pending ? copy.pricing : quote ? copy.unavailable : copy.priceFailed}
                     </span>
                   )}
                 </p>
@@ -219,21 +158,15 @@ export function CartView({
         it — and two totals a centimetre apart read as a discrepancy the moment
         one of them lags, which is exactly what a second copy is for.
       */}
-      {quote ? (
-        <CheckoutForm
-          lines={lines.map((line) => ({
-            slotId: line.slotId,
-            adults: line.adults,
-            children: line.children,
-            infants: line.infants,
-          }))}
-          locale={locale}
-          apiUrl={apiUrl}
-          copy={checkoutCopy}
-          initialTotalCents={quote.totalCents}
-          clearsCart
-        />
-      ) : null}
+      <CheckoutForm
+        lines={toQuoteLines(lines)}
+        locale={locale}
+        apiUrl={apiUrl}
+        copy={checkoutCopy}
+        initialTotalCents={0}
+        onCartQuote={(value) => setPricedCart({ lines, quote: value })}
+        clearsCart
+      />
     </>
   );
 }
@@ -269,7 +202,7 @@ function Party({
           // A party that is not a number, or is below the floor, is not applied
           // at all: writing it would put the basket into a state the checkout
           // refuses, and the traveller would have to work out which line.
-          if (Number.isInteger(next) && next >= min && next <= 20) onChange(next);
+          if (next !== value && Number.isInteger(next) && next >= min && next <= 20) onChange(next);
         }}
       />
     </label>

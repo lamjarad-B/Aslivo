@@ -32,7 +32,10 @@ export const conciergeSearchSchema = z.object({
    * Showing a full departure and refusing it at checkout costs the whole
    * forty-five seconds and the guest's confidence with it.
    */
-  pax: z.number().int().min(1).max(50).default(2),
+  pax: z
+    .union([z.number(), z.string().regex(/^\d+$/).transform(Number)])
+    .pipe(z.number().int().min(1).max(50))
+    .default(2),
   /** Free text over titles and cities, tolerant of typos. Optional. */
   query: z.string().trim().max(120).optional(),
 });

@@ -70,11 +70,19 @@ site affiche « aucune expérience » sans que rien ne soit cassé.
 ```bash
 pnpm run db:seed      # les dix catégories — d'abord
 pnpm run seed:demo    # douze expériences, neuf villes, photographies réelles
+pnpm run seed:demo --kit-only  # six activités supplémentaires avec les visuels locaux du prototype
 ```
 
 `seed:demo` écrit dix opérateurs vérifiés, douze expériences rédigées **en trois langues**, six
 semaines de départs, et va chercher les photographies sur Wikimedia Commons — de vraies images du
 Maroc, sous licence libre, dont l'auteur est affiché sous la galerie.
+
+L’option `--kit-only` fonctionne aussi après la création des catégories, sans accès à Wikimedia.
+Elle ajoute des départs quotidiens pendant 42 jours et préserve les créneaux existants.
+À Safi, l’atelier dispose de deux places pour tester la recherche avec deux puis trois voyageurs.
+Pour compléter les galeries vides du jeu initial sans modifier les départs, utilisez
+`pnpm run seed:demo --photos-only`. En cas de panne du moteur de recherche Wikimedia, le script
+consulte la catégorie de la destination.
 
 Trois choses à en savoir :
 
@@ -99,14 +107,29 @@ pnpm run test:acceptance  # critère 12 — 50 réservations sur trois modes de 
 Le mot de passe se lit dans `DATABASE_MIGRATION_URL` du fichier `.env` ; le port hôte y est 5433 et
 non 5432, car ces scripts tournent **hors** du réseau Docker.
 
-Accès aux quatre interfaces :
+### Comptes de démonstration en développement local
+
+Consultez [le guide de démonstration](./demo.md) pour les accès et les scénarios de test par profil.
+
+Après les migrations et le chargement du catalogue de démonstration, lancez
+`pnpm run demo:accounts`. La commande réutilise les comptes à chaque exécution.
+Les mots de passe et PIN sont dans `.env.demo-comptes.json` et les secrets du
+second facteur dans `.env.demo-totp.json`. Gardez ces deux fichiers privés sur
+votre machine. Ils sont exclus de Git. Déconnectez-vous entre deux profils
+ou utilisez des profils de navigateur distincts pour isoler les sessions.
 
 | Interface        | Accès                                                                         |
 | ---------------- | ----------------------------------------------------------------------------- |
 | Site voyageur    | aucune connexion — le catalogue est public                                    |
 | Espace opérateur | code à usage unique par courriel, à lire dans Mailpit (http://localhost:8026) |
-| Conciergerie     | le comptoir créé par `test:acceptance`, PIN `4726`                            |
-| Back-office      | `pnpm run admin:create`, puis mot de passe **et** second facteur              |
+| Conciergerie     | `demo-marrakech`, `demo-fes` ou `demo-essaouira`, puis nom et PIN personnel |
+| Back-office      | Courriel et mot de passe du fichier local, puis `pnpm run demo:code ADMIN` |
+
+Remplacez `ADMIN` par `OPS`, `CONTENT` ou `SUPPORT` selon le compte choisi.
+Chaque comptoir dispose d'un responsable et de deux réceptionnistes.
+Pour l'espace opérateur, essayez `atlas-medina@demo.invalid` après le chargement du catalogue.
+
+### Création manuelle d'un administrateur
 
 `admin:create` lit ses paramètres dans l'environnement, jamais en argument — un argument atterrit
 dans l'historique du shell et dans la liste des processus :
