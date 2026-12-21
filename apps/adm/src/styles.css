@@ -448,6 +448,22 @@ pre code {
   grid-column: 1 / -1;
 }
 
+/* A file opened under the row it belongs to takes the whole width of that row. */
+.findings .panel,
+.document-preview {
+  grid-column: 1 / -1;
+}
+
+.document-preview iframe {
+  display: block;
+  inline-size: 100%;
+  block-size: min(80vh, 60rem);
+  margin-block: 0.5rem;
+  border: 1px solid var(--colour-rule);
+  border-radius: var(--aslivo-rayon);
+  background: var(--colour-sunk);
+}
+
 /* A link that has to sit in a row of buttons and match their height. */
 .actions a.secondary {
   display: inline-flex;

@@ -354,6 +354,9 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    environment:
+      # The one origin the document viewer may frame.
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
     ports:
       - '${ADM_HOST_PORT:-3104}:8080'
     networks: [aslivo]
