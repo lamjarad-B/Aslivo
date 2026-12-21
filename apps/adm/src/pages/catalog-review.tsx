@@ -29,6 +29,7 @@ interface Submission {
   operatorName: string;
   submittedAt: string;
   pendingPhotos: number;
+  upcomingBookings: number;
 }
 
 export function CatalogReviewPage() {
@@ -76,6 +77,13 @@ export function CatalogReviewPage() {
               {submission.operatorName} · {submission.city} · {submission.pendingPhotos} photo(s) à
               examiner
             </span>
+
+            {submission.upcomingBookings > 0 ? (
+              <span>
+                {submission.upcomingBookings} réservation(s) à venir : vérifier que les conditions
+                vendues restent valables.
+              </span>
+            ) : null}
 
             <label htmlFor={`reason-${submission.id}`}>Motif (obligatoire pour refuser)</label>
             <input

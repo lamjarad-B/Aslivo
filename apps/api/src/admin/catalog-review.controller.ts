@@ -50,13 +50,17 @@ export class CatalogReviewController {
       operator_name: string;
       submitted_at: string;
       pending_photos: string;
+      upcoming_bookings: string;
     }>(sql`
       SELECT e.id, e.slug, e.city, o.legal_name AS operator_name, e.updated_at AS submitted_at,
              (SELECT t.title FROM experience_i18n t
               WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1) AS title,
              (SELECT count(*) FROM experience_media m
               WHERE m.experience_id = e.id AND m.review_status = 'PENDING')::text
-               AS pending_photos
+               AS pending_photos,
+             (SELECT count(*) FROM bookings b JOIN availability_slots s ON s.id = b.slot_id
+              WHERE b.experience_id = e.id AND b.status = 'CONFIRMED' AND s.starts_at > now())::text
+               AS upcoming_bookings
       FROM experiences e
       JOIN operators o ON o.id = e.operator_id
       WHERE e.status = 'IN_REVIEW' AND e.deleted_at IS NULL
@@ -75,6 +79,7 @@ export class CatalogReviewController {
       operatorName: row.operator_name,
       submittedAt: new Date(row.submitted_at),
       pendingPhotos: Number(row.pending_photos),
+      upcomingBookings: Number(row.upcoming_bookings),
     }));
   }
 
@@ -104,6 +109,8 @@ export class CatalogReviewController {
       city: string;
       status: string;
       duration_minutes: number;
+      min_pax: number;
+      max_pax: number;
       min_age: number | null;
       difficulty: string | null;
       operator_name: string;
@@ -113,7 +120,7 @@ export class CatalogReviewController {
       meeting_instructions: string | null;
     }>(sql`
       SELECT e.id, e.slug, e.city, e.status::text AS status, e.duration_minutes,
-             e.min_age, e.difficulty::text AS difficulty,
+             e.min_pax, e.max_pax, e.min_age, e.difficulty::text AS difficulty,
              o.legal_name AS operator_name,
              i.title, i.summary, i.description, i.meeting_instructions
       FROM experiences e
@@ -146,6 +153,22 @@ export class CatalogReviewController {
       ORDER BY position
     `);
 
+    // Travellers who already hold a place on terms this submission may change.
+    // Dates and headcounts only: judging a listing needs nobody's name.
+    const departures = await this.db.execute<{
+      starts_at: string;
+      bookings: string;
+      guests: string;
+    }>(sql`
+      SELECT s.starts_at, count(*)::text AS bookings,
+             sum(b.pax_adult + b.pax_child + b.pax_infant)::text AS guests
+      FROM bookings b
+      JOIN availability_slots s ON s.id = b.slot_id
+      WHERE b.experience_id = ${experienceId} AND b.status = 'CONFIRMED' AND s.starts_at > now()
+      GROUP BY s.id, s.starts_at
+      ORDER BY s.starts_at
+    `);
+
     const orientationOf = (row: {
       is_portrait: boolean | null;
       width: number | null;
@@ -170,6 +193,8 @@ export class CatalogReviewController {
       city: experience.city,
       status: experience.status,
       durationMinutes: Number(experience.duration_minutes),
+      minPax: Number(experience.min_pax),
+      maxPax: Number(experience.max_pax),
       minAge: experience.min_age === null ? null : Number(experience.min_age),
       difficulty: experience.difficulty,
       operatorName: experience.operator_name,
@@ -189,6 +214,11 @@ export class CatalogReviewController {
         altFr: row.alt_fr,
       })),
       charter: checkMediaSet(prospective),
+      bookedDepartures: departures.map((row) => ({
+        startsAt: new Date(row.starts_at),
+        bookings: Number(row.bookings),
+        guests: Number(row.guests),
+      })),
     };
   }
 

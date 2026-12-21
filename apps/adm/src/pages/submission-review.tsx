@@ -52,6 +52,8 @@ interface Submission {
   city: string;
   status: string;
   durationMinutes: number;
+  minPax: number;
+  maxPax: number;
   minAge: number | null;
   difficulty: string | null;
   operatorName: string;
@@ -61,6 +63,7 @@ interface Submission {
   meetingInstructions: string | null;
   media: Media[];
   charter: { sufficient: boolean; shortfalls: string[] };
+  bookedDepartures: { startsAt: string; bookings: number; guests: number }[];
 }
 
 export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () => void }) {
@@ -114,10 +117,37 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
       </header>
 
       <p className="muted">
-        {data.operatorName} · {data.city} · {data.durationMinutes} min
+        {data.operatorName} · {data.city} · {data.durationMinutes} min · {data.minPax} à{' '}
+        {data.maxPax} participants
         {data.minAge === null ? '' : ` · à partir de ${data.minAge} ans`}
         {data.difficulty ? ` · ${data.difficulty}` : ''}
       </p>
+
+      {data.bookedDepartures.length > 0 ? (
+        <>
+          <h3>Réservations à venir</h3>
+          <p className="notice">
+            Ces clients ont réservé avant cette revue et ne sont pas prévenus d’un changement. Avant
+            de publier, vérifiez que la durée, la taille du groupe et le point de rendez-vous leur
+            conviennent toujours.
+          </p>
+          <ul className="findings">
+            {data.bookedDepartures.map((departure) => (
+              <li key={departure.startsAt}>
+                <strong>
+                  {new Date(departure.startsAt).toLocaleString('fr-FR', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </strong>
+                <span className="muted">
+                  {departure.bookings} réservation(s) · {departure.guests} voyageur(s)
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
 
       <h3>Le texte</h3>
       <dl className="submission-copy">
