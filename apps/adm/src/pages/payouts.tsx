@@ -32,6 +32,10 @@ interface BatchLine {
   operatorName: string;
   grossCents: number;
   commissionCents: number;
+  /** Cash the operator already collected on site, netted off. */
+  cashOffsetCents: number;
+  /** Refunds at the operator's expense, net of the commission given back. */
+  refundOffsetCents: number;
   netCents: number;
   status: string;
 }
@@ -86,7 +90,7 @@ export function PayoutsPage() {
       <ManualRefunds />
       <PageHead
         title="Règlements"
-        lead="Un lot brouillon ne déplace rien : c’est une photographie de ce qui est dû, par opérateur, pour relire avant d’exécuter."
+        lead="Un lot brouillon ne déplace rien : c’est une photographie de ce qui est dû, par opérateur, pour relire avant d’exécuter. Un opérateur qui doit plus qu’on ne lui doit n’apparaît pas : sa dette est déduite du lot suivant."
       />
 
       <form
@@ -185,6 +189,12 @@ export function PayoutsPage() {
         </div>
       ) : null}
 
+      {selectedId && detail.isError ? (
+        <p role="alert" className="notice alert">
+          Le détail du lot n’a pas pu être chargé. Réessayez dans un instant.
+        </p>
+      ) : null}
+
       {selectedId && detail.data ? (
         <>
           <div className="section-head queue-head">
@@ -207,6 +217,12 @@ export function PayoutsPage() {
                     Commission
                   </th>
                   <th scope="col" className="amount">
+                    Espèces encaissées
+                  </th>
+                  <th scope="col" className="amount">
+                    Remboursements
+                  </th>
+                  <th scope="col" className="amount">
                     Net à verser
                   </th>
                 </tr>
@@ -222,6 +238,8 @@ export function PayoutsPage() {
                     </td>
                     <td className="amount">{price(line.grossCents)}</td>
                     <td className="amount">{price(line.commissionCents)}</td>
+                    <td className="amount">{deduction(line.cashOffsetCents)}</td>
+                    <td className="amount">{deduction(line.refundOffsetCents)}</td>
                     <td className="amount">{price(line.netCents)}</td>
                   </tr>
                 ))}
@@ -229,12 +247,25 @@ export function PayoutsPage() {
             </table>
           </div>
 
+          <p className="hint">
+            Net = brut − commission − espèces encaissées − remboursements à la charge de
+            l’opérateur. Un remboursement décidé après un règlement précédent est retenu ici, sans
+            que la réservation déjà réglée compte à nouveau dans le brut.
+          </p>
+
           {detail.data.batch.status === 'DRAFT' && currentRole() !== 'ADMIN' ? null : detail.data
               .batch.status === 'DRAFT' ? (
             <button
               type="button"
               disabled={execute.isPending}
-              onClick={() => execute.mutate(detail.data.batch.id)}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Verser ${price(detail.data.batch.totalCents)} à ${detail.data.lines.length} opérateur(s) ? Cette opération ne peut pas être annulée.`,
+                  )
+                )
+                  execute.mutate(detail.data.batch.id);
+              }}
             >
               Exécuter : {price(detail.data.batch.totalCents)} à {detail.data.lines.length}{' '}
               opérateur(s)
@@ -245,13 +276,21 @@ export function PayoutsPage() {
 
           {execute.isError ? (
             <p role="alert" className="error">
-              L’exécution a échoué.
+              {execute.error instanceof ApiRequestError
+                ? execute.error.detail.message
+                : 'L’exécution a échoué.'}
             </p>
           ) : null}
         </>
       ) : null}
     </section>
   );
+}
+
+/** A deduction, written as one; nothing when there is none. */
+function deduction(cents: number): string {
+  if (cents === 0) return '—';
+  return cents > 0 ? `− ${price(cents)}` : `+ ${price(-cents)}`;
 }
 
 /** Filled once the money has moved, hollow while it has not. */
