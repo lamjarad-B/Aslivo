@@ -171,6 +171,7 @@ export class AdminController {
       executed_at: Date | null;
       status: string;
       has_open_dispute: boolean;
+      is_adjustment: boolean;
     }>(sql`
       SELECT * FROM payout_candidates WHERE operator_id=${operatorId} ORDER BY executed_at NULLS LAST
     `);
@@ -182,6 +183,7 @@ export class AdminController {
         executedAt: row.executed_at ? new Date(row.executed_at) : null,
         status: payoutCandidateStatus(row.status),
         hasOpenDispute: row.has_open_dispute,
+        isAdjustment: row.is_adjustment,
       })),
       new Date(),
     );

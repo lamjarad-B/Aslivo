@@ -368,6 +368,7 @@ export class ResourceService {
       moves_used: number;
       pax: number;
       gross_amount_cents: number;
+      discount_cents: number;
       current_slot_id: string;
       current_starts_at: string;
       current_experience_id: string;
@@ -390,6 +391,7 @@ export class ResourceService {
              b.moves_used                           AS moves_used,
              (b.pax_adult + b.pax_child)            AS pax,
              b.gross_amount_cents                   AS gross_amount_cents,
+             coalesce((b.price_breakdown->>'discountCents')::int,0) AS discount_cents,
              b.slot_id                              AS current_slot_id,
              cur.starts_at                          AS current_starts_at,
              cur.experience_id                      AS current_experience_id,
@@ -443,6 +445,7 @@ export class ResourceService {
         targetStartsAt: new Date(row.target_starts_at),
         targetExperienceId: row.target_experience_id,
         paidCents: Number(row.remaining),
+        discountCents: Number(row.discount_cents),
         targetPriceCents,
         policy: {
           freeUntilHoursBefore: Number(row.free_until_hours) || DEFAULT_POLICY.freeUntilHoursBefore,

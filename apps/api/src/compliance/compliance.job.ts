@@ -4,6 +4,7 @@ import { complianceAlerts, experiences, operators } from '@aslivo/database';
 import {
   alertLevelFor,
   evaluatePublication,
+  isSuperseded,
   type AlertLevel,
   type ComplianceDocument,
   type GuideLicence,
@@ -66,7 +67,13 @@ export class ComplianceJob {
 
       const { documents, guides } = await loadComplianceFile(this.db, operator.id);
 
-      result.alertsRaised += await this.raiseAlerts(operator.id, documents, now, operator.email);
+      // An operator who has left the platform has nothing left to renew.
+      result.alertsRaised += await this.raiseAlerts(
+        operator.id,
+        documents,
+        now,
+        operator.status === 'OFFBOARDED' ? null : operator.email,
+      );
       result.experiencesUnpublished += await this.enforcePublication(
         operator.id,
         documents,
@@ -90,7 +97,7 @@ export class ComplianceJob {
 
     for (const document of documents) {
       const level = alertLevelFor(document, now);
-      if (!level || !document.expiresAt) continue;
+      if (!level || !document.expiresAt || isSuperseded(document, documents)) continue;
 
       if (!(await this.alertExists(document.id, level))) {
         await this.db.insert(complianceAlerts).values({

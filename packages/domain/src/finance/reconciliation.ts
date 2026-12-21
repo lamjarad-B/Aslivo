@@ -179,7 +179,7 @@ export function reconcileDay(totals: DayTotals): ReconciliationResult {
   add(
     'REFUND_MISMATCH',
     (totals.scheduledRefundCents ?? 0) - (totals.executedRefundCents ?? 0),
-    'Remboursements programmés et exécutés dans la journée',
+    'Remboursements décidés ce jour et pas encore exécutés',
   );
   return { balanced: discrepancies.length === 0, discrepancies };
 }
@@ -216,6 +216,13 @@ export interface PayoutCandidate {
   status: 'PENDING' | 'CONFIRMED' | 'EXECUTED' | 'NO_SHOW' | 'CANCELLED';
   /** An open dispute freezes the amount until it is resolved. */
   hasOpenDispute: boolean;
+  /**
+   * The booking was already settled and this is what moved since: a dispute
+   * refund borne by the operator, a late manual refund. The service ran and
+   * was paid, so status and hold period no longer apply; only an open dispute
+   * still freezes it.
+   */
+  isAdjustment?: boolean;
 }
 
 export type PayoutExclusion = 'NOT_EXECUTED' | 'CANCELLED' | 'DISPUTED' | 'WITHIN_HOLD_PERIOD';
@@ -241,13 +248,18 @@ export function selectPayable(candidates: PayoutCandidate[], now: Date): PayoutD
   const excluded: { bookingId: string; reason: PayoutExclusion }[] = [];
 
   for (const candidate of candidates) {
-    if (candidate.status === 'CANCELLED') {
+    if (candidate.status === 'CANCELLED' && !candidate.isAdjustment) {
       excluded.push({ bookingId: candidate.bookingId, reason: 'CANCELLED' });
       continue;
     }
 
     if (candidate.hasOpenDispute) {
       excluded.push({ bookingId: candidate.bookingId, reason: 'DISPUTED' });
+      continue;
+    }
+
+    if (candidate.isAdjustment) {
+      eligible.push(candidate);
       continue;
     }
 

@@ -119,8 +119,12 @@ export class ReconciliationService {
       (SELECT coalesce(sum(b.gross_amount_cents),0) FROM bookings b JOIN orders o ON o.id=b.order_id WHERE o.channel='CONCIERGE' AND o.payment_method IN ('CARD_MA','CARD_INTL','WALLET_MA') AND b.confirmed_at>=${bounds} AND b.confirmed_at<${nextBounds}) AS online,
       (SELECT coalesce(sum(amount_cents),0) FROM cash_collections WHERE collected_by_type='OPERATOR' AND declared_at>=${bounds} AND declared_at<${nextBounds}) cash,
       (SELECT coalesce(sum(amount_cents),0) FROM cash_collections WHERE collected_by_type='HOTEL' AND declared_at>=${bounds} AND declared_at<${nextBounds}) folio,
-      (SELECT coalesce(sum(amount_cents),0) FROM manual_refunds WHERE completed_at>=${bounds} AND completed_at<${nextBounds})+
-(SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE executed_at>=${bounds} AND executed_at<${nextBounds}) refunds,
+      -- Refunds decided that day, and how much of them has gone out since,
+      -- whenever it did. Comparing what was decided today with what went out
+      -- today flagged both days for a refund paid the next morning; this way
+      -- only a refund still owed shows, and it stops showing once paid.
+      (SELECT coalesce(sum(amount_cents),0) FROM manual_refunds WHERE completed_at IS NOT NULL AND created_at>=${bounds} AND created_at<${nextBounds})+
+(SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE executed_at IS NOT NULL AND created_at>=${bounds} AND created_at<${nextBounds}) refunds,
       (SELECT coalesce(sum(amount_cents),0) FROM manual_refunds WHERE created_at>=${bounds} AND created_at<${nextBounds})+
 (SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE created_at>=${bounds} AND created_at<${nextBounds}) expected`);
 

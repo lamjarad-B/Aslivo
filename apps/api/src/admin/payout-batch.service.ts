@@ -55,6 +55,7 @@ interface PayableRow extends Record<string, unknown> {
   executed_at: string | null;
   status: string;
   has_open_dispute: boolean;
+  is_adjustment: boolean;
 }
 
 @Injectable()
@@ -200,11 +201,16 @@ export class PayoutBatchService {
           executedAt: row.executed_at ? new Date(row.executed_at) : null,
           status: payoutCandidateStatus(row.status),
           hasOpenDispute: row.has_open_dispute,
+          isAdjustment: row.is_adjustment,
         })),
         now,
       );
 
-      if (decision.eligible.length === 0) continue;
+      // An operator who owes more than they are owed (cash collected on site,
+      // a refund at their expense) gets no line: their bookings stay unsettled
+      // and the debt is netted off the next batch that has something to pay.
+      // Settling them here at zero would write the debt off.
+      if (decision.eligible.length === 0 || decision.totalCents <= 0) continue;
 
       const eligibleIds = new Set(decision.eligible.map((entry) => entry.bookingId));
       const eligibleRows = candidateRows.filter((row) => eligibleIds.has(row.booking_id));
@@ -251,8 +257,8 @@ export class PayoutBatchService {
           VALUES (${batch.id}, ${line.operatorId}, ${line.grossCents}, ${line.commissionCents},
                   ${line.cash}, ${line.refund}, ${line.netCents}, 'PENDING') RETURNING id
         `);
-        await tx.execute(sql`INSERT INTO payout_bookings(payout_id,booking_id,net_cents)
-         SELECT ${payout!.id},booking_id,net FROM unnest(${sql.param(line.bookings.map((b) => b.booking_id))}::uuid[],${sql.param(line.bookings.map((b) => Number(b.operator_amount_cents)))}::bigint[]) AS v(booking_id,net)`);
+        await tx.execute(sql`INSERT INTO payout_bookings(payout_id,booking_id,net_cents,cash_offset_cents,refund_offset_cents)
+         SELECT ${payout!.id},booking_id,net,cash,refund FROM unnest(${sql.param(line.bookings.map((b) => b.booking_id))}::uuid[],${sql.param(line.bookings.map((b) => Number(b.operator_amount_cents)))}::bigint[],${sql.param(line.bookings.map((b) => Number(b.cash_offset)))}::bigint[],${sql.param(line.bookings.map((b) => Number(b.refund_offset)))}::bigint[]) AS v(booking_id,net,cash,refund)`);
       }
 
       await tx.execute(sql`
@@ -304,7 +310,7 @@ export class PayoutBatchService {
       const invalid = await tx.execute(sql`SELECT p.id FROM payouts p
         LEFT JOIN payout_bookings m ON p.id=m.payout_id
         LEFT JOIN payout_candidates c ON c.booking_id=m.booking_id
-        WHERE p.batch_id=${batchId} AND (c.booking_id IS NULL OR c.status<>'EXECUTED'
+        WHERE p.batch_id=${batchId} AND (c.booking_id IS NULL OR (NOT c.is_adjustment AND c.status<>'EXECUTED')
           OR c.has_open_dispute OR c.operator_amount_cents<>m.net_cents) LIMIT 1`);
       if (invalid.length)
         throw ApiException.conflict('Lot obsolète ou déjà réglé. Recréez le lot.');

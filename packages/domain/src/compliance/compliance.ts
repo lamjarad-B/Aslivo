@@ -88,6 +88,28 @@ export function alertLevelFor(document: ComplianceDocument, now: Date): AlertLev
 }
 
 /**
+ * Whether a more recent valid document of the same type already replaces this
+ * one: a renewal uploaded and validated before the old one lapsed. Telling the
+ * operator to "upload the renewed document" again is a warning they learn to
+ * ignore.
+ */
+export function isSuperseded(
+  document: ComplianceDocument,
+  documents: ComplianceDocument[],
+): boolean {
+  if (!document.expiresAt) return false;
+  const expiresAt = document.expiresAt.getTime();
+
+  return documents.some(
+    (other) =>
+      other.id !== document.id &&
+      other.docType === document.docType &&
+      other.status === 'VALID' &&
+      (!other.expiresAt || other.expiresAt.getTime() > expiresAt),
+  );
+}
+
+/**
  * The guiding licences an operator's own file proves.
  *
  * The professional card reaches the platform as a document: uploaded by the

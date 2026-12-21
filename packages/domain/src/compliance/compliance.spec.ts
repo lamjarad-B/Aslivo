@@ -4,6 +4,7 @@ import {
   daysUntil,
   evaluatePublication,
   isExpired,
+  isSuperseded,
   mustUnpublish,
   type ComplianceDocument,
   type GuideLicence,
@@ -126,6 +127,28 @@ describe('alertLevelFor', () => {
     };
 
     expect(alertLevelFor(pending, NOW)).toBeNull();
+  });
+});
+
+describe('isSuperseded', () => {
+  const old = { ...validDocument('RCP_INSURANCE', -1), id: 'old' };
+
+  it('recognises a renewal already validated', () => {
+    const renewed = { ...validDocument('RCP_INSURANCE', 365), id: 'new' };
+
+    expect(isSuperseded(old, [old, renewed])).toBe(true);
+    expect(isSuperseded(renewed, [old, renewed])).toBe(false);
+  });
+
+  it('ignores a renewal still pending and a document of another type', () => {
+    const pending: ComplianceDocument = {
+      ...validDocument('RCP_INSURANCE'),
+      id: 'p',
+      status: 'PENDING',
+    };
+    const other = { ...validDocument('RC', 365), id: 'rc' };
+
+    expect(isSuperseded(old, [old, pending, other])).toBe(false);
   });
 });
 

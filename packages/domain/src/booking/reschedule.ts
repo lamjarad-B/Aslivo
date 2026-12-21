@@ -58,9 +58,16 @@ export interface RescheduleRequest {
   targetStartsAt: Date;
   targetExperienceId: string;
 
+  /** What the traveller still has paid: after the discount and any refund. */
   paidCents: number;
-  /** What the target departure costs today, for the same party. */
+  /** What the target departure costs today, for the same party, at list price. */
   targetPriceCents: number;
+  /**
+   * The promotion the traveller got on this booking. It stays theirs on the
+   * new date: comparing a discounted payment with a list price would refuse
+   * every move of a discounted booking, even to a departure at the same price.
+   */
+  discountCents?: number;
 
   policy: CancellationPolicy;
 }
@@ -121,14 +128,15 @@ export function evaluateReschedule(request: RescheduleRequest, now: Date): Resch
   // Refused with its own reason rather than silently absorbed: absorbing it
   // would let a traveller book the cheapest date of the year and move to New
   // Year's Eve for nothing, and the operator would carry the difference.
-  if (request.targetPriceCents > request.paidCents) {
+  const targetDueCents = Math.max(0, request.targetPriceCents - (request.discountCents ?? 0));
+  if (targetDueCents > request.paidCents) {
     return { allowed: false, reason: 'PRICE_INCREASED' };
   }
 
   // A cheaper date refunds the difference. Keeping it would mean the platform
   // profits from the traveller's inconvenience, which is not a trade anyone
   // agreed to.
-  const refundCents = request.paidCents - request.targetPriceCents;
+  const refundCents = request.paidCents - targetDueCents;
 
   return {
     allowed: true,

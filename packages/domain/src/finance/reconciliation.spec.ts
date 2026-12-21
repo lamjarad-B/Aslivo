@@ -271,6 +271,26 @@ describe('payout eligibility', () => {
     expect(decision.excluded[0]?.reason).toBe('CANCELLED');
   });
 
+  it('takes back a refund made after settlement, even on a refunded booking', () => {
+    // The operator was paid, then a dispute refunded the traveller at their
+    // expense: the debit must reach the next batch, whatever the status says.
+    const decision = selectPayable(
+      [candidate({ status: 'CANCELLED', operatorAmountCents: -78_000, isAdjustment: true })],
+      new Date(executedAt.getTime() + 3_600_000),
+    );
+
+    expect(decision.totalCents).toBe(-78_000);
+  });
+
+  it('still freezes an adjustment while a dispute is open', () => {
+    const decision = selectPayable(
+      [candidate({ hasOpenDispute: true, operatorAmountCents: -500, isAdjustment: true })],
+      afterHold,
+    );
+
+    expect(decision.excluded[0]?.reason).toBe('DISPUTED');
+  });
+
   it('sums only what it pays', () => {
     const decision = selectPayable(
       [

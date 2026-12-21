@@ -72,6 +72,19 @@ Les opérations propres aux données existantes et aux prestataires restent à r
 | P8, P9      | Analyse de tous les commits accessibles en CI et exécution des tests PostgreSQL sur une pile de test distincte avec migrations et rôle applicatif.                                                                                                          |
 | Dépendances | Versions corrigées et verrou pnpm actualisé. L'audit de production du dépôt ne signale plus les 14 alertes.                                                                                                                                                 |
 
+## Contre-vérification
+
+Six défauts restaient après la première correction. Chacun a maintenant un test.
+
+| Points | Correction                                                                                                                                                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A2     | Un opérateur dont le solde est négatif n'a plus de ligne dans le lot. Ses réservations restent ouvertes et la dette est déduite du lot suivant. Le total du lot ne soustrait plus de dettes.                                          |
+| A3     | La migration 0030 garde ce que chaque règlement a couvert. Un remboursement à la charge de l'opérateur décidé après le règlement est repris au lot suivant, même si la réservation est remboursée. Un litige ouvert le gèle toujours. |
+| A6     | Le changement de date compare le prix payé avec le nouveau prix diminué de la même remise. Un client qui a utilisé un code promo peut à nouveau changer de date au même prix.                                                         |
+| A10    | Choisir un autre moyen de paiement clôt la tentative non encore acceptée par le prestataire. Si elle est encaissée plus tard, le remboursement automatique de la capture inutile s'applique.                                          |
+| A15    | La réconciliation compare les remboursements décidés dans la journée avec la part exécutée depuis. Un remboursement payé le lendemain ne crée plus d'écart. Un remboursement encore dû reste signalé.                                 |
+| N4     | Plus de rappel pour une pièce déjà remplacée par une pièce valide plus récente du même type, ni pour un opérateur sorti de la plateforme.                                                                                             |
+
 ## Vérifications et limites
 
 - Compilation, contrôle TypeScript, lint et tests avec `pnpm exec turbo run build typecheck lint test`.
@@ -84,5 +97,5 @@ Les opérations propres aux données existantes et aux prestataires restent à r
 
 1. Sauvegarder puis tester la restauration. Préparer la clé TOTP dédiée et conserver la même clé pour tous les processus qui en ont besoin.
 2. Contrôler la migration 0027 sur une copie. Les anciennes règles ne référencent pas directement les départs générés. La migration déduit leur origine et laisse en place les horaires déjà engagés. Vérifier les avertissements avec les opérateurs.
-3. Rapprocher les historiques de 0028 des relevés bancaires. L'ancienne base ne conservait pas la composition des lots. Recréer les brouillons antérieurs à la migration et faire valider les montants, avoirs et conventions de 0029.
+3. Rapprocher les historiques de 0028 des relevés bancaires. L'ancienne base ne conservait pas la composition des lots. Recréer les brouillons antérieurs à la migration et faire valider les montants, avoirs et conventions de 0029. La migration 0030 considère comme soldé ce que 0028 a reconstitué. Un remboursement passé après un lot réel depuis 0028 est repris au lot suivant : vérifier ces montants avant le premier lot.
 4. Appliquer les migrations et le chiffrement des comptes selon le guide de déploiement. Vérifier le premier accès administrateur, le relais SMTP et les en-têtes du proxy avant d'autoriser les ventes.

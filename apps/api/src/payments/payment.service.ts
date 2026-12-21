@@ -109,7 +109,17 @@ export class PaymentService {
       }>(
         sql`SELECT id,method,status,idempotency_key FROM payments WHERE order_id=${orderId} AND status IN ('PENDING','AUTHORIZED','CAPTURED') ORDER BY created_at DESC LIMIT 1`,
       );
-      if (pending) {
+      // A traveller who started with one method and comes back to choose
+      // another abandons the first attempt: it is closed so the new one can
+      // start. Only an attempt the provider has not yet accepted; an
+      // authorised or captured one holds money. Should the abandoned attempt
+      // still be captured later, settlement refunds whichever capture does not
+      // pay for the order.
+      if (pending?.status === 'PENDING' && pending.method !== input.method) {
+        await tx.execute(
+          sql`UPDATE payments SET status='FAILED',updated_at=now() WHERE id=${pending.id} AND status='PENDING'`,
+        );
+      } else if (pending) {
         if (
           pending.method !== input.method ||
           pending.status === 'CAPTURED' ||

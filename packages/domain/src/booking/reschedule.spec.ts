@@ -146,6 +146,41 @@ describe('self-service date change (EF-167)', () => {
     });
   });
 
+  it('keeps the discount on a move to a departure at the same price', () => {
+    // 1,000 MAD less a 100 MAD promotion: 900 paid, and the new date still
+    // costs 1,000 at list price.
+    const discounted = request({
+      paidCents: 90_000,
+      targetPriceCents: 100_000,
+      discountCents: 10_000,
+    });
+
+    expect(evaluateReschedule(discounted, NOW)).toEqual({
+      allowed: true,
+      refundCents: 0,
+      free: true,
+    });
+  });
+
+  it('still refuses a dearer date on a discounted booking', () => {
+    const dearer = request({
+      paidCents: 90_000,
+      targetPriceCents: 100_100,
+      discountCents: 10_000,
+    });
+
+    expect(evaluateReschedule(dearer, NOW)).toEqual({
+      allowed: false,
+      reason: 'PRICE_INCREASED',
+    });
+  });
+
+  it('refunds no more than was paid on a fully discounted booking', () => {
+    const free = request({ paidCents: 0, targetPriceCents: 40_000, discountCents: 50_000 });
+
+    expect(evaluateReschedule(free, NOW)).toEqual({ allowed: true, refundCents: 0, free: true });
+  });
+
   it('reports the state of the booking before anything else', () => {
     // An executed booking that also names a dearer target must be told it has
     // already run: that is the fact the traveller can act on.
