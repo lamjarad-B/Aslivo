@@ -1,0 +1,6 @@
+# Findings reviewed and confirmed not to be secrets. One fingerprint per line:
+# commit:file:rule:line. History is scanned in full, so an entry stays even
+# after the line has moved.
+
+# The localStorage key that remembers the reader's display currency.
+5fdd1d59c579639dca947924220bf3befa3e2e9e:apps/web/src/components/currency-switch.tsx:generic-api-key:27
