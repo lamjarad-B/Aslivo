@@ -9,6 +9,7 @@ import {
   availabilitySlots,
   experiences,
   incidents,
+  operators,
   vouchers,
 } from '@aslivo/database';
 import {
@@ -447,13 +448,18 @@ export class DisputeService {
     const rows = await this.db
       .select({
         id: disputes.id,
-        operatorId: disputes.operatorId,
+        // What the queue shows: which booking, whose, and how much is frozen.
+        bookingReference: bookings.reference,
+        operatorName: operators.legalName,
+        amountAtStakeCents: bookings.grossAmountCents,
         reason: disputes.reason,
         status: disputes.status,
         openedAt: disputes.openedAt,
-        resolutionDueAt: disputes.resolutionDueAt,
+        dueAt: disputes.resolutionDueAt,
       })
       .from(disputes)
+      .innerJoin(bookings, eq(bookings.id, disputes.bookingId))
+      .innerJoin(operators, eq(operators.id, disputes.operatorId))
       .where(sql`${disputes.status} NOT IN ('RESOLVED', 'CLOSED')`);
 
     return rows
@@ -467,7 +473,7 @@ export class DisputeService {
           now,
         ),
       )
-      .sort((a, b) => a.resolutionDueAt.getTime() - b.resolutionDueAt.getTime());
+      .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
   }
 
   // ---------------------------------------------------------------------------
