@@ -77,6 +77,7 @@ const fr = {
   'doc.RIB': 'Relevé d’identité bancaire',
 
   'error.generic': 'Une erreur est survenue. Réessayez.',
+  'editor.notFound': 'Cette expérience n’existe pas ou n’appartient pas à ce compte.',
   'error.offline': 'Pas de connexion. La feuille de route affichée date de votre dernier accès.',
   'common.loading': 'Chargement…',
   'common.cancel': 'Annuler',
@@ -413,6 +414,7 @@ const ar: Record<TranslationKey, string> = {
   'doc.RIB': 'بيان الهوية البنكية',
 
   'error.generic': 'حدث خطأ. حاول مرة أخرى.',
+  'editor.notFound': 'هذه التجربة غير موجودة أو لا تنتمي إلى هذا الحساب.',
   'error.offline': 'لا يوجد اتصال. ورقة الطريق المعروضة من آخر زيارة.',
   'common.loading': 'جارٍ التحميل…',
   'common.cancel': 'إلغاء',

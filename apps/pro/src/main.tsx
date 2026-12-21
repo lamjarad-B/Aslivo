@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { LoginPage } from '@/pages/login';
 import { RegisterPage } from '@/pages/register';
 import { DashboardPage } from '@/pages/dashboard';
@@ -114,6 +114,7 @@ function Shell({
   onSignOut: () => void;
 }) {
   const t = useTranslate();
+  const navigate = useNavigate();
 
   return (
     <>
@@ -184,6 +185,9 @@ function Shell({
               // jar of what is often a shared phone.
               void session.end();
               queryClient.clear();
+              // The address may name a listing. Left in place, the next operator
+              // to sign in on this phone lands on one that is not theirs.
+              navigate('/roadsheet', { replace: true });
               onSignOut();
             }}
           >

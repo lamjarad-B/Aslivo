@@ -51,7 +51,18 @@ export function ExperienceEditorPage() {
   if (experience.isLoading) return <p className="muted">{t('common.loading')}</p>;
 
   if (experience.isError || !experience.data) {
-    return <p className="error">{t('error.generic')}</p>;
+    // Another operator's listing answers exactly like one that does not exist,
+    // so the message covers both, and retrying would help with neither.
+    const missing = experience.error instanceof ApiRequestError && experience.error.status === 404;
+
+    return (
+      <>
+        <p className="error">{t(missing ? 'editor.notFound' : 'error.generic')}</p>
+        <p>
+          <Link to="/experiences">{t('nav.experiences')}</Link>
+        </p>
+      </>
+    );
   }
 
   const current = experience.data;
