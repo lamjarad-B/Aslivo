@@ -32,6 +32,7 @@
  *   pnpm run seed:demo
  *   pnpm run seed:demo --no-photos    structure only, much faster
  *   pnpm run seed:demo --photos-only  fill empty galleries without changing departures
+ *   pnpm run seed:demo --documents-only  give existing demo documents a file that opens
  */
 
 import { readFile } from 'node:fs/promises';
@@ -48,6 +49,7 @@ import { MEDIA_QUEUE_NAME, enqueueMediaVariants } from './lib/media-queue.mjs';
 const KIT_ONLY = process.argv.includes('--kit-only');
 const WITH_PHOTOS = !process.argv.includes('--no-photos');
 const PHOTOS_ONLY = process.argv.includes('--photos-only');
+const DOCUMENTS_ONLY = process.argv.includes('--documents-only');
 if (PHOTOS_ONLY && !WITH_PHOTOS) throw new Error('Choose --photos-only or --no-photos.');
 
 /**
@@ -288,11 +290,75 @@ async function storePhoto(experienceId, photo) {
 // Rows
 // -----------------------------------------------------------------------------
 
-/** A stable placeholder, marked as one. Documents are files we do not have. */
-const documentPlaceholder = (operatorKey, docType) => ({
-  file_url: `demo://compliance/${operatorKey}/${docType}.pdf`,
-  file_hash_sha256: createHash('sha256').update(`${operatorKey}:${docType}`).digest('hex'),
-});
+const DOCUMENT_TITLES = {
+  RC: 'Registre de commerce',
+  RCP_INSURANCE: 'Assurance RC professionnelle',
+};
+
+/** One page, plainly marked as a specimen: we hold no real certificate. */
+function specimenPdf(lines) {
+  // Built as latin1 so string length equals byte length, which is what the
+  // cross-reference table counts in. WinAnsi covers the French accents.
+  const escape = (text) => text.replace(/[\\()]/g, '\\$&');
+  const text = lines
+    .map(
+      (line, index) =>
+        `BT /F1 ${index === 0 ? 28 : 14} Tf 60 ${760 - index * 40} Td (${escape(line)}) Tj ET`,
+    )
+    .join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = pdf.length;
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
+/** Stored under the operator's private prefix, like a document they uploaded. */
+async function storeDocument(operatorId, legalName, docType) {
+  const body = specimenPdf([
+    'SPÉCIMEN',
+    DOCUMENT_TITLES[docType],
+    legalName,
+    'Document fictif de démonstration, sans valeur légale.',
+  ]);
+  const key = `documents/${operatorId}/demo-${docType}.pdf`;
+  await s3.send(
+    new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: 'application/pdf' }),
+  );
+  return { file_url: key, file_hash_sha256: createHash('sha256').update(body).digest('hex') };
+}
+
+/** Earlier seeds recorded a `demo://` address with no file behind it. */
+async function repairDocuments() {
+  const rows = await sql`
+    SELECT d.id, d.doc_type, d.operator_id, o.legal_name
+    FROM operator_documents d JOIN operators o ON o.id = d.operator_id
+    WHERE d.file_url LIKE 'demo://%' AND o.email LIKE '%@demo.invalid'
+  `;
+  for (const row of rows) {
+    const file = await storeDocument(row.operator_id, row.legal_name, row.doc_type);
+    await sql`
+      UPDATE operator_documents
+      SET file_url = ${file.file_url}, file_hash_sha256 = ${file.file_hash_sha256}
+      WHERE id = ${row.id}
+    `;
+  }
+  console.warn(`  ${rows.length} pièce(s) réparée(s)`);
+}
 
 async function upsertOperator(operator) {
   // Looked up rather than upserted: `operators` carries no unique constraint on
@@ -334,7 +400,7 @@ async function upsertOperator(operator) {
   await sql`DELETE FROM operator_documents WHERE operator_id = ${row.id}`;
 
   for (const docType of ['RC', 'RCP_INSURANCE']) {
-    const file = documentPlaceholder(operator.key, docType);
+    const file = await storeDocument(row.id, operator.legalName, docType);
     await sql`
       INSERT INTO operator_documents (
         operator_id, doc_type, file_url, file_hash_sha256, issued_at, expires_at, status, verified_at
@@ -608,6 +674,11 @@ async function seedPhotos(experienceId, experience) {
 
 async function main() {
   console.warn('\nJeu de démonstration — Aslivo\n');
+
+  if (DOCUMENTS_ONLY) {
+    await repairDocuments();
+    return;
+  }
 
   const categoryRows = await sql`SELECT id, slug FROM categories`;
   const categories = new Map(categoryRows.map((row) => [row.slug, row.id]));
