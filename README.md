@@ -122,8 +122,8 @@ ou utilisez des profils de navigateur distincts pour isoler les sessions.
 | ---------------- | ----------------------------------------------------------------------------- |
 | Site voyageur    | aucune connexion — le catalogue est public                                    |
 | Espace opérateur | code à usage unique par courriel, à lire dans Mailpit (http://localhost:8026) |
-| Conciergerie     | `demo-marrakech`, `demo-fes` ou `demo-essaouira`, puis nom et PIN personnel |
-| Back-office      | Courriel et mot de passe du fichier local, puis `pnpm run demo:code ADMIN` |
+| Conciergerie     | `demo-marrakech`, `demo-fes` ou `demo-essaouira`, puis nom et PIN personnel   |
+| Back-office      | Courriel et mot de passe du fichier local, puis `pnpm run demo:code ADMIN`    |
 
 Remplacez `ADMIN` par `OPS`, `CONTENT` ou `SUPPORT` selon le compte choisi.
 Chaque comptoir dispose d'un responsable et de deux réceptionnistes.

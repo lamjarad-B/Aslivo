@@ -18,8 +18,8 @@
     "@tanstack/react-query": "^5.62.11",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.1.1",
-    "zod": "^4.0.0"
+    "react-router-dom": "^7.18.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/react": "^19.0.2",
@@ -27,7 +27,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "rimraf": "^6.0.1",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7",
-    "vitest": "^3.0.0"
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   }
 }

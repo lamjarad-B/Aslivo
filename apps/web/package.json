@@ -12,7 +12,7 @@
     "clean": "rimraf .next .turbo *.tsbuildinfo"
   },
   "dependencies": {
-    "next": "^15.1.6",
+    "next": "^15.5.31",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "leaflet": "^1.9.4",
@@ -26,6 +26,6 @@
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.4"
+    "vitest": "^4.1.12"
   }
 }
