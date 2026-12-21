@@ -317,6 +317,9 @@ services:
     restart: unless-stopped
     depends_on:
       - api
+    environment:
+      # The one outside origin photographs load from and uploads go to.
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
     ports:
       - '${PRO_HOST_PORT:-3102}:8080'
     networks: [aslivo]
@@ -355,7 +358,7 @@ services:
     depends_on:
       - api
     environment:
-      # The one origin the document viewer may frame.
+      # The one outside origin documents and photographs are shown from.
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
     ports:
       - '${ADM_HOST_PORT:-3104}:8080'

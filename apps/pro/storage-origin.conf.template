@@ -1,0 +1,6 @@
+# Rendered at container start from S3_PUBLIC_URL, the address browsers use for
+# object storage. Empty when unset, which leaves photographs and uploads blocked
+# rather than open to any origin.
+map "" $storage_origin {
+    default "${S3_PUBLIC_URL}";
+}

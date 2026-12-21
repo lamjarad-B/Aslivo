@@ -60,6 +60,10 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
 # than dropping privileges by hand means there is no root stage to get wrong.
 COPY --chown=nginx:nginx apps/pro/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --chown=nginx:nginx apps/pro/security-headers.conf /etc/nginx/security-headers.conf
+# Declared even when empty: envsubst only replaces variables that exist, and an
+# unreplaced one would stop nginx from starting.
+ENV S3_PUBLIC_URL=""
+COPY --chown=nginx:nginx apps/pro/storage-origin.conf.template /etc/nginx/templates/storage-origin.conf.template
 COPY --from=builder --chown=nginx:nginx /app/apps/pro/dist /usr/share/nginx/html
 
 EXPOSE 8080
