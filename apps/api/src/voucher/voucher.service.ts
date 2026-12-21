@@ -141,6 +141,7 @@ export class VoucherService {
   async scan(input: {
     code: string;
     method: ScanMethod;
+    reference?: string;
     scannedBy: string;
     operatorId: string;
     now?: Date;
@@ -180,7 +181,10 @@ export class VoucherService {
           and(
             reference
               ? eq(bookings.reference, reference)
-              : eq(vouchers.shortCode, input.code.trim()),
+              : and(
+                  eq(bookings.reference, input.reference ?? ''),
+                  eq(vouchers.shortCode, input.code.trim()),
+                ),
             // Scoped to the operator: a code alone must not let one operator
             // check in another's customers.
             eq(bookings.operatorId, input.operatorId),

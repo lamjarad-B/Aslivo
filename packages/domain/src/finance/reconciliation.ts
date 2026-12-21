@@ -23,7 +23,8 @@ export type DiscrepancyKind =
   /** Operator share plus commission does not equal the gross. */
   | 'SPLIT_DOES_NOT_BALANCE'
   /** Cash taken on site that no operator has been debited for. */
-  | 'CASH_NOT_OFFSET';
+  | 'CASH_NOT_OFFSET'
+  | 'REFUND_MISMATCH';
 
 export interface Discrepancy {
   kind: DiscrepancyKind;
@@ -33,6 +34,8 @@ export interface Discrepancy {
 }
 
 export interface DayTotals {
+  scheduledRefundCents?: number;
+  executedRefundCents?: number;
   /**
    * Gross of every booking confirmed that day.
    *
@@ -173,6 +176,11 @@ export function reconcileDay(totals: DayTotals): ReconciliationResult {
     `cash ${totals.collectedCashCents} collected on site vs offset ${totals.ledgerCashOffsetCents}`,
   );
 
+  add(
+    'REFUND_MISMATCH',
+    (totals.scheduledRefundCents ?? 0) - (totals.executedRefundCents ?? 0),
+    'Remboursements programmés et exécutés dans la journée',
+  );
   return { balanced: discrepancies.length === 0, discrepancies };
 }
 

@@ -84,7 +84,10 @@ export function readCart(): CartLine[] {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
 
-    return parsed.filter(isLine).slice(0, MAX_LINES);
+    return parsed
+      .filter(isLine)
+      .filter((line) => Date.parse(line.startsAt) > Date.now())
+      .slice(0, MAX_LINES);
   } catch {
     // Private browsing, a full quota, a disabled store: a basket is a
     // convenience and none of these should break the page it is drawn on.

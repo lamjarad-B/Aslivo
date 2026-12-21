@@ -1,12 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import {
-  complianceAlerts,
-  experiences,
-  guides as guidesTable,
-  operatorDocuments,
-  operators,
-} from '@aslivo/database';
+import { complianceAlerts, experiences, operators } from '@aslivo/database';
 import {
   alertLevelFor,
   evaluatePublication,
@@ -35,13 +29,7 @@ import { NotificationService } from '../notifications/notification.service';
  * document is the difference between a message they can act on this morning and
  * one that sends them to support.
  */
-const BLOCKER_LABELS: Record<string, string> = {
-  MISSING_INSURANCE: 'attestation d’assurance responsabilité civile professionnelle manquante',
-  EXPIRED_INSURANCE: 'attestation d’assurance responsabilité civile professionnelle expirée',
-  MISSING_LEGAL_REGISTRATION: 'registre de commerce manquant ou non validé',
-  MISSING_GUIDE_LICENCE: 'aucun guide agréé rattaché à cette expérience',
-  EXPIRED_GUIDE_LICENCE: 'agrément de guide expiré',
-};
+import { loadComplianceFile, describeBlocker, describeBlockers } from './publication-guard';
 
 export interface ComplianceSweepResult {
   operatorsExamined: number;
@@ -69,25 +57,22 @@ export class ComplianceJob {
       experiencesUnpublished: 0,
     };
 
-    const verified = await this.db
-      .select({ id: operators.id })
-      .from(operators)
-      .where(eq(operators.status, 'VERIFIED'));
+    const accounts = await this.db
+      .select({ id: operators.id, status: operators.status, email: operators.email })
+      .from(operators);
 
-    for (const operator of verified) {
+    for (const operator of accounts) {
       result.operatorsExamined += 1;
 
-      const [documents, guides] = await Promise.all([
-        this.loadDocuments(operator.id),
-        this.loadGuides(operator.id),
-      ]);
+      const { documents, guides } = await loadComplianceFile(this.db, operator.id);
 
-      result.alertsRaised += await this.raiseAlerts(operator.id, documents, now);
+      result.alertsRaised += await this.raiseAlerts(operator.id, documents, now, operator.email);
       result.experiencesUnpublished += await this.enforcePublication(
         operator.id,
         documents,
         guides,
         now,
+        operator.status === 'VERIFIED',
       );
     }
 
@@ -95,52 +80,11 @@ export class ComplianceJob {
     return result;
   }
 
-  private async loadDocuments(operatorId: string): Promise<ComplianceDocument[]> {
-    const rows = await this.db
-      .select({
-        id: operatorDocuments.id,
-        docType: operatorDocuments.docType,
-        status: operatorDocuments.status,
-        expiresAt: operatorDocuments.expiresAt,
-      })
-      .from(operatorDocuments)
-      .where(eq(operatorDocuments.operatorId, operatorId));
-
-    return rows.map((row) => ({
-      id: row.id,
-      docType: row.docType,
-      status: row.status,
-      expiresAt: row.expiresAt ? new Date(row.expiresAt) : null,
-    }));
-  }
-
-  private async loadGuides(operatorId: string): Promise<GuideLicence[]> {
-    const rows = await this.db
-      .select({
-        id: guidesTable.id,
-        licenseExpiresAt: guidesTable.licenseExpiresAt,
-        status: guidesTable.status,
-      })
-      .from(guidesTable)
-      .where(eq(guidesTable.operatorId, operatorId));
-
-    return rows.map((row) => ({
-      id: row.id,
-      licenseExpiresAt: new Date(row.licenseExpiresAt),
-      status: row.status,
-    }));
-  }
-
-  /**
-   * Raises D-30, D-7, D-0 and expiry alerts.
-   *
-   * One alert per document per level: a daily job would otherwise raise the
-   * same D-30 warning every day for a month.
-   */
   private async raiseAlerts(
     operatorId: string,
     documents: ComplianceDocument[],
     now: Date,
+    email: string | null,
   ): Promise<number> {
     let raised = 0;
 
@@ -148,17 +92,30 @@ export class ComplianceJob {
       const level = alertLevelFor(document, now);
       if (!level || !document.expiresAt) continue;
 
-      if (await this.alertExists(document.id, level)) continue;
+      if (!(await this.alertExists(document.id, level))) {
+        await this.db.insert(complianceAlerts).values({
+          operatorId,
+          documentId: document.id,
+          docType: document.docType,
+          expiresAt: document.expiresAt.toISOString().slice(0, 10),
+          alertLevel: level,
+        });
 
-      await this.db.insert(complianceAlerts).values({
-        operatorId,
-        documentId: document.id,
-        docType: document.docType,
-        expiresAt: document.expiresAt.toISOString().slice(0, 10),
-        alertLevel: level,
-      });
-
-      raised += 1;
+        raised += 1;
+      }
+      if (email)
+        await this.notifications.send({
+          dedupeKey: `expiry:${document.id}:${level}:${document.expiresAt.toISOString()}`,
+          recipientType: 'OPERATOR',
+          recipientId: operatorId,
+          type: 'COMPLIANCE_EXPIRY',
+          channel: 'EMAIL',
+          message: {
+            to: email,
+            subject: 'Échéance d’une pièce de conformité',
+            text: `Document ${document.docType} · échéance le ${document.expiresAt.toISOString().slice(0, 10)}. Déposez la pièce renouvelée dans votre espace opérateur.`,
+          },
+        });
     }
 
     return raised;
@@ -188,6 +145,7 @@ export class ComplianceJob {
     documents: ComplianceDocument[],
     guides: GuideLicence[],
     now: Date,
+    verified: boolean,
   ): Promise<number> {
     const listed = await this.db
       .select({
@@ -210,9 +168,11 @@ export class ComplianceJob {
         now,
       );
 
-      if (verdict.publishable) continue;
+      if (verdict.publishable && verified) continue;
+      const blockers = verified ? verdict.blockers : ['OPERATOR_NOT_VERIFIED', ...verdict.blockers];
 
-      await this.delist(experience.id, verdict.blockers);
+      const eventId = await this.delist(experience.id, blockers);
+      if (!eventId) continue;
       unpublished += 1;
 
       this.logger.warn(
@@ -220,7 +180,7 @@ export class ComplianceJob {
         'Experience unpublished for lapsed compliance',
       );
 
-      await this.notifyUnpublished(operatorId, experience.id, verdict.blockers);
+      await this.notifyUnpublished(operatorId, experience.id, blockers, eventId);
     }
 
     return unpublished;
@@ -245,6 +205,7 @@ export class ComplianceJob {
     operatorId: string,
     experienceId: string,
     blockers: string[],
+    eventId: string,
   ): Promise<void> {
     const [operator] = await this.db
       .select({ email: operators.email, contactName: operators.contactName })
@@ -254,16 +215,14 @@ export class ComplianceJob {
 
     if (!operator?.email) return;
 
-    const reasons = blockers
-      .map((blocker) => `  - ${BLOCKER_LABELS[blocker] ?? blocker}`)
-      .join('\n');
+    const reasons = blockers.map((blocker) => `  - ${describeBlocker(blocker)}`).join('\n');
 
     const outcome = await this.notifications.send({
       // Keyed on the experience and its reasons, so the daily sweep does not
       // re-send the same warning every morning until the document is renewed.
       // An operator who receives the same message five days running stops
       // reading the fifth, which is the one before a departure.
-      dedupeKey: `compliance:${experienceId}:${blockers.slice().sort().join('+')}`,
+      dedupeKey: `compliance:${experienceId}:${eventId}`,
       recipientType: 'OPERATOR',
       recipientId: operatorId,
       type: 'COMPLIANCE_UNPUBLISHED',
@@ -275,8 +234,7 @@ export class ComplianceJob {
           `Bonjour ${operator.contactName},\n\n` +
           `Une de vos expériences a été retirée de la vente automatiquement, ` +
           `pour la raison suivante :\n\n${reasons}\n\n` +
-          `Elle sera remise en ligne dès que le document à jour aura été ` +
-          `transmis et validé depuis votre espace Aslivo.\n\n` +
+          `Après validation des pièces, choisissez « Rouvrir » puis soumettez la fiche à nouveau.\n\n` +
           `Les réservations déjà confirmées ne sont pas annulées.\n`,
       },
     });
@@ -293,12 +251,12 @@ export class ComplianceJob {
   }
 
   /** Delisting and its audit entry share one transaction: neither exists alone. */
-  private async delist(experienceId: string, blockers: string[]): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      await tx
-        .update(experiences)
-        .set({ status: 'DELISTED', updatedAt: new Date() })
-        .where(eq(experiences.id, experienceId));
+  private async delist(experienceId: string, blockers: string[]): Promise<string | null> {
+    return this.db.transaction(async (tx) => {
+      const [event] = await tx.execute<{ id: string }>(
+        sql`UPDATE experiences SET status='DELISTED',review_note=${describeBlockers(blockers)},updated_at=now() WHERE id=${experienceId} AND status IN ('ACTIVE','PAUSED') RETURNING updated_at::text AS id`,
+      );
+      if (!event) return null;
 
       // Append-only. Why a listing left sale must stay answerable years later,
       // including to a regulator.
@@ -307,6 +265,7 @@ export class ComplianceJob {
         VALUES ('SYSTEM', 'compliance.unpublish', 'experience', ${experienceId},
                 ${JSON.stringify({ blockers })}::jsonb)
       `);
+      return event.id;
     });
   }
 }

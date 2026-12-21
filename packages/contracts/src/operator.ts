@@ -298,7 +298,11 @@ export const singleSlotSchema = z.object({
   /** Local departure instant in Africa/Casablanca. */
   startsAt: z.string().datetime({ offset: true }),
   capacity: z.number().int().min(1).max(1000),
+  /** Minimum lead time before departure, in minutes. */
+  cutoffMinutes: z.number().int().min(0).max(20_160).default(240),
 });
+
+export type SingleSlotInput = z.infer<typeof singleSlotSchema>;
 
 /** Admin decision on a submitted experience. RG-104: never automatic. */
 export const reviewDecisionSchema = z
@@ -306,6 +310,14 @@ export const reviewDecisionSchema = z
     decision: z.enum(['APPROVE', 'REJECT']),
     /** Required on a rejection: an operator cannot fix "no". */
     reason: z.string().trim().min(10).max(1000).optional(),
+    /**
+     * The version the reviewer read, echoed back.
+     *
+     * An operator can withdraw a submission, change it and submit again while
+     * a reviewer still has the first one open. Without this, the approval would
+     * land on a text nobody read.
+     */
+    version: z.string().max(64).optional(),
   })
   .refine((body) => body.decision === 'APPROVE' || Boolean(body.reason), {
     message: 'Un refus doit être motivé',
@@ -318,11 +330,16 @@ export type ReviewDecision = z.infer<typeof reviewDecisionSchema>;
 // Roadsheet and check-in
 // -----------------------------------------------------------------------------
 
-export const scanRequestSchema = z.object({
-  /** A full signed QR payload, or the six digits read from a printed voucher. */
-  code: z.string().trim().min(4).max(400),
-  method: z.enum(['QR', 'SHORT_CODE']),
-});
+export const scanRequestSchema = z
+  .object({
+    /** A full signed QR payload, or the six digits read from a printed voucher. */
+    code: z.string().trim().min(4).max(400),
+    method: z.enum(['QR', 'SHORT_CODE']),
+    reference: z.string().trim().toUpperCase().max(64).optional(),
+  })
+  .refine((v) => v.method === 'QR' || (!!v.reference && /^\d{6}$/.test(v.code)), {
+    message: 'Référence et code à six chiffres requis',
+  });
 
 export type ScanRequest = z.infer<typeof scanRequestSchema>;
 

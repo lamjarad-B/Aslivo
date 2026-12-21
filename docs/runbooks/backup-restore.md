@@ -4,6 +4,16 @@
 
 ## Sauvegarder
 
+À la racine du dépôt après installation des dépendances, exporter `ASLIVO_ENV_FILE=.env.production`
+(en local le défaut est `.env`), la variable `BACKUP_ENCRYPTION_KEY` depuis le coffre et
+`S3_ENDPOINT` avec une adresse joignable depuis le poste de sauvegarde. Avec MinIO interne,
+utiliser un tunnel privé vers le port 9000. Le compte doit pouvoir lister et lire le bucket.
+Conserver ensemble le fichier `.dump.enc` et **son répertoire voisin `.dump.enc.objects`**.
+Celui-ci contient chaque fichier du bucket et un manifeste, chiffrés avec la même clé.
+Une erreur S3 invalide la sauvegarde. Suspendre les écritures durant une copie cohérente des
+deux magasins. Prévoir de la mémoire pour le dump complet (limite actuelle de 512 Mio) et
+le plus gros objet. Ne transférer que les sauvegardes terminées avec succès.
+
 ```bash
 pnpm run backup                 # écrit dans backups/
 pnpm run backup -- --out /srv/backups
@@ -60,8 +70,16 @@ désormais chiffrées, ce qui ne les rend pas moins sensibles à laisser traîne
 ## Restaurer — l'exercice de vérification
 
 ```bash
-pnpm run restore -- --file backups/aslivo-2026-08-29T05-28-10-550Z.dump
+pnpm run restore -- --file "$ARCHIVE" --into aslivo_restore_check
 ```
+
+Définir `ARCHIVE` avec le chemin du fichier complet. Choisir à chaque essai un nom de base
+**inexistant**. Le script ne supprime aucune base. Il vérifie les empreintes des fichiers,
+réapplique `packages/database/permissions.sql` et contrôle les droits du rôle applicatif.
+Pour recopier aussi les objets, ajouter `--restore-bucket nom-du-bucket-vide` avec un bucket
+déjà créé, vide, privé et distinct de la source. Une archive historique sans objets ne peut
+être vérifiée qu'en dehors de la production. Si les données vivantes ont changé depuis le
+dump, contrôler manuellement les écarts d'effectifs.
 
 La restauration se fait dans une base **de vérification, à côté** de la base vivante, jamais
 par-dessus. Un exercice qui écrase la base de travail est un exercice que personne ne lance — et la
@@ -110,9 +128,9 @@ base vivante :
 2. Renommer la base existante plutôt que la supprimer — elle est la seule copie de ce qui a été
    écrit depuis la dernière sauvegarde.
 3. Restaurer dans une base neuve, portant le nom attendu.
-4. Réappliquer les migrations : `node packages/database/dist/scripts/migrate.js`. L'archive est
-   restaurée sans propriétaires ni privilèges, et c'est la migration qui crée les rôles et les
-   révocations dont dépend l'immuabilité du registre.
+4. Restaurer les objets, vérifier la politique et les URL publiques, puis réappliquer les
+   migrations selon le [guide de déploiement](production-deployment.md) avec le mot de passe
+   applicatif et la clé TOTP d'origine. Le migrateur rejoue les droits même sans nouvelle migration.
 5. Redémarrer, puis vérifier `/health/ready` et la réconciliation de la veille.
 
 ## Fréquence

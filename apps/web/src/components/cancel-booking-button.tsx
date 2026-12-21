@@ -70,12 +70,18 @@ export function CancelBookingButton({
   const copy = COPY[locale];
   const [state, setState] = useState<'idle' | 'confirming' | 'done' | 'error'>('idle');
   const [busy, setBusy] = useState(false);
-  const [free, setFree] = useState(false);
+  const [refund, setRefund] = useState(0);
 
   if (state === 'done') {
     return (
       <p role="status" className="muted">
-        {free ? copy.doneFree : copy.done}
+        {refund > 0
+          ? copy.done
+          : {
+              fr: 'Réservation annulée, sans remboursement.',
+              en: 'Booking cancelled without a refund.',
+              es: 'Reserva cancelada sin reembolso.',
+            }[locale]}
       </p>
     );
   }
@@ -102,8 +108,8 @@ export function CancelBookingButton({
                   return;
                 }
 
-                const outcome = (await response.json()) as { free: boolean };
-                setFree(outcome.free);
+                const outcome = (await response.json()) as { refundCents: number };
+                setRefund(outcome.refundCents);
                 setState('done');
                 router.refresh();
               } catch {

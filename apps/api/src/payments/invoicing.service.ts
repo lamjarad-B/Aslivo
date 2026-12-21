@@ -17,10 +17,8 @@ import {
  * were never raised is a gap somebody discovers at the end of a quarter, and by
  * then the number that should have been used has been taken by another sale.
  *
- * The numbers come from a database sequence rather than a count. Moroccan tax
- * rules require an unbroken series, and `count(*) + 1` skips a number the first
- * time a transaction rolls back — after which nothing can insert the missing
- * one, and the only remedy is explaining the gap to an auditor.
+ * Each issuer has one counter. Allocating a number and inserting the invoice
+ * in the same transaction makes a rolled-back number available again.
  */
 @Injectable()
 export class InvoicingService {
@@ -67,13 +65,15 @@ export class InvoicingService {
     issuer: InvoiceIssuer,
     invoice: Invoice,
   ): Promise<void> {
-    // Allocated inside the transaction but outside its rollback: a sequence is
-    // deliberately non-transactional, which is what makes two concurrent
-    // confirmations impossible to give the same number.
-    const [row] = await tx.execute<{ number: string }>(sql`
-      SELECT nextval(${issuer === 'PLATFORM' ? 'invoice_seq_platform' : 'invoice_seq_operator'})
-        AS number
-    `);
+    // Serialize redeliveries before incrementing the issuer's counter.
+    await tx.execute(sql`SELECT id FROM bookings WHERE id=${input.bookingId} FOR UPDATE`);
+    const [existing] = await tx.execute(
+      sql`SELECT id FROM invoices WHERE booking_id=${input.bookingId} AND issuer_type=${issuer}`,
+    );
+    if (existing) return;
+    const [row] = await tx.execute<{ number: string }>(
+      sql`UPDATE invoice_counters SET number=number+1 WHERE issuer=${issuer} RETURNING number`,
+    );
 
     const number = formatInvoiceNumber(issuer, new Date().getUTCFullYear(), Number(row!.number));
 
@@ -83,7 +83,6 @@ export class InvoicingService {
       VALUES (${input.bookingId}, ${input.orderId}, ${issuer}::invoice_issuer_type, ${number},
               ${invoice.netCents}, ${invoice.vatCents}, ${invoice.totalCents},
               ${invoice.vatRateBps}, 'MAD')
-      ON CONFLICT (booking_id, issuer_type) WHERE booking_id IS NOT NULL DO NOTHING
     `);
 
     this.logger.log(

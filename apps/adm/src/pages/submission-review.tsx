@@ -58,6 +58,7 @@ interface Submission {
   id: string;
   slug: string;
   city: string;
+  version: string;
   status: string;
   durationMinutes: number;
   minPax: number;
@@ -92,7 +93,11 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
     mutationFn: (input: { mediaId: string; decision: 'APPROVE' | 'REJECT'; reason?: string }) =>
       api(`/admin/catalog/media/${input.mediaId}/decision`, {
         method: 'POST',
-        body: { decision: input.decision, ...(input.reason ? { reason: input.reason } : {}) },
+        body: {
+          version: submission.data?.version,
+          decision: input.decision,
+          ...(input.reason ? { reason: input.reason } : {}),
+        },
       }),
     onSuccess: invalidate,
   });
@@ -101,7 +106,11 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
     mutationFn: (input: { decision: 'APPROVE' | 'REJECT'; reason?: string }) =>
       api(`/admin/catalog/experiences/${id}/decision`, {
         method: 'POST',
-        body: { decision: input.decision, ...(input.reason ? { reason: input.reason } : {}) },
+        body: {
+          version: submission.data?.version,
+          decision: input.decision,
+          ...(input.reason ? { reason: input.reason } : {}),
+        },
       }),
     onSuccess: () => {
       invalidate();

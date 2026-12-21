@@ -24,7 +24,12 @@ async function run(): Promise<void> {
     );
   }
 
-  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  const sql = postgres(url, {
+    max: 1,
+    onnotice: (notice) => {
+      if (notice.severity === 'WARNING') console.warn(notice.message);
+    },
+  });
 
   try {
     await sql`
@@ -45,11 +50,6 @@ async function run(): Promise<void> {
       .sort()
       .filter((file) => !applied.has(file));
 
-    if (pending.length === 0) {
-      console.warn('No pending migrations.');
-      return;
-    }
-
     for (const filename of pending) {
       const statements = readFileSync(join(MIGRATIONS_DIR, filename), 'utf8');
 
@@ -63,6 +63,13 @@ async function run(): Promise<void> {
       console.warn(`Applied ${filename}`);
     }
 
+    await sql.unsafe(readFileSync(join(MIGRATIONS_DIR, '..', 'permissions.sql'), 'utf8'));
+    const password = process.env['POSTGRES_APP_PASSWORD'];
+    if (password) {
+      const [row] =
+        await sql`SELECT format('ALTER ROLE aslivo_app PASSWORD %L',${password}::text) AS statement`;
+      await sql.unsafe(String(row!.statement));
+    }
     console.warn(`${pending.length} migration(s) applied.`);
   } finally {
     await sql.end();

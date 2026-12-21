@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { notifications } from '@aslivo/database';
@@ -37,11 +38,11 @@ export const CLAIM_LEASE_MS = 5 * 60_000;
 /**
  * Attempts before a notification is abandoned to the back-office.
  *
- * Five attempts with exponential backoff spans several hours, which covers
+ * Ten attempts across queue retries and the recovery sweep span several hours, which covers
  * every transient mail outage worth waiting through. Beyond that the address is
  * wrong, and a human needs to look rather than the queue retrying forever.
  */
-export const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 10;
 
 export interface NotificationRequest {
   /**
@@ -56,6 +57,7 @@ export interface NotificationRequest {
   type: string;
   channel: 'EMAIL' | 'WHATSAPP';
   message: OutboundMessage;
+  manualRetry?: boolean;
 }
 
 export type NotificationOutcome =
@@ -103,7 +105,7 @@ export class NotificationService {
       return { status: 'SENT', messageId };
     } catch (error) {
       const retryable = error instanceof MessageDeliveryError ? error.retryable : true;
-      const detail = error instanceof Error ? error.message : 'unknown delivery failure';
+      const detail = safeErrorMessage(error);
 
       await this.db
         .update(notifications)
@@ -162,7 +164,7 @@ export class NotificationService {
         setWhere: sql`
           ${notifications.sentAt} IS NULL
           AND ${notifications.claimedUntil} < now()
-          AND ${notifications.attempts} < ${MAX_ATTEMPTS}
+          AND (${request.manualRetry === true} OR ${notifications.attempts} < ${MAX_ATTEMPTS})
         `,
       })
       .returning({ id: notifications.id, attempts: notifications.attempts });
@@ -176,6 +178,35 @@ export class NotificationService {
    * Surfaced to the back-office: each one is a traveller who was owed something
    * and did not get it.
    */
+  async retryCancellations() {
+    const due = await this.db.execute<{
+      id: string;
+      customer_id: string;
+      email: string;
+      reference: string;
+      reason: string;
+    }>(sql`
+      SELECT b.id,b.customer_id,b.reference,c.email,ev.reason FROM bookings b JOIN customers c ON c.id=b.customer_id
+      JOIN booking_events ev ON ev.booking_id=b.id AND ev.to_status='CANCELLED_OPERATOR'
+      LEFT JOIN notifications n ON n.dedupe_key='departure-cancelled:'||b.id
+      WHERE b.status='CANCELLED_OPERATOR' AND c.email IS NOT NULL AND b.cancelled_at>now()-interval '30 days'
+        AND b.cancelled_at<now()-interval '2 minutes' AND n.sent_at IS NULL AND coalesce(n.attempts,0)<${MAX_ATTEMPTS}
+        AND (n.id IS NULL OR n.claimed_until<now()) ORDER BY b.cancelled_at LIMIT 100`);
+    for (const row of due)
+      await this.send({
+        dedupeKey: `departure-cancelled:${row.id}`,
+        recipientType: 'CUSTOMER',
+        recipientId: row.customer_id,
+        bookingId: row.id,
+        type: 'DEPARTURE_CANCELLED',
+        channel: 'EMAIL',
+        message: {
+          to: row.email,
+          subject: 'Votre départ est annulé',
+          text: `Réservation ${row.reference} annulée par le prestataire. Motif : ${row.reason}. Contactez le support pour le suivi du remboursement.`,
+        },
+      });
+  }
   async undelivered(limit = 100): Promise<{ id: string; type: string; error: string | null }[]> {
     return this.db
       .select({

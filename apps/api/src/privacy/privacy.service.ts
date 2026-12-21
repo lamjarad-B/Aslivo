@@ -1,3 +1,6 @@
+import { OtpService } from '../auth/otp.service';
+import { NotificationService } from '../notifications/notification.service';
+import { OBJECT_STORAGE, type ObjectStorage } from '@aslivo/integrations';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { ApiException } from '../common';
@@ -37,6 +40,7 @@ const ERASED = 'Donnée effacée';
 export interface SubjectExport {
   exportedAt: string;
   customer: Record<string, unknown> | null;
+  profiles: Record<string, unknown>[];
   orders: Record<string, unknown>[];
   bookings: Record<string, unknown>[];
   reviews: Record<string, unknown>[];
@@ -48,7 +52,36 @@ export interface SubjectExport {
 export class PrivacyService {
   private readonly logger = new Logger(PrivacyService.name);
 
-  constructor(@Inject(DATABASE) private readonly db: Db) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly otp: OtpService,
+    private readonly notifications: NotificationService,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+  ) {}
+
+  async challenge(reference: string, code: string, action: 'erase' | 'export') {
+    const { email, id } = await this.resolveSubject(reference, code);
+    const otp = await this.otp.issueCode(`privacy:${action}:${id}:${email}`);
+    const result = await this.notifications.send({
+      recipientId: id,
+      recipientType: 'CUSTOMER',
+      type: 'PRIVACY_CONFIRMATION',
+      channel: 'EMAIL',
+      message: {
+        to: email,
+        subject: 'Confirmez votre demande concernant vos données',
+        text: `Code pour ${action === 'erase' ? 'effacer' : 'exporter'} les données associées à cette adresse : ${otp.code}. Valable cinq minutes. Ne transmettez ce code à personne.`,
+      },
+    });
+    if (result.status !== 'SENT') throw ApiException.conflict('Envoi du code impossible.');
+    return { sent: true };
+  }
+  private async verified(reference: string, code: string, action: string, emailCode: string) {
+    const { id, email } = await this.resolveSubject(reference, code);
+    if (!(await this.otp.verifyCode(`privacy:${action}:${id}:${email}`, emailCode)))
+      throw ApiException.unauthorized();
+    return { id, email };
+  }
 
   /**
    * Everything held about one person, by the pair they actually hold.
@@ -59,12 +92,22 @@ export class PrivacyService {
    * that most obviously must be authenticated is the one that returns
    * everything.
    */
-  async exportSubject(bookingReference: string, shortCode: string): Promise<SubjectExport> {
-    const customerId = await this.resolveSubject(bookingReference, shortCode);
+  async exportSubject(
+    bookingReference: string,
+    shortCode: string,
+    emailCode: string,
+  ): Promise<SubjectExport> {
+    const { id: customerId, email } = await this.verified(
+      bookingReference,
+      shortCode,
+      'export',
+      emailCode,
+    );
+    const ids = sql`(SELECT id FROM customers WHERE lower(trim(email))=${email})`;
 
     const customer = await this.db.execute<Record<string, unknown>>(sql`
       SELECT id, full_name, email, phone, nationality, language, is_resident, created_at
-      FROM customers WHERE id = ${customerId}
+      FROM customers WHERE id IN ${ids} ORDER BY (id=${customerId}) DESC,created_at
     `);
 
     const orders = await this.db.execute<Record<string, unknown>>(sql`
@@ -73,7 +116,7 @@ export class PrivacyService {
              gross_amount_cents::text AS gross_amount_cents,
              discount_amount_cents::text AS discount_amount_cents,
              created_at, confirmed_at
-      FROM orders WHERE customer_id = ${customerId}
+      FROM orders WHERE customer_id IN ${ids}
       ORDER BY created_at
     `);
 
@@ -86,7 +129,7 @@ export class PrivacyService {
       JOIN availability_slots s ON s.id = b.slot_id
       JOIN experiences e ON e.id = b.experience_id
       JOIN operators o ON o.id = b.operator_id
-      WHERE b.customer_id = ${customerId}
+      WHERE b.customer_id IN ${ids}
       ORDER BY s.starts_at
     `);
 
@@ -95,14 +138,14 @@ export class PrivacyService {
              e.slug AS experience
       FROM reviews r
       JOIN experiences e ON e.id = r.experience_id
-      WHERE r.customer_id = ${customerId}
+      WHERE r.customer_id IN ${ids}
       ORDER BY r.created_at
     `);
 
     const disputes = await this.db.execute<Record<string, unknown>>(sql`
       SELECT reason::text AS reason, status::text AS status, description,
              outcome::text AS outcome, refund_cents, opened_at, resolved_at
-      FROM disputes WHERE customer_id = ${customerId}
+      FROM disputes WHERE customer_id IN ${ids}
       ORDER BY opened_at
     `);
 
@@ -113,7 +156,7 @@ export class PrivacyService {
       SELECT n.type, n.channel::text AS channel, n.sent_at, n.created_at
       FROM notifications n
       JOIN bookings b ON b.id = n.booking_id
-      WHERE b.customer_id = ${customerId}
+      WHERE b.customer_id IN ${ids}
       ORDER BY n.created_at
     `);
 
@@ -122,6 +165,7 @@ export class PrivacyService {
     return {
       exportedAt: new Date().toISOString(),
       customer: customer[0] ?? null,
+      profiles: [...customer],
       orders,
       bookings,
       reviews,
@@ -140,22 +184,43 @@ export class PrivacyService {
   async eraseSubject(
     bookingReference: string,
     shortCode: string,
+    emailCode: string,
   ): Promise<{ erased: true; retained: string }> {
-    const customerId = await this.resolveSubject(bookingReference, shortCode);
+    const { id: customerId, email } = await this.verified(
+      bookingReference,
+      shortCode,
+      'erase',
+      emailCode,
+    );
 
     await this.db.transaction(async (tx) => {
+      const customers = await tx.execute<{ id: string }>(
+        sql`SELECT id FROM customers WHERE lower(trim(email))=${email} ORDER BY id FOR UPDATE`,
+      );
+      const ids = sql`(SELECT unnest(${sql.param(customers.map((c) => c.id))}::uuid[]))`;
+      const files = await tx.execute<{ reference: string }>(
+        sql`SELECT reference FROM bookings WHERE customer_id IN ${ids}`,
+      );
+      for (const row of files) await this.storage.remove(`vouchers/${row.reference}.pdf`);
+      await tx.execute(
+        sql`DELETE FROM vouchers WHERE booking_id IN(SELECT id FROM bookings WHERE customer_id IN ${ids})`,
+      );
+      await tx.execute(sql`DELETE FROM prearrival_guests WHERE lower(trim(email))=${email}`);
+      await tx.execute(
+        sql`UPDATE dispute_messages SET body=${ERASED} WHERE author_type='CUSTOMER' AND dispute_id IN (SELECT id FROM disputes WHERE customer_id IN ${ids} AND status IN ('RESOLVED','CLOSED'))`,
+      );
       await tx.execute(sql`
         UPDATE customers
         SET full_name = ${ERASED}, email = NULL, phone = NULL, nationality = NULL,
-            deleted_at = now()
-        WHERE id = ${customerId}
+            deleted_at = now(),is_resident=false
+        WHERE id IN ${ids}
       `);
 
       // A free-text note is where a traveller wrote about an allergy, a
       // wheelchair, a child who gets travel sick. It is personal data of the
       // most sensitive kind on this platform, and it is not accounting.
       await tx.execute(sql`
-        UPDATE bookings SET customer_note = NULL WHERE customer_id = ${customerId}
+        UPDATE bookings SET customer_note = NULL WHERE customer_id IN ${ids}
       `);
 
       // The **rating survives, the words do not.** A published review is
@@ -169,7 +234,7 @@ export class PrivacyService {
       // anonymously and take their author only through this customer row, which
       // has just been emptied.
       await tx.execute(sql`
-        UPDATE reviews SET title = NULL, body = NULL WHERE customer_id = ${customerId}
+        UPDATE reviews SET title = NULL, body = NULL WHERE customer_id IN ${ids}
       `);
 
       // The description of a dispute is written by the person disputing, and
@@ -177,7 +242,7 @@ export class PrivacyService {
       await tx.execute(sql`
         UPDATE disputes
         SET description = ${ERASED}
-        WHERE customer_id = ${customerId} AND status IN ('RESOLVED', 'CLOSED')
+        WHERE customer_id IN ${ids} AND status IN ('RESOLVED', 'CLOSED')
       `);
 
       // Recorded in the append-only audit log, because an erasure has to be
@@ -208,10 +273,10 @@ export class PrivacyService {
    * never "no such customer": telling the two apart would make this an oracle
    * for which references exist.
    */
-  private async resolveSubject(bookingReference: string, shortCode: string): Promise<string> {
-    const rows = await this.db.execute<{ customer_id: string }>(sql`
-      SELECT b.customer_id
-      FROM bookings b
+  private async resolveSubject(bookingReference: string, shortCode: string) {
+    const rows = await this.db.execute<{ customer_id: string; email: string | null }>(sql`
+      SELECT b.customer_id,lower(trim(c.email)) email
+      FROM bookings b JOIN customers c ON c.id=b.customer_id
       JOIN vouchers v ON v.booking_id = b.id
       WHERE b.reference = ${bookingReference.toUpperCase()} AND v.short_code = ${shortCode}
       LIMIT 1
@@ -219,6 +284,8 @@ export class PrivacyService {
 
     if (!rows[0]) throw ApiException.notFound('Booking');
 
-    return rows[0].customer_id;
+    if (!rows[0].email)
+      throw ApiException.conflict('Contactez le support pour vérifier votre identité.');
+    return { id: rows[0].customer_id, email: rows[0].email };
   }
 }

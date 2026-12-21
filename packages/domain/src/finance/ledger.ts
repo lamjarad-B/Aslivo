@@ -172,13 +172,13 @@ export function entriesForSale(input: SaleInput): LedgerEntryDraft[] {
 
   // Cash the operator already took on site. Recorded as a debit so the next
   // payout nets it off; without it the operator would be paid twice.
-  if (input.paidInCash) {
+  if (input.paidInCash && input.grossAmountCents > input.discountCents) {
     entries.push({
       entityType: 'OPERATOR',
       entityId: input.operatorId,
       direction: 'DEBIT',
       type: 'CASH_OFFSET',
-      amountCents: input.grossAmountCents,
+      amountCents: input.grossAmountCents - input.discountCents,
       description: 'Cash collected on site by the operator',
     });
   }
@@ -192,6 +192,12 @@ export interface RefundInput {
   grossAmountCents: number;
   commissionCents: number;
   refundCents: number;
+  discountCents?: number;
+  operatorDiscountCents?: number;
+  previousRefundCents?: number;
+  hotelId?: string | null;
+  hotelRebateCents?: number;
+  paidInCash?: boolean;
 }
 
 /**
@@ -203,22 +209,83 @@ export interface RefundInput {
  * on a booking that went wrong.
  */
 export function entriesForRefund(input: RefundInput): LedgerEntryDraft[] {
-  if (input.refundCents <= 0) return [];
+  const freeSale =
+    input.grossAmountCents > 0 &&
+    input.discountCents === input.grossAmountCents &&
+    input.refundCents === 0;
+  if (input.refundCents <= 0 && !freeSale) return [];
 
-  const ratio = input.refundCents / input.grossAmountCents;
-  const commissionReturned = Math.round(input.commissionCents * ratio);
-
+  const paid = input.grossAmountCents - (input.discountCents ?? 0);
+  const previous = input.previousRefundCents ?? 0;
+  const share = (value: number) =>
+    paid > 0
+      ? Math.round((value * (previous + input.refundCents)) / paid) -
+        Math.round((value * previous) / paid)
+      : freeSale
+        ? value
+        : 0;
+  const commissionReturned = share(input.commissionCents);
+  const funded = Math.min(input.operatorDiscountCents ?? 0, input.discountCents ?? 0);
+  const operatorShare = share(funded);
+  const discount = operatorShare + share((input.discountCents ?? 0) - funded);
   const entries: LedgerEntryDraft[] = [
     {
       entityType: 'OPERATOR',
       entityId: input.operatorId,
       direction: 'DEBIT',
       type: 'REFUND',
-      amountCents: input.refundCents,
+      amountCents: input.refundCents + discount,
       description: 'Refund to the customer',
     },
   ];
 
+  if (discount > operatorShare)
+    entries.push({
+      entityType: 'PLATFORM',
+      entityId: input.platformId,
+      direction: 'CREDIT',
+      type: 'DISCOUNT',
+      amountCents: discount - operatorShare,
+      description: 'Promotion reversed',
+    });
+  if (operatorShare > 0)
+    entries.push({
+      entityType: 'OPERATOR',
+      entityId: input.operatorId,
+      direction: 'CREDIT',
+      type: 'DISCOUNT',
+      amountCents: operatorShare,
+      description: 'Promotion reversed',
+    });
+  if (input.paidInCash && input.refundCents > 0)
+    entries.push({
+      entityType: 'OPERATOR',
+      entityId: input.operatorId,
+      direction: 'CREDIT',
+      type: 'CASH_OFFSET',
+      amountCents: input.refundCents,
+      description: 'Cash returned',
+    });
+  const rebate = share(input.hotelRebateCents ?? 0);
+  if (input.hotelId && rebate > 0)
+    entries.push(
+      {
+        entityType: 'HOTEL',
+        entityId: input.hotelId,
+        direction: 'DEBIT',
+        type: 'REBATE',
+        amountCents: rebate,
+        description: 'Rebate reversed',
+      },
+      {
+        entityType: 'PLATFORM',
+        entityId: input.platformId,
+        direction: 'CREDIT',
+        type: 'REBATE',
+        amountCents: rebate,
+        description: 'Rebate reversed',
+      },
+    );
   if (commissionReturned > 0) {
     entries.push({
       entityType: 'PLATFORM',

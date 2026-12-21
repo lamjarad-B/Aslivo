@@ -35,6 +35,14 @@ export class ZodValidationPipe<T> implements PipeTransform<unknown, T> {
 export function toFieldErrors(error: ZodError): FieldError[] {
   return error.issues.map((issue) => ({
     path: issue.path.join('.') || '(root)',
-    message: issue.message,
+    message: /^(Invalid |Too |Unrecognized |Expected |Required|String must|Number must)/.test(
+      issue.message,
+    )
+      ? issue.code === 'too_small'
+        ? `Valeur trop courte ou trop petite (minimum ${issue.minimum}).`
+        : issue.code === 'too_big'
+          ? `Valeur trop longue ou trop grande (maximum ${issue.maximum}).`
+          : 'Valeur invalide. Vérifiez ce champ.'
+      : issue.message,
   }));
 }

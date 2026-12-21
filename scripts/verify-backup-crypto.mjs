@@ -22,6 +22,7 @@
  *   pnpm run test:backup-crypto
  */
 
+import { backupOptions } from './lib/backup-options.mjs';
 import { randomBytes } from 'node:crypto';
 import {
   decryptBackup,
@@ -54,6 +55,15 @@ function refuses(label, run) {
 console.warn('Chiffrement des sauvegardes (ENF-11)\n');
 
 // Big enough that it spans many blocks and is not a special case.
+check(
+  'options de sauvegarde avec séparateur pnpm',
+  backupOptions('backup', ['--', '--out', 'archive']).out === 'archive',
+);
+check(
+  'options de restauration directes',
+  backupOptions('restore', ['--file', 'test', '--into', 'verification']).into === 'verification',
+);
+refuses('option inconnue', () => backupOptions('backup', ['--plaintex']));
 const plaintext = randomBytes(256 * 1024);
 const sealed = encryptBackup(plaintext, KEY);
 

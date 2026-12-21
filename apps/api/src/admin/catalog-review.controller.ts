@@ -48,11 +48,12 @@ export class CatalogReviewController {
       city: string;
       title: string | null;
       operator_name: string;
+      version: string;
       submitted_at: string;
       pending_photos: string;
       upcoming_bookings: string;
     }>(sql`
-      SELECT e.id, e.slug, e.city, o.legal_name AS operator_name, e.updated_at AS submitted_at,
+      SELECT e.id, e.slug, e.city, o.legal_name AS operator_name, e.updated_at::text AS version,e.updated_at AS submitted_at,
              (SELECT t.title FROM experience_i18n t
               WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1) AS title,
              (SELECT count(*) FROM experience_media m
@@ -77,6 +78,7 @@ export class CatalogReviewController {
       city: row.city,
       title: row.title,
       operatorName: row.operator_name,
+      version: row.version,
       submittedAt: new Date(row.submitted_at),
       pendingPhotos: Number(row.pending_photos),
       upcomingBookings: Number(row.upcoming_bookings),
@@ -107,6 +109,7 @@ export class CatalogReviewController {
       id: string;
       slug: string;
       city: string;
+      version: string;
       status: string;
       duration_minutes: number;
       min_pax: number;
@@ -119,7 +122,7 @@ export class CatalogReviewController {
       description: string | null;
       meeting_instructions: string | null;
     }>(sql`
-      SELECT e.id, e.slug, e.city, e.status::text AS status, e.duration_minutes,
+      SELECT e.id, e.slug, e.city, e.updated_at::text AS version, e.status::text AS status, e.duration_minutes,
              e.min_pax, e.max_pax, e.min_age, e.difficulty::text AS difficulty,
              o.legal_name AS operator_name,
              i.title, i.summary, i.description, i.meeting_instructions
@@ -191,6 +194,7 @@ export class CatalogReviewController {
       id: experience.id,
       slug: experience.slug,
       city: experience.city,
+      version: experience.version,
       status: experience.status,
       durationMinutes: Number(experience.duration_minutes),
       minPax: Number(experience.min_pax),
@@ -240,12 +244,14 @@ export class CatalogReviewController {
     const current = rows[0];
     if (!current) throw ApiException.notFound('Experience');
 
+    if (!body.version || current.status !== 'IN_REVIEW')
+      throw ApiException.conflict('Rechargez la fiche avant de décider.');
     const outcome = await this.experiences.transition(
       experienceId,
       current.status,
       body.decision === 'APPROVE' ? 'ACTIVE' : 'DRAFT',
       'ADMIN',
-      body.reason,
+      { reason: body.reason, version: body.version },
     );
 
     await this.audit(principal.sub, experienceId, `catalog.${body.decision.toLowerCase()}`, {
@@ -266,7 +272,15 @@ export class CatalogReviewController {
   ) {
     const id = parseId(mediaId);
 
-    const updated = await this.db.execute<{ id: string }>(sql`
+    if (!body.version) throw ApiException.conflict('Rechargez la fiche avant de décider.');
+    await this.db.transaction(async (tx) => {
+      const [current] = await tx.execute<{ version: string; status: string }>(
+        sql`SELECT e.updated_at::text AS version,e.status FROM experiences e JOIN experience_media m ON m.experience_id=e.id WHERE m.id=${id} FOR UPDATE OF e`,
+      );
+      if (!current) throw ApiException.notFound('Media');
+      if (current.status !== 'IN_REVIEW' || body.version !== current.version)
+        throw ApiException.conflict('Rechargez la fiche avant de décider.');
+      const updated = await tx.execute<{ id: string }>(sql`
       UPDATE experience_media
       SET review_status = ${body.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED'}::media_review_status,
           rejection_reason = ${body.decision === 'APPROVE' ? null : (body.reason ?? null)},
@@ -277,7 +291,8 @@ export class CatalogReviewController {
       RETURNING id
     `);
 
-    if (updated.length === 0) throw ApiException.notFound('Media');
+      if (updated.length === 0) throw ApiException.notFound('Media');
+    });
 
     // A refusal is recorded with its reason, and the row is kept. An operator
     // told only "rejected" re-uploads the same photograph, and the reviewer

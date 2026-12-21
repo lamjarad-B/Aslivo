@@ -23,6 +23,7 @@
 
 import { deflateSync } from 'node:zlib';
 import postgres from 'postgres';
+import { withAcceptanceAdmin } from './lib/acceptance-admin.mjs';
 
 const API_BASE = process.env['ACCEPTANCE_API_BASE'] ?? 'http://localhost:3101';
 const API = `${API_BASE}/api/v1`;
@@ -329,7 +330,7 @@ async function main() {
 
   const beforeReview = await call('GET', `/operator/experiences/${id}`, null, token);
   check(
-    'elles ne comptent pas tant qu’un humain ne les a pas vues',
+    'les photos restent en attente jusqu’à leur validation par la rédaction',
     beforeReview.payload?.approvedPhotos === 0 && beforeReview.payload?.pendingPhotos === 5,
     JSON.stringify({
       approved: beforeReview.payload?.approvedPhotos,
@@ -337,15 +338,8 @@ async function main() {
     }),
   );
 
-  // Approved directly in the database: the reviewer is a person with an ADMIN
-  // account, and this criterion is about the operator's path.
-  await sql`
-    UPDATE experience_media SET review_status = 'APPROVED', reviewed_at = now()
-    WHERE experience_id = ${id}
-  `;
-
   // ---------------------------------------------------------------------------
-  console.warn('\nDépartures');
+  console.warn('\nDéparts');
 
   const from = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const to = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
@@ -407,8 +401,28 @@ async function main() {
     beforeApproval.status,
   );
 
-  // The reviewer's decision, through the same service the back office calls.
-  await sql`UPDATE experiences SET status = 'ACTIVE', published_at = now() WHERE id = ${id}`;
+  await withAcceptanceAdmin(sql, API, 'CONTENT', async (reviewer) => {
+    const path = `/admin/catalog/experiences/${id}`;
+    const { payload } = await call('GET', path, null, reviewer);
+    const approve = (target) =>
+      call(
+        'POST',
+        target + '/decision',
+        { version: payload.version, decision: 'APPROVE' },
+        reviewer,
+      );
+    const premature = await approve(path);
+    check(
+      'publication bloquée avant la revue des photos',
+      premature.status >= 400 && premature.status < 500,
+    );
+    for (const photo of mediaIds)
+      check(
+        'approbation de la photo',
+        (await approve('/admin/catalog/media/' + photo)).status === 200,
+      );
+    check('publication par la rédaction', (await approve(path)).payload?.status === 'ACTIVE');
+  });
 
   // ---------------------------------------------------------------------------
   console.warn('\nVisible au catalogue');

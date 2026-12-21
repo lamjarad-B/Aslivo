@@ -29,6 +29,7 @@ interface Submission {
   city: string;
   title: string | null;
   operatorName: string;
+  version: string;
   submittedAt: string;
   pendingPhotos: number;
   upcomingBookings: number;
@@ -45,11 +46,17 @@ export function CatalogReviewPage() {
   });
 
   const decide = useMutation({
-    mutationFn: (input: { id: string; decision: 'APPROVE' | 'REJECT'; reason?: string }) =>
+    mutationFn: (input: {
+      id: string;
+      version: string;
+      decision: 'APPROVE' | 'REJECT';
+      reason?: string;
+    }) =>
       api(`/admin/catalog/experiences/${input.id}/decision`, {
         method: 'POST',
         body: {
           decision: input.decision,
+          version: input.version,
           ...(input.reason ? { reason: input.reason } : {}),
         },
       }),
@@ -104,7 +111,13 @@ export function CatalogReviewPage() {
               <button
                 type="button"
                 className="secondary"
-                onClick={() => decide.mutate({ id: submission.id, decision: 'APPROVE' })}
+                onClick={() =>
+                  decide.mutate({
+                    id: submission.id,
+                    version: submission.version,
+                    decision: 'APPROVE',
+                  })
+                }
                 disabled={decide.isPending || submission.pendingPhotos > 0}
               >
                 Publier
@@ -125,6 +138,7 @@ export function CatalogReviewPage() {
                 onClick={() =>
                   decide.mutate({
                     id: submission.id,
+                    version: submission.version,
                     decision: 'REJECT',
                     reason: reasons[submission.id],
                   })

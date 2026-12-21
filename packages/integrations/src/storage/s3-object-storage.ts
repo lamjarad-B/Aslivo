@@ -111,7 +111,10 @@ export class S3ObjectStorage implements ObjectStorage {
     });
 
     const expiresIn = input.expiresIn ?? DEFAULT_UPLOAD_TTL_SECONDS;
-    const url = await getSignedUrl(this.signer, command, { expiresIn });
+    const url = await getSignedUrl(this.signer, command, {
+      expiresIn,
+      signableHeaders: new Set(['content-type']),
+    });
 
     return { url, key: input.key, expiresIn };
   }

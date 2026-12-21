@@ -1,3 +1,4 @@
+import { partyPrice } from '../catalog/party-price';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { hotelSelections, hotels } from '@aslivo/database';
@@ -178,14 +179,14 @@ export class WidgetService {
              s.capacity_total                            AS capacity,
              (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external)
                                                          AS seats_remaining,
-             r.price_adult_cents::text                   AS unit_price_cents,
+             party.total::text                   AS unit_price_cents,
              sel.note                                    AS note
       FROM hotel_selections sel
       JOIN experiences e ON e.id = sel.experience_id
       JOIN availability_slots s ON s.experience_id = e.id
       LEFT JOIN experience_i18n i ON i.experience_id = e.id AND i.lang = 'fr'
       JOIN LATERAL (
-        SELECT pr.price_adult_cents
+        SELECT pr.id,pr.pricing_mode,pr.price_group_cents,pr.price_adult_cents
         FROM pricing_rules pr
         WHERE pr.experience_id = e.id AND pr.audience = 'STANDARD'
           AND (pr.valid_from IS NULL
@@ -194,10 +195,10 @@ export class WidgetService {
                OR pr.valid_to   >= (s.starts_at AT TIME ZONE 'Africa/Casablanca')::date)
         ORDER BY pr.priority DESC
         LIMIT 1
-      ) r ON true
+      ) r ON true ${partyPrice(pax)}
       WHERE sel.hotel_id = ${hotelId}
         AND e.status = 'ACTIVE'
-        AND s.status = 'OPEN'
+        AND s.status = 'OPEN' AND s.starts_at>now()+make_interval(mins=>s.cutoff_minutes) AND party.total IS NOT NULL
         AND s.starts_at >= now()
         AND s.starts_at <  now() + make_interval(days => ${horizonDays})
         AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) >= ${pax}
@@ -239,6 +240,12 @@ export class WidgetService {
    * it are built from; it never changes, but the settings screen is where a
    * hotelier would look for it.
    */
+  async requireManager(userId: string, hotelId: string) {
+    const [manager] = await this.db.execute(
+      sql`SELECT 1 FROM hotel_users WHERE id=${userId} AND hotel_id=${hotelId} AND role='MANAGER' AND status='ACTIVE' AND deleted_at IS NULL`,
+    );
+    if (!manager) throw ApiException.forbidden();
+  }
   async getSettings(hotelId: string): Promise<{
     accessSlug: string;
     enabled: boolean;

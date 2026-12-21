@@ -20,11 +20,13 @@ export class PrincipalStatusService {
   async isActive(claims: AccessTokenClaims): Promise<boolean> {
     switch (claims.typ) {
       case 'ADMIN': {
-        const rows = await this.db.execute<{ ok: boolean }>(sql`
-          SELECT true AS ok FROM admin_users
+        const rows = await this.db.execute<{ role: NonNullable<AccessTokenClaims['role']> }>(sql`
+          SELECT role FROM admin_users
           WHERE id = ${claims.sub} AND status = 'ACTIVE' AND deleted_at IS NULL
         `);
-        return rows.length > 0;
+        if (!rows[0]) return false;
+        claims.role = rows[0].role;
+        return true;
       }
 
       case 'OPERATOR': {
@@ -40,15 +42,17 @@ export class PrincipalStatusService {
       case 'HOTEL_USER': {
         // The person and the establishment both: a suspended hotel's desk is
         // closed whoever is standing at it.
-        const rows = await this.db.execute<{ ok: boolean }>(sql`
-          SELECT true AS ok FROM hotel_users u
+        const rows = await this.db.execute<{
+          role: 'MANAGER' | 'RECEPTION';
+        }>(sql`SELECT u.role FROM hotel_users u
           JOIN hotels h ON h.id = u.hotel_id
           WHERE u.id = ${claims.sub} AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
-            AND h.status = 'ACTIVE'
+            AND h.status = 'ACTIVE' AND h.id=${claims.hotelId ?? null}
         `);
-        return rows.length > 0;
+        if (!rows[0]) return false;
+        claims.hotelRole = rows[0].role;
+        return true;
       }
-
       default:
         return false;
     }

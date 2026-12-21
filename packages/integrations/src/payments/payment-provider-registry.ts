@@ -33,11 +33,16 @@ export const PROVIDER_FOR_METHOD: Record<PaymentMethodKey, PaymentProviderName> 
 };
 
 export class PaymentProviderRegistry {
-  constructor(private readonly adapters: Record<PaymentProviderName, PaymentProvider>) {}
+  constructor(private readonly adapters: Partial<Record<PaymentProviderName, PaymentProvider>>) {}
 
   /** The provider that will take the money for this method. */
+  get available(): boolean {
+    return Object.values(this.adapters).some(Boolean);
+  }
   forMethod(method: PaymentMethodKey): PaymentProvider {
-    return this.adapters[PROVIDER_FOR_METHOD[method]];
+    const provider = this.adapters[PROVIDER_FOR_METHOD[method]];
+    if (!provider) throw new Error('Paiement en ligne indisponible');
+    return provider;
   }
 
   providerNameFor(method: PaymentMethodKey): PaymentProviderName {
@@ -74,7 +79,8 @@ export class PaymentProviderRegistry {
     const name = paths[segment.toLowerCase()];
     if (!name) return null;
 
-    return { name, provider: this.adapters[name] };
+    const provider = this.byName(name);
+    return provider ? { name, provider } : null;
   }
 }
 

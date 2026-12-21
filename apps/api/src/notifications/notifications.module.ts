@@ -1,6 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { loadApiEnv } from '@aslivo/config';
-import { FakeWhatsAppSender, SmtpEmailSender } from '@aslivo/integrations';
+import { FakeWhatsAppSender, SmtpEmailSender, MessageDeliveryError } from '@aslivo/integrations';
 import { VoucherModule } from '../voucher/voucher.module';
 import { EMAIL_SENDER, NotificationService, WHATSAPP_SENDER } from './notification.service';
 import { ReminderJob } from './reminder.job';
@@ -41,7 +41,19 @@ import { ReminderJob } from './reminder.job';
     },
     {
       provide: WHATSAPP_SENDER,
-      useFactory: () => new FakeWhatsAppSender(loadApiEnv().NODE_ENV),
+      useFactory: () =>
+        loadApiEnv().NODE_ENV === 'production'
+          ? {
+              channel: 'WHATSAPP',
+              send: () =>
+                Promise.reject(
+                  new MessageDeliveryError(
+                    'Envoi WhatsApp indisponible. Utilisez le courriel.',
+                    false,
+                  ),
+                ),
+            }
+          : new FakeWhatsAppSender(loadApiEnv().NODE_ENV),
     },
   ],
   exports: [NotificationService, ReminderJob],

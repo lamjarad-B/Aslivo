@@ -180,11 +180,9 @@ describe('publication state machine', () => {
     });
   });
 
-  it('forbids an operator from reopening a delisted experience', () => {
-    expect(canTransition('DELISTED', 'DRAFT', 'OPERATOR')).toEqual({
-      allowed: false,
-      reason: 'ACTOR_NOT_PERMITTED',
-    });
+  it('requires a new review after reopening a delisted listing', () => {
+    expect(canTransition('DELISTED', 'DRAFT', 'OPERATOR')).toEqual({ allowed: true });
+    expect(canTransition('DELISTED', 'ACTIVE', 'OPERATOR').allowed).toBe(false);
   });
 
   it('declares exactly one transition into ACTIVE', () => {

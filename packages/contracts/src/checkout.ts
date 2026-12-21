@@ -51,6 +51,7 @@ export type CartLineInput = z.infer<typeof cartLineSchema>;
  * that is how a departure sells out to people who never bought anything.
  */
 export const checkoutQuoteSchema = z.object({
+  language: z.enum(['fr', 'en', 'es']).default('fr'),
   lines: z.array(cartLineSchema).min(1).max(10),
   promoCode: z.string().trim().min(2).max(40).optional(),
   /**

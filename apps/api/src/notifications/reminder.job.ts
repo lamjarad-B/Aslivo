@@ -115,7 +115,7 @@ export class ReminderJob {
    * everything past J-2 is not yet due.
    */
   private async findDue(now: Date): Promise<DueBooking[]> {
-    const earliest = new Date(now.getTime() - LATE_TOLERANCE_MS);
+    const earliest = new Date(now.getTime() + 1);
     const latest = new Date(now.getTime() + 2 * 86_400_000);
 
     return this.db

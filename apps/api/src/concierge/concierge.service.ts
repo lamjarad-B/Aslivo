@@ -1,3 +1,4 @@
+import { partyPrice } from '../catalog/party-price';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { AvailabilityRepository, hotels } from '@aslivo/database';
@@ -110,13 +111,13 @@ export class ConciergeService {
         END                                               AS distance_meters,
         -- Resolved from the same rules the traveller site uses, so the desk
         -- never quotes a price the website would not honour.
-        (r.price_adult_cents * ${input.pax})::text        AS total_cents
+        party.total::text        AS total_cents
       FROM availability_slots s
       JOIN experiences e ON e.id = s.experience_id
       JOIN hotels h ON h.id = ${input.hotelId}
       LEFT JOIN experience_i18n i ON i.experience_id = e.id AND i.lang = 'fr'
       JOIN LATERAL (
-        SELECT pr.price_adult_cents
+        SELECT pr.id,pr.pricing_mode,pr.price_group_cents,pr.price_adult_cents
         FROM pricing_rules pr
         WHERE pr.experience_id = e.id
           AND pr.audience = 'STANDARD'
@@ -129,10 +130,10 @@ export class ConciergeService {
         -- Higher priority wins; the exclusion constraint guarantees no tie.
         ORDER BY pr.priority DESC
         LIMIT 1
-      ) r ON true
+      ) r ON true ${partyPrice(input.pax)}
       CROSS JOIN horizon
       WHERE e.status = 'ACTIVE'
-        AND s.status = 'OPEN'
+        AND s.status = 'OPEN' AND s.starts_at>now()+make_interval(mins=>s.cutoff_minutes) AND party.total IS NOT NULL
         AND s.starts_at >= GREATEST(horizon.day_start, now())
         AND s.starts_at <  horizon.day_end
         -- Excludes departures that cannot take the party. Showing one and

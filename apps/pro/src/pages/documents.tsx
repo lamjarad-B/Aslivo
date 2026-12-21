@@ -105,6 +105,7 @@ export function DocumentsPage() {
                 }
               >
                 {t(`documents.status.${document.status}` as TranslationKey)}
+                {document.rejectionReason && <span> · {document.rejectionReason}</span>}
               </span>
               <button
                 type="button"

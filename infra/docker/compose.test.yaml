@@ -55,7 +55,9 @@ services:
     environment:
       NODE_ENV: test
       LOG_LEVEL: warn
-      DATABASE_URL: postgresql://aslivo_test:aslivo_test@postgres-test:5432/aslivo_test
+      DATABASE_MIGRATION_URL: postgresql://aslivo_test:aslivo_test@postgres-test:5432/aslivo_test
+      DATABASE_URL: postgresql://aslivo_app:aslivo_test@postgres-test:5432/aslivo_test
+      POSTGRES_APP_PASSWORD: aslivo_test
       REDIS_URL: redis://redis-test:6379
     networks: [aslivo-test]
 

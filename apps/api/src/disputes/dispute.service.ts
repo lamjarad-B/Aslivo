@@ -1,3 +1,4 @@
+import { DocumentStorageService } from '../operator/document-storage.service';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import {
@@ -69,6 +70,7 @@ export class DisputeService {
     // in the application it is always present.
     @Optional() private readonly refunds?: RefundService,
     @Optional() @Inject(ALERT_SINK) private readonly alerts?: AlertSink,
+    @Optional() private readonly storage?: DocumentStorageService,
   ) {
     this.ledger = new LedgerRepository(db);
   }
@@ -147,6 +149,11 @@ export class DisputeService {
     return { id: created!.id };
   }
 
+  async evidenceUpload(id: string, type: 'ADMIN' | 'OPERATOR', userId: string, mime: string) {
+    this.assertParty(await this.requireDispute(id), type, userId);
+    if (!this.storage) throw ApiException.forbidden();
+    return this.storage.presign(userId, mime);
+  }
   async addEvidence(
     disputeId: string,
     input: DisputeEvidenceInput,
@@ -156,13 +163,15 @@ export class DisputeService {
     const dispute = await this.requireDispute(disputeId);
     this.assertParty(dispute, uploadedBy, uploaderId);
 
+    if (!this.storage || !uploaderId) throw ApiException.forbidden();
+    const inspected = await this.storage.inspect(input.storageKey, uploaderId);
     const [created] = await this.db
       .insert(disputeEvidence)
       .values({
         disputeId,
         uploadedBy,
-        fileUrl: input.fileUrl,
-        fileHashSha256: input.fileHashSha256.toLowerCase(),
+        fileUrl: input.storageKey,
+        fileHashSha256: inspected.sha256,
         caption: input.caption ?? null,
       })
       .returning({ id: disputeEvidence.id });
@@ -203,36 +212,43 @@ export class DisputeService {
   ): Promise<{ status: DisputeStatus; refundCents: number; borneBy: string }> {
     const dispute = await this.requireDispute(disputeId);
 
-    const [booking] = await this.db
-      .select({
-        grossAmountCents: bookings.grossAmountCents,
-        commissionCents: bookings.commissionCents,
-        operatorId: bookings.operatorId,
-      })
-      .from(bookings)
-      .where(eq(bookings.id, dispute.bookingId))
-      .limit(1);
-
-    if (!booking) throw ApiException.notFound('Booking');
-
-    const verdict = validateResolution({
-      status: dispute.status,
-      outcome: input.outcome,
-      refundCents: input.refundCents,
-      bookingGrossCents: booking.grossAmountCents,
-    });
-
-    if (!verdict.valid) {
-      throw new ApiException(
-        'DISPUTE_NOT_ALLOWED',
-        REFUSALS[verdict.reason] ?? 'Cette résolution est incohérente.',
-      );
-    }
-
-    const borneBy = refundBorneBy(input.outcome);
     let refundId: string | null = null;
-
     const resolved = await this.db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM bookings WHERE id=${dispute.bookingId} FOR UPDATE`);
+      const [booking] = await tx
+        .select({
+          remaining:
+            sql<number>`(SELECT remaining FROM booking_payments WHERE booking_id=${bookings.id})`.mapWith(
+              Number,
+            ),
+          discount: sql<number>`coalesce((price_breakdown->>'discountCents')::int,0)`,
+          funded: sql<number>`coalesce((price_breakdown->>'operatorDiscountCents')::int,0)`,
+          grossAmountCents: bookings.grossAmountCents,
+          commissionCents: bookings.commissionCents,
+          operatorId: bookings.operatorId,
+        })
+        .from(bookings)
+        .where(eq(bookings.id, dispute.bookingId))
+        .limit(1);
+
+      if (!booking) throw ApiException.notFound('Booking');
+
+      const verdict = validateResolution({
+        status: dispute.status,
+        outcome: input.outcome,
+        refundCents: input.refundCents,
+        bookingGrossCents: booking.remaining,
+      });
+
+      if (!verdict.valid) {
+        throw new ApiException(
+          'DISPUTE_NOT_ALLOWED',
+          REFUSALS[verdict.reason] ?? 'Cette résolution est incohérente.',
+        );
+      }
+
+      const borneBy = refundBorneBy(input.outcome);
+
       // Guarded on the status in the same statement. Two moderators resolving
       // at once both passed the check above and both wrote refund entries into
       // an append-only ledger; now the second one finds nothing to update.
@@ -278,7 +294,13 @@ export class DisputeService {
             reason: `dispute ${input.outcome}`,
             idempotencyKey: `dispute:${disputeId}`,
           });
-        }
+        } else
+          await this.refunds.manualWithin(tx, {
+            bookingId: dispute.bookingId,
+            amountCents: input.refundCents,
+            reason: `dispute ${input.outcome}`,
+            idempotencyKey: `dispute:${disputeId}`,
+          });
       }
 
       if (input.refundCents > 0) {
@@ -290,6 +312,10 @@ export class DisputeService {
                 platformId: PLATFORM_ENTITY_ID,
                 grossAmountCents: booking.grossAmountCents,
                 commissionCents: booking.commissionCents,
+                discountCents: booking.discount,
+                operatorDiscountCents: booking.funded,
+                previousRefundCents:
+                  booking.grossAmountCents - booking.discount - booking.remaining,
                 refundCents: input.refundCents,
               });
 
@@ -383,7 +409,7 @@ export class DisputeService {
              d.reason::text AS reason, d.status::text AS status, d.description,
              d.opened_at, d.outcome::text AS outcome, d.refund_cents,
              d.resolution_note, d.resolved_at,
-             b.gross_amount_cents::text AS amount_cents
+             (SELECT remaining FROM booking_payments WHERE booking_id=b.id)::text AS amount_cents
       FROM disputes d
       JOIN bookings b ON b.id = d.booking_id
       JOIN operators o ON o.id = d.operator_id
@@ -439,7 +465,15 @@ export class DisputeService {
       // booking took.
       amountAtStakeCents: Number(dispute.amount_cents),
       messages,
-      evidence,
+      evidence: await Promise.all(
+        evidence.map(async (piece) => ({
+          ...piece,
+          fileUrl:
+            this.storage && piece.fileUrl.startsWith('documents/')
+              ? await this.storage.readUrl(piece.fileUrl)
+              : '',
+        })),
+      ),
     };
   }
 
@@ -451,7 +485,10 @@ export class DisputeService {
         // What the queue shows: which booking, whose, and how much is frozen.
         bookingReference: bookings.reference,
         operatorName: operators.legalName,
-        amountAtStakeCents: bookings.grossAmountCents,
+        amountAtStakeCents:
+          sql<number>`(SELECT remaining FROM booking_payments WHERE booking_id=${bookings.id})`.mapWith(
+            Number,
+          ),
         reason: disputes.reason,
         status: disputes.status,
         openedAt: disputes.openedAt,

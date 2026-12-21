@@ -141,6 +141,32 @@ export default async function VoucherPage({
     );
   }
 
+  if (voucher.status !== 'CONFIRMED') {
+    const cancelled = voucher.status.startsWith('CANCELLED') || voucher.status === 'REFUNDED';
+    const title = cancelled
+      ? { fr: 'Réservation annulée', en: 'Booking cancelled', es: 'Reserva cancelada' }
+      : { fr: 'Bon non valide', en: 'Voucher no longer valid', es: 'Bono no válido' };
+    return (
+      <main id="contenu" data-voucher="inactive">
+        <h1>{voucher.status === 'EXECUTED' ? copy['scanned'] : title[locale]}</h1>
+        <p>{voucher.reference}</p>
+        {voucher.status === 'EXECUTED' && voucher.scannedAt && (
+          <ReviewForm
+            apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+            bookingReference={voucher.reference}
+            shortCode={voucher.shortCode}
+            locale={locale}
+          />
+        )}
+        <ReportProblem
+          apiUrl={process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3101'}
+          bookingReference={voucher.reference}
+          shortCode={voucher.shortCode}
+          locale={locale}
+        />
+      </main>
+    );
+  }
   const pax = voucher.pax.adults + voucher.pax.children;
 
   // A scanned voucher has been used: the trip happened, and there is nothing
@@ -150,7 +176,7 @@ export default async function VoucherPage({
     !voucher.scannedAt && !voucher.change.offered && voucher.change.reason === 'LIMIT_REACHED';
 
   return (
-    <main id="contenu" className="voucher">
+    <main id="contenu" data-voucher="valid" className="voucher">
       <h1>{copy['title']}</h1>
 
       {voucher.title ? <h2>{voucher.title}</h2> : null}

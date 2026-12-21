@@ -72,13 +72,16 @@ export class WebhookAlertSink implements AlertSink {
     };
 
     try {
-      await fetch(this.url, {
+      const response = await fetch(this.url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (error) {
+      this.seen.delete(alert.title);
+      this.distinctThisWindow = Math.max(0, this.distinctThisWindow - 1);
       // Console, not the application logger: this module has no logger, and a
       // failure to alert is itself only worth one line — the fault it was about
       // is already recorded by whoever called this.

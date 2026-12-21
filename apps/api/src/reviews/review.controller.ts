@@ -47,7 +47,7 @@ export class ReviewController {
     // is a caller walking the reference space.
     await this.rateLimit.consume('review-submit', clientIp, RATE_LIMITS.reviewSubmit);
 
-    return this.reviews.submit(body);
+    return this.rateLimit.voucher(body.bookingReference, () => this.reviews.submit(body));
   }
 
   @Public()

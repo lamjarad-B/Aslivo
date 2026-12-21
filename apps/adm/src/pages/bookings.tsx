@@ -1,3 +1,4 @@
+import { canOperate } from '@/lib/api';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -169,7 +170,11 @@ export function BookingsPage() {
                       <button
                         type="button"
                         className="secondary"
-                        onClick={() => setSelectedId(row.bookingId)}
+                        onClick={() => {
+                          cancel.reset();
+                          setReason('');
+                          setSelectedId(row.bookingId);
+                        }}
                         aria-pressed={selectedId === row.bookingId}
                         aria-label={`Ouvrir ${row.bookingReference}`}
                       >
@@ -232,7 +237,7 @@ export function BookingsPage() {
                 </dd>
               </dl>
 
-              {cancellable ? (
+              {cancellable && canOperate() ? (
                 <>
                   <div className="field">
                     <label htmlFor="cancel-reason">Motif de l’annulation (obligatoire)</label>
@@ -256,7 +261,7 @@ export function BookingsPage() {
                 <p className="muted">Cette réservation n’est plus annulable depuis cet écran.</p>
               )}
 
-              {cancel.isSuccess ? (
+              {cancel.isSuccess && cancel.variables.bookingId === selectedId ? (
                 <p className="notice ok">
                   Réservation annulée.{' '}
                   {cancel.data.free
@@ -265,7 +270,7 @@ export function BookingsPage() {
                 </p>
               ) : null}
 
-              {cancel.isError ? (
+              {cancel.isError && cancel.variables.bookingId === selectedId ? (
                 <p role="alert" className="error">
                   L’annulation a échoué.
                 </p>
@@ -275,7 +280,7 @@ export function BookingsPage() {
         </div>
       ) : null}
 
-      <UnscannedBookings />
+      {canOperate() && <UnscannedBookings />}
     </section>
   );
 }

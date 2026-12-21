@@ -14,7 +14,7 @@
  * that may no longer be what they would be charged.
  */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const VOUCHER_CACHE = `aslivo-voucher-${VERSION}`;
 const ASSET_CACHE = `aslivo-assets-${VERSION}`;
 const OFFLINE_PATH = '/offline/';
@@ -46,7 +46,7 @@ self.addEventListener('activate', (event) => {
 
 /** A voucher page: the only HTML worth keeping offline. */
 function isVoucherRequest(url) {
-  return /\/(fr|en)\/bon\/[^/]+\/?$/.test(url.pathname);
+  return /\/(fr|en|es)\/bon\/[^/]+\/?$/.test(url.pathname);
 }
 
 function isCacheableAsset(url) {
@@ -67,14 +67,27 @@ self.addEventListener('fetch', (event) => {
   // response holding personal data outlives the session that fetched it.
   if (url.pathname.startsWith('/api/')) return;
 
-  if (isVoucherRequest(url)) {
+  if (
+    isVoucherRequest(url) &&
+    request.mode === 'navigate' &&
+    /^\d{6}$/.test(url.searchParams.get('c') ?? '')
+  ) {
     // Network first, so the voucher is current when there is a connection —
     // the meeting point can change — and cached so it survives losing one.
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(VOUCHER_CACHE).then((cache) => cache.put(request, copy));
+        .then(async (response) => {
+          if (
+            !response.ok ||
+            response.redirected ||
+            !response.headers.get('content-type')?.includes('text/html')
+          )
+            return response;
+          const html = await response.clone().text();
+          if (html.includes('data-voucher="valid"') || html.includes('data-voucher="inactive"')) {
+            const cache = await caches.open(VOUCHER_CACHE);
+            await cache.put(request, response.clone()).catch(() => undefined);
+          }
           return response;
         })
         .catch(() => caches.match(request).then((cached) => cached ?? caches.match(OFFLINE_PATH))),

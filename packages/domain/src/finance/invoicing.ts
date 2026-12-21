@@ -84,16 +84,15 @@ export function operatorInvoice(input: InvoiceInput): Invoice {
 /**
  * What the platform invoices the operator.
  *
- * The commission, plus VAT on it. The hotel rebate is **not** deducted: it
+ * VAT is included in the commission withheld at settlement. The hotel rebate is **not** deducted: it
  * comes out of the platform's own margin, and an operator's invoice must not
  * vary with an arrangement between the platform and an establishment they have
  * never heard of.
  */
 export function platformInvoice(input: InvoiceInput): Invoice {
-  const net = input.commissionCents;
-
-  // Rounded half-up once, on the whole, so the parts always sum to the total.
-  const vat = Math.round((net * VAT_RATE_BPS) / 10_000);
+  // The ledger withholds a single all-inclusive commission.
+  const net = Math.round((input.commissionCents * 10000) / (10000 + VAT_RATE_BPS));
+  const vat = input.commissionCents - net;
 
   return {
     issuer: 'PLATFORM',

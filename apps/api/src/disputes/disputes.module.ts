@@ -1,3 +1,4 @@
+import { DocumentStorageService } from '../operator/document-storage.service';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { PaymentsModule } from '../payments/payments.module';
@@ -14,7 +15,7 @@ import { DisputeService } from './dispute.service';
 @Module({
   imports: [AuthModule, PaymentsModule],
   controllers: [DisputeController, IncidentController],
-  providers: [DisputeService],
+  providers: [DisputeService, DocumentStorageService],
   exports: [DisputeService],
 })
 export class DisputesModule {}

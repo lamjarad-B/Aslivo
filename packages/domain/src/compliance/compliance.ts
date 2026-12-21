@@ -87,6 +87,31 @@ export function alertLevelFor(document: ComplianceDocument, now: Date): AlertLev
   return null;
 }
 
+/**
+ * The guiding licences an operator's own file proves.
+ *
+ * The professional card reaches the platform as a document: uploaded by the
+ * operator, dated and validated by a reviewer. One still PENDING proves
+ * nothing, so it is absent here; one marked EXPIRED is kept with a date in the
+ * past, so the operator reads "expired" rather than "missing".
+ */
+export function guideLicencesFromDocuments(documents: ComplianceDocument[]): GuideLicence[] {
+  return documents
+    .filter(
+      (document) =>
+        document.docType === 'GUIDE_LICENSE' &&
+        (document.status === 'VALID' || document.status === 'EXPIRED'),
+    )
+    .map((document) => ({
+      id: document.id,
+      licenseExpiresAt:
+        document.status === 'EXPIRED'
+          ? new Date(0)
+          : (document.expiresAt ?? new Date('9999-12-31T00:00:00Z')),
+      status: 'ACTIVE' as const,
+    }));
+}
+
 // -----------------------------------------------------------------------------
 // Publication rules
 // -----------------------------------------------------------------------------

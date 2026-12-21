@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 /** The raw key/value pairs from `.env`, quoted values unwrapped. */
 export function readDotEnv() {
   return Object.fromEntries(
-    readFileSync('.env', 'utf8')
+    readFileSync(process.env.ASLIVO_ENV_FILE ?? '.env', 'utf8')
       .split('\n')
       .filter((line) => line.includes('=') && !line.trimStart().startsWith('#'))
       .map((line) => {
@@ -35,10 +35,12 @@ export function readDotEnv() {
 export function loadLocalEnv() {
   const env = readDotEnv();
 
-  const databaseUrl = (env['DATABASE_MIGRATION_URL'] ?? '').replace(
-    '@postgres:5432',
-    `@localhost:${env['POSTGRES_HOST_PORT'] ?? '5433'}`,
-  );
+  const databaseUrl =
+    process.env.DATABASE_MIGRATION_URL ??
+    (env['DATABASE_MIGRATION_URL'] ?? '').replace(
+      '@postgres:5432',
+      `@localhost:${env['POSTGRES_HOST_PORT'] ?? '5433'}`,
+    );
 
   const redisUrl = (env['REDIS_URL'] ?? 'redis://redis:6379').replace(
     '//redis:6379',

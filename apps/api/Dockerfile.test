@@ -26,9 +26,10 @@ COPY --from=pruner /app/out/full/ .
 # turbo prune omits root-level files that are not package manifests, but every
 # workspace tsconfig extends this one.
 COPY --from=pruner /app/tsconfig.base.json ./
+COPY packages/database/permissions.sql /app/packages/database/permissions.sql
 RUN pnpm turbo run build --filter=@aslivo/api^...
 
 ENV NODE_ENV=test
 WORKDIR /app/apps/api
 
-CMD ["pnpm", "vitest", "run"]
+CMD ["sh", "-ec", "node /app/packages/database/dist/scripts/migrate.js && pnpm --filter @aslivo/database exec vitest run && pnpm vitest run"]

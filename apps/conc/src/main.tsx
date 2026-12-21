@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { DeskLoginPage } from '@/pages/desk-login';
 import { DeskPage } from '@/pages/desk';
@@ -28,7 +28,44 @@ import { Lockup } from './brand';
  * reached, and a receptionist mid-booking can simply not look at it.
  */
 
+function ActionError() {
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    const report = (event: Event) => setMessage((event as CustomEvent<string>).detail);
+    window.addEventListener('action-error', report);
+    return () => window.removeEventListener('action-error', report);
+  }, []);
+  return message ? (
+    <p role="alert" className="error">
+      {message}{' '}
+      <button type="button" onClick={() => setMessage('')}>
+        Fermer
+      </button>
+    </p>
+  ) : null;
+}
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: () =>
+      window.dispatchEvent(
+        new CustomEvent('action-error', {
+          detail: 'Chargement impossible. Vérifiez la connexion et réessayez.',
+        }),
+      ),
+  }),
+  mutationCache: new MutationCache({
+    onError: (error, _variables, _context, mutation) => {
+      if (!mutation.options.onError)
+        window.dispatchEvent(
+          new CustomEvent('action-error', {
+            detail:
+              error.name === 'ApiRequestError'
+                ? error.message
+                : 'Impossible d’enregistrer la demande. Réessayez.',
+          }),
+        );
+    },
+  }),
   defaultOptions: {
     queries: {
       // One retry, not five. A receptionist with a guest waiting needs to be
@@ -44,6 +81,18 @@ const queryClient = new QueryClient({
 });
 
 function App() {
+  useEffect(() => {
+    const expire = () => {
+      queryClient.clear();
+      window.dispatchEvent(
+        new CustomEvent('action-error', { detail: 'Session expirée. Reconnectez-vous.' }),
+      );
+      setHotelName('');
+      setState('out');
+    };
+    window.addEventListener('session-expired', expire);
+    return () => window.removeEventListener('session-expired', expire);
+  }, []);
   /**
    * Three states, not two.
    *
@@ -83,6 +132,8 @@ function App() {
         <Shell
           hotelName={hotelName}
           onSignOut={() => {
+            queryClient.clear();
+            setHotelName('');
             void session.end();
             setState('out');
           }}
@@ -171,6 +222,7 @@ if (!root) throw new Error('Root element missing');
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      <ActionError />
       <App />
     </QueryClientProvider>
   </StrictMode>,

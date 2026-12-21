@@ -34,6 +34,8 @@ export function ExperiencesPage() {
   }
 
   const list = experiences.data ?? [];
+  const withdrawn = list.filter((item) => item.status === 'DELISTED');
+  const others = list.filter((item) => item.status !== 'DELISTED');
 
   return (
     <section>
@@ -48,13 +50,23 @@ export function ExperiencesPage() {
 
       {list.length === 0 ? <p className="empty">{t('experiences.empty')}</p> : null}
 
-      {list.length > 0 ? (
+      {others.length > 0 ? (
         <ul className="rows">
-          {list.map((experience) => (
+          {others.map((experience) => (
             <ExperienceRow key={experience.id} experience={experience} />
           ))}
         </ul>
       ) : null}
+      {withdrawn.length > 0 && (
+        <>
+          <h2>{t('experiences.withdrawn')}</h2>
+          <ul className="rows">
+            {withdrawn.map((experience) => (
+              <ExperienceRow key={experience.id} experience={experience} />
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

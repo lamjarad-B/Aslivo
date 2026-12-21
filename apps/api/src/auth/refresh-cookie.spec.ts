@@ -45,8 +45,8 @@ function countingRedis() {
       store.set(key, next);
       return Promise.resolve(next);
     }),
-    decr: vi.fn((key: string) => {
-      const next = (store.get(key) ?? 0) - 1;
+    eval: vi.fn((_script: string, _keys: number, key: string) => {
+      const next = Math.max(0, (store.get(key) ?? 0) - 1);
       store.set(key, next);
       return Promise.resolve(next);
     }),
@@ -194,7 +194,7 @@ describe('session renewal', () => {
       await expect(attempt()).rejects.toThrow(/session/i);
     }
 
-    await expect(attempt()).rejects.toThrow(/too many/i);
+    await expect(attempt()).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
     // Refused before the lookup, which is what the budget protects.
     expect(rotate).toHaveBeenCalledTimes(RATE_LIMITS.refreshPerIp.limit);
   });

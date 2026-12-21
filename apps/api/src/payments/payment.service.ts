@@ -9,6 +9,8 @@ import {
 import { loadApiEnv } from '@aslivo/config';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
+import { ALERT_SINK } from '../alerts/alerts.module';
+import type { AlertSink } from '@aslivo/integrations';
 import { SettlementService } from './settlement.service';
 
 /**
@@ -41,6 +43,7 @@ export class PaymentService {
     // takes the money follows the method the traveller chose.
     @Inject(PAYMENT_PROVIDER_REGISTRY) private readonly providers: PaymentProviderRegistry,
     private readonly settlement: SettlementService,
+    @Inject(ALERT_SINK) private readonly alerts: AlertSink,
   ) {
     this.publicWebUrl = loadApiEnv().PUBLIC_WEB_URL;
   }
@@ -52,10 +55,11 @@ export class PaymentService {
       gross_amount_cents: string;
       discount_amount_cents: string;
       held: number;
+      lines: number;
     }>(sql`
       SELECT o.id, o.status, o.gross_amount_cents, o.discount_amount_cents,
              (SELECT count(*) FROM capacity_holds h
-              WHERE h.order_id = o.id AND h.released_at IS NULL) AS held
+              JOIN availability_slots s ON s.id=h.slot_id WHERE h.order_id = o.id AND h.released_at IS NULL AND h.expires_at>now() AND s.status='OPEN' AND s.starts_at>now()+make_interval(mins=>s.cutoff_minutes)) AS held,(SELECT count(*) FROM bookings b WHERE b.order_id=o.id AND b.status='PENDING') AS lines
       FROM orders o WHERE o.id = ${orderId}
     `);
 
@@ -69,7 +73,7 @@ export class PaymentService {
     // The seats are gone: the traveller took longer than the hold window. Far
     // better to refuse here than to take the money and discover it during
     // settlement, where the only remedy is a refund.
-    if (Number(order.held) === 0) {
+    if (Number(order.held) === 0 || Number(order.held) !== Number(order.lines)) {
       throw ApiException.capacityUnavailable();
     }
 
@@ -90,75 +94,56 @@ export class PaymentService {
       };
     }
 
-    const existing = await this.db.execute<{
-      id: string;
-      status: string;
-      provider_ref: string | null;
-      attempts: string;
-    }>(sql`
-      SELECT id, status, provider_ref,
-             (SELECT count(*) FROM payments WHERE order_id = ${orderId}) AS attempts
-      FROM payments
-      WHERE order_id = ${orderId} AND status IN ('PENDING', 'AUTHORIZED')
-      ORDER BY created_at DESC LIMIT 1
-    `);
-
-    // An attempt still in flight is resumed rather than duplicated. A traveller
-    // who reloads the payment page must land back on the same intent, not open
-    // a second one that could also be captured.
-    const inFlight = existing[0];
-    const attempt = Number(existing[0]?.attempts ?? 0);
-
-    const idempotencyKey = inFlight ? `${orderId}:${inFlight.id}` : `${orderId}:${attempt}`;
-
-    // `WALLET_MA` (EF-164) settles through the same intent-redirect-callback
-    // shape as a card, which is why it needs no separate path through the
-    // ledger — only a different company capturing it.
+    if (!this.providers.byName(this.providers.providerNameFor(input.method)))
+      throw ApiException.conflict('Le paiement en ligne n’est pas encore ouvert.');
+    const payment = await this.db.transaction(async (tx) => {
+      const [current] = await tx.execute<{ status: string }>(
+        sql`SELECT status FROM orders WHERE id=${orderId} FOR UPDATE`,
+      );
+      if (current?.status !== 'PENDING') throw ApiException.conflict('Commande déjà traitée.');
+      const [pending] = await tx.execute<{
+        id: string;
+        method: string;
+        idempotency_key: string;
+        status: string;
+      }>(
+        sql`SELECT id,method,status,idempotency_key FROM payments WHERE order_id=${orderId} AND status IN ('PENDING','AUTHORIZED','CAPTURED') ORDER BY created_at DESC LIMIT 1`,
+      );
+      if (pending) {
+        if (
+          pending.method !== input.method ||
+          pending.status === 'CAPTURED' ||
+          !pending.idempotency_key
+        )
+          throw ApiException.conflict('Un paiement est déjà en cours.');
+        return pending;
+      }
+      const [created] = await tx.execute<{
+        id: string;
+        idempotency_key: string;
+        status: string;
+      }>(sql`INSERT INTO payments(order_id,provider,method,amount_cents,currency,status,idempotency_key)
+       VALUES(${orderId},${this.providers.providerNameFor(input.method)}::payment_provider,${input.method}::payment_method,${amountCents},'MAD','PENDING',gen_random_uuid()::text) RETURNING id,idempotency_key,status`);
+      await tx.execute(
+        sql`UPDATE orders SET payment_method=${input.method}::payment_method,updated_at=now() WHERE id=${orderId}`,
+      );
+      return created!;
+    });
     const intent = await this.providers.forMethod(input.method).createIntent({
       orderId,
       amountCents,
       currency: 'MAD',
-      idempotencyKey,
+      idempotencyKey: payment.idempotency_key,
       returnUrl: this.safeReturnUrl(input.returnUrl, orderId),
     });
-
-    if (inFlight) {
-      await this.db.execute(sql`
-        UPDATE payments SET provider_ref = ${intent.ref}, updated_at = now()
-        WHERE id = ${inFlight.id}
-      `);
-
-      return {
-        paymentId: inFlight.id,
-        status: inFlight.status,
-        redirectUrl: intent.redirectUrl ?? null,
-        clientSecret: intent.clientSecret ?? null,
-        amountCents,
-      };
-    }
-
-    const inserted = await this.db.execute<{ id: string }>(sql`
-      INSERT INTO payments (order_id, provider, provider_ref, method, amount_cents,
-                            currency, status, idempotency_key)
-      VALUES (${orderId}, ${this.providers.providerNameFor(input.method)}::payment_provider,
-              ${intent.ref},
-              ${input.method}::payment_method, ${amountCents}, 'MAD', 'PENDING',
-              ${idempotencyKey})
-      RETURNING id
-    `);
-
-    const payment = inserted[0]!;
-
-    await this.db.execute(sql`
-      UPDATE orders SET payment_method = ${input.method}::payment_method, updated_at = now()
-      WHERE id = ${orderId}
-    `);
-
+    await this.db.execute(
+      sql`UPDATE payments SET provider_ref=${intent.ref},updated_at=now() WHERE id=${payment.id}`,
+    );
     this.logger.log({ orderId, paymentId: payment.id, amountCents }, 'Payment intent created');
 
     return {
       paymentId: payment.id,
-      status: 'PENDING',
+      status: payment.status,
       redirectUrl: intent.redirectUrl ?? null,
       clientSecret: intent.clientSecret ?? null,
       amountCents,
@@ -172,7 +157,7 @@ export class PaymentService {
    * so a failure here loses nothing: the evidence survives and the event can be
    * replayed. That ordering is the reason the two are separate steps.
    */
-  async apply(event: PaymentEvent): Promise<{ handled: boolean }> {
+  async apply(event: PaymentEvent, provider?: string): Promise<{ handled: boolean }> {
     if (event.type === 'UNKNOWN' || !event.paymentRef) {
       // Stored and ignored, never guessed at. Acting on a misread event moves
       // money for the wrong reason, and the payload is on file either way.
@@ -188,14 +173,14 @@ export class PaymentService {
       amount_cents: string;
     }>(sql`
       SELECT id, order_id, status, method::text AS method, amount_cents
-      FROM payments WHERE provider_ref = ${event.paymentRef}
+      FROM payments WHERE provider_ref = ${event.paymentRef} ${provider ? sql`AND provider=${provider}::payment_provider` : sql``}
     `);
 
     const payment = rows[0];
 
     if (!payment) {
       this.logger.warn({ paymentRef: event.paymentRef }, 'Event for an unknown payment');
-      return { handled: false };
+      throw new Error('Référence de paiement encore inconnue');
     }
 
     switch (event.type) {
@@ -207,7 +192,15 @@ export class PaymentService {
         // The amount is checked against what was asked for. A capture for less
         // than the order confirms bookings the traveller has not fully paid
         // for, and nothing downstream would ever notice.
-        if (Number(event.amountCents) !== Number(payment.amount_cents)) {
+        if (
+          event.currency !== 'MAD' ||
+          Number(event.amountCents) !== Number(payment.amount_cents)
+        ) {
+          await this.alerts.report({
+            severity: 'ERROR',
+            title: 'Montant de paiement incohérent',
+            detail: `Paiement ${payment.id} : attendu ${payment.amount_cents}, reçu ${event.amountCents} centimes.`,
+          });
           this.logger.error(
             {
               paymentId: payment.id,
@@ -273,7 +266,7 @@ export class PaymentService {
           captured_at = CASE WHEN ${captured} THEN coalesce(captured_at, now()) ELSE captured_at END,
           updated_at = now()
       WHERE id = ${paymentId}
-        AND (${isRefund} OR status NOT IN ('REFUNDED', 'PARTIALLY_REFUNDED'))
+        AND (${isRefund} OR (status <> 'CAPTURED' OR ${captured}) AND status NOT IN ('REFUNDED', 'PARTIALLY_REFUNDED'))
       RETURNING id
     `);
 

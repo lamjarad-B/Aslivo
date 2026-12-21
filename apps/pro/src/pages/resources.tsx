@@ -138,6 +138,7 @@ export function ResourcesPage() {
 
   return (
     <section>
+      {calendar.isError && <p role="alert">Impossible de charger le calendrier.</p>}
       <header className="page-head">
         <div>
           <h1>{t('resources.title')}</h1>

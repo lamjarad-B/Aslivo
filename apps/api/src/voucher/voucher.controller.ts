@@ -49,6 +49,10 @@ export class VoucherController {
 
     // Both, or nothing. Checked before the query so a missing code costs no
     // database work at all.
+    await this.rateLimit.consume('voucher-reference', reference.trim().toUpperCase(), {
+      limit: 10,
+      windowSeconds: 3600,
+    });
     if (!code || !/^\d{6}$/.test(code)) throw ApiException.notFound('Voucher');
 
     const rows = await this.db.execute<{
@@ -97,6 +101,7 @@ export class VoucherController {
     // would turn this into an oracle for which half of the pair is already
     // right.
     if (!voucher) throw ApiException.notFound('Voucher');
+    await this.rateLimit.refund('voucher-reference', reference.trim().toUpperCase());
 
     return {
       reference: voucher.reference,

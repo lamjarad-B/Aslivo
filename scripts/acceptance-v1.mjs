@@ -24,6 +24,7 @@
 
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
+import { withAcceptanceAdmin } from './lib/acceptance-admin.mjs';
 
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -371,7 +372,13 @@ async function main() {
     SELECT to_char(now() AT TIME ZONE 'Africa/Casablanca', 'YYYY-MM-DD') AS today
   `;
 
-  const reconciliation = await reconcileViaSql(today);
+  const reconciliation = await withAcceptanceAdmin(sql, API, 'OPS', async (token) => {
+    const response = await fetch(`${API}/admin/reconciliation?day=${today}`, {
+      headers: { authorization: 'Bearer ' + token },
+    });
+    if (!response.ok) throw new Error('Réconciliation impossible (HTTP ' + response.status + ')');
+    return response.json();
+  });
 
   check(
     'the day reconciles to zero discrepancy',
@@ -381,97 +388,6 @@ async function main() {
 
   // ---------------------------------------------------------------------------
   report({ created: created.length, elapsedMs, expectedGross });
-}
-
-/**
- * Reconciles from the database directly.
- *
- * The HTTP endpoint requires an internal account with TOTP, which this script
- * has no way to create honestly, so the three totals are read here with the
- * same three queries `ReconciliationService` uses — separate on purpose, one
- * side of each double entry.
- *
- * The **rules** are imported rather than restated. They used to be copied here
- * beside a comment claiming they matched the service, and the day the service's
- * equations were corrected the copy silently kept the old ones: the script then
- * failed a run that was entirely correct, and blamed the code it was meant to
- * be checking. A duplicated invariant is not a second opinion, it is a second
- * thing to forget.
- */
-async function reconcileViaSql(day) {
-  const { reconcileDay } = await import('../packages/domain/dist/index.js');
-
-  const bounds = sql`${day}::date::timestamp AT TIME ZONE 'Africa/Casablanca'`;
-  const next = sql`(${day}::date + 1)::timestamp AT TIME ZONE 'Africa/Casablanca'`;
-
-  // No status filter: a booking that was confirmed wrote its SALE entry, and
-  // the ledger is append-only. Dropping it here while the entry stands is what
-  // made a perfectly recorded day fail to balance.
-  const [sold] = await sql`
-    SELECT coalesce(sum(gross_amount_cents), 0)::bigint     AS gross,
-           coalesce(sum(commission_cents), 0)::bigint       AS commission,
-           coalesce(sum(hotel_commission_cents), 0)::bigint AS hotel,
-           coalesce(sum(operator_amount_cents), 0)::bigint  AS operator,
-           coalesce(sum(coalesce((price_breakdown ->> 'discountCents')::int, 0)), 0)::bigint
-                                                            AS discount
-    FROM bookings
-    WHERE confirmed_at >= ${bounds} AND confirmed_at < ${next}
-  `;
-
-  const [ledger] = await sql`
-    SELECT
-      coalesce(sum(amount_cents) FILTER (
-        WHERE type = 'SALE' AND entity_type = 'OPERATOR' AND direction = 'CREDIT'), 0)::bigint AS sale,
-      coalesce(sum(amount_cents) FILTER (
-        WHERE type = 'COMMISSION' AND entity_type = 'PLATFORM' AND direction = 'CREDIT'), 0)::bigint AS commission,
-      coalesce(sum(amount_cents) FILTER (
-        WHERE type = 'REBATE' AND entity_type = 'HOTEL' AND direction = 'CREDIT'), 0)::bigint AS rebate,
-      coalesce(sum(amount_cents) FILTER (
-        WHERE type = 'REFUND' AND entity_type = 'OPERATOR' AND direction = 'DEBIT'), 0)::bigint AS refund,
-      coalesce(sum(amount_cents) FILTER (
-        WHERE type = 'CASH_OFFSET' AND entity_type = 'OPERATOR' AND direction = 'DEBIT'), 0)::bigint AS cash_offset
-    FROM ledger_entries
-    WHERE created_at >= ${bounds} AND created_at < ${next}
-  `;
-
-  // Measured over the bookings, so both sides count the same population. Taken
-  // from the order gross it over-reported a partially cancelled cart by the
-  // cancelled line.
-  const [collected] = await sql`
-    SELECT
-      coalesce(sum(paid) FILTER (
-        WHERE method IN ('CARD_INTL','CARD_MA','WALLET_MA')), 0)::bigint AS online,
-      coalesce(sum(paid) FILTER (WHERE method = 'CASH_ONSITE'), 0)::bigint AS cash,
-      coalesce(sum(paid) FILTER (WHERE method = 'HOTEL_FOLIO'), 0)::bigint AS folio
-    FROM (
-      SELECT o.payment_method AS method,
-             b.gross_amount_cents
-               - coalesce((b.price_breakdown ->> 'discountCents')::int, 0) AS paid
-      FROM bookings b
-      JOIN orders o ON o.id = b.order_id
-      WHERE b.confirmed_at >= ${bounds} AND b.confirmed_at < ${next}
-    ) lines
-  `;
-
-  const n = (value) => Number(value);
-
-  return reconcileDay({
-    bookingsGrossCents: n(sold.gross),
-    bookingsCommissionCents: n(sold.commission),
-    bookingsHotelCommissionCents: n(sold.hotel),
-    bookingsOperatorCents: n(sold.operator),
-    bookingsDiscountCents: n(sold.discount),
-
-    ledgerSaleCents: n(ledger.sale),
-    ledgerCommissionCents: n(ledger.commission),
-    ledgerRebateCents: n(ledger.rebate),
-    ledgerRefundCents: n(ledger.refund),
-    ledgerCashOffsetCents: n(ledger.cash_offset),
-
-    collectedOnlineCents: n(collected.online),
-    collectedCashCents: n(collected.cash),
-    collectedFolioCents: n(collected.folio),
-  });
 }
 
 function report(summary) {

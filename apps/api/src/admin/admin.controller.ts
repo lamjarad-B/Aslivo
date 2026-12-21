@@ -136,6 +136,27 @@ export class AdminController {
     return this.reconciliation.reconcile(query.day);
   }
 
+  @Get('manual-refunds')
+  @RequireRoles('ADMIN', 'OPS')
+  async pendingManualRefunds(): Promise<Record<string, unknown>[]> {
+    return this.db.execute(
+      sql`SELECT m.id,b.reference,o.payment_method,m.amount_cents,m.reason,m.created_at FROM manual_refunds m JOIN bookings b ON b.id=m.booking_id JOIN orders o ON o.id=b.order_id WHERE m.completed_at IS NULL ORDER BY m.created_at`,
+    );
+  }
+  @Post('manual-refunds/:id/complete')
+  @RequireRoles('ADMIN')
+  async completeManualRefund(@Principal() p: AccessTokenClaims, @Param('id') id: string) {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.execute(
+        sql`UPDATE manual_refunds SET completed_at=now() WHERE id=${id} AND completed_at IS NULL RETURNING id`,
+      );
+      if (!row) throw ApiException.conflict('Remboursement déjà traité.');
+      await tx.execute(
+        sql`INSERT INTO audit_log(actor_id,actor_type,action,entity_type,entity_id) VALUES(${p.sub},'ADMIN','MANUAL_REFUND_COMPLETED','manual_refund',${id})`,
+      );
+      return { completed: true };
+    });
+  }
   @Get('payouts/preview')
   @RequireRoles('ADMIN', 'OPS')
   @ApiOperation({ summary: 'What would be paid to an operator, and what is withheld' })
@@ -151,47 +172,14 @@ export class AdminController {
       status: string;
       has_open_dispute: boolean;
     }>(sql`
-      SELECT
-        b.id                    AS booking_id,
-        b.operator_amount_cents AS operator_amount_cents,
-        b.executed_at           AS executed_at,
-        b.status::text          AS status,
-        -- An open dispute freezes the amount. The payout rule has read this
-        -- column since Phase 13, against a hardcoded false, so wiring the real
-        -- table in changes what is withheld without touching the decision.
-        EXISTS (
-          SELECT 1 FROM disputes d
-          WHERE d.booking_id = b.id AND d.status NOT IN ('RESOLVED', 'CLOSED')
-        )                       AS has_open_dispute
-      FROM bookings b
-      WHERE b.operator_id = ${operatorId}
-        -- Not already settled. A payout aggregates a period rather than listing
-        -- bookings, so "settled" means the execution date falls inside a batch
-        -- already released to this operator. Without this, every preview would
-        -- re-offer bookings that have been paid.
-        AND NOT EXISTS (
-          SELECT 1
-          FROM payouts p
-          JOIN payout_batches pb ON pb.id = p.batch_id
-          WHERE p.operator_id = b.operator_id
-            -- 'EXECUTED', not 'PAID': the payout_status enum has never had a
-            -- 'PAID' value, so this exclusion matched nothing until now — every
-            -- preview re-offered bookings a batch had already released. Latent
-            -- until batch execution existed at all to compare against.
-            AND p.status = 'EXECUTED'
-            AND b.executed_at IS NOT NULL
-            AND (b.executed_at AT TIME ZONE 'Africa/Casablanca')::date
-                  BETWEEN pb.period_start AND pb.period_end
-        )
-      ORDER BY b.executed_at NULLS LAST
-      LIMIT 500
+      SELECT * FROM payout_candidates WHERE operator_id=${operatorId} ORDER BY executed_at NULLS LAST
     `);
 
     const decision = selectPayable(
       rows.map((row) => ({
         bookingId: row.booking_id,
         operatorAmountCents: Number(row.operator_amount_cents),
-        executedAt: row.executed_at,
+        executedAt: row.executed_at ? new Date(row.executed_at) : null,
         status: payoutCandidateStatus(row.status),
         hasOpenDispute: row.has_open_dispute,
       })),

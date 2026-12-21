@@ -63,12 +63,7 @@ export const disputeMessageSchema = z.object({
 export type DisputeMessageInput = z.infer<typeof disputeMessageSchema>;
 
 export const disputeEvidenceSchema = z.object({
-  fileUrl: z.string().trim().min(1).max(2048),
-  /** Proves the file examined is the file still served. */
-  fileHashSha256: z
-    .string()
-    .trim()
-    .regex(/^[a-f0-9]{64}$/i, 'Empreinte SHA-256 attendue'),
+  storageKey: z.string().regex(/^documents\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.(pdf|jpg|png)$/),
   caption: z.string().trim().max(500).optional(),
 });
 export type DisputeEvidenceInput = z.infer<typeof disputeEvidenceSchema>;

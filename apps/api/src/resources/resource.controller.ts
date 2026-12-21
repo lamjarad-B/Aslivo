@@ -23,8 +23,8 @@ import { RATE_LIMITS, RateLimitService } from '../auth/rate-limit.service';
 import { ResourceService, type ResourceCalendarRow } from './resource.service';
 
 const calendarWindowSchema = z.object({
-  from: z.string().datetime(),
-  to: z.string().datetime(),
+  from: z.union([z.iso.date(), z.iso.datetime({ offset: true })]),
+  to: z.union([z.iso.date(), z.iso.datetime({ offset: true })]),
 });
 
 /**
@@ -162,6 +162,8 @@ export class TravellerChangeController {
     // Unbudgeted, it is a way to churn an operator's week.
     await this.rateLimit.consume('reschedule', clientIp, RATE_LIMITS.reschedule);
 
-    return this.resources.reschedule(body.bookingReference, body.shortCode, body.targetSlotId);
+    return this.rateLimit.voucher(body.bookingReference, () =>
+      this.resources.reschedule(body.bookingReference, body.shortCode, body.targetSlotId),
+    );
   }
 }

@@ -32,6 +32,7 @@ export const accessTokenClaimsSchema = z.object({
   sub: z.string().uuid(),
   typ: principalTypeSchema,
   role: adminRoleSchema.optional(),
+  hotelRole: z.enum(['MANAGER', 'RECEPTION']).optional(),
   /** Present for HOTEL_USER: which establishment the session belongs to. */
   hotelId: z.string().uuid().optional(),
   /** Invalidates outstanding tokens when incremented. */

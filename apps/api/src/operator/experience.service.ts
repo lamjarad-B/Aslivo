@@ -6,6 +6,7 @@ import type {
   ExperienceUpdate,
   MediaRegistration,
   PricingRuleInput,
+  SingleSlotInput,
 } from '@aslivo/contracts';
 import {
   canTransition,
@@ -17,6 +18,13 @@ import {
 } from '@aslivo/domain';
 import { ApiException } from '../common';
 import { DATABASE, type Db } from '../database/database.module';
+import { databaseErrorCode, EXCLUSION_VIOLATION } from '../common/database-error';
+import {
+  publicationBlockers,
+  describeBlockers,
+  MEDIA_ORIENTATION,
+  type PhotoOrientation,
+} from '../compliance/publication-guard';
 import { JobDispatcher } from '../queue/job-dispatcher.service';
 
 /**
@@ -45,6 +53,7 @@ export interface ExperienceSummary {
   status: ExperienceStatus;
   title: string | null;
   city: string;
+  reviewNote: string | null;
   approvedPhotos: number;
   pendingPhotos: number;
   hasPricing: boolean;
@@ -87,6 +96,8 @@ export interface ExperienceMediaDetail {
   credit: string | null;
   position: number;
   reviewStatus: string;
+  /** Why it was refused. Shown to the operator, who otherwise sends it again. */
+  rejectionReason: string | null;
   isPortrait: boolean | null;
 }
 
@@ -173,55 +184,78 @@ export class ExperienceService {
     });
   }
 
+  private async lockForEdit(tx: Pick<Db, 'execute'>, id: string, expected: ExperienceStatus) {
+    const [row] = await tx.execute<{ status: ExperienceStatus }>(
+      sql`SELECT status FROM experiences WHERE id=${id} FOR UPDATE`,
+    );
+    if (!row || row.status !== expected)
+      throw ApiException.conflict('La fiche a changé. Rechargez-la.');
+    assertNotUnderReview(row.status);
+  }
+
   async update(operatorId: string, id: string, patch: ExperienceUpdate): Promise<void> {
     const current = await this.owned(operatorId, id);
 
     // A published experience is edited through DRAFT, not in place. Changing
     // the duration or the party size of something already on sale would move
     // the terms under bookings already taken against them.
-    if (current.status !== 'DRAFT' && current.status !== 'IN_REVIEW') {
+    //
+    // Nor while somebody is reading it: a listing changed between the reading
+    // and the decision would go on sale unread.
+    assertNotUnderReview(current.status);
+    if (current.status !== 'DRAFT') {
       throw new ApiException(
         'CHANGE_NOT_ALLOWED',
         'Mettez l’expérience en pause, puis choisissez « Modifier la fiche »',
       );
     }
 
-    const sets = [];
-    if (patch.categoryId !== undefined) sets.push(sql`category_id = ${patch.categoryId}`);
-    if (patch.city !== undefined) sets.push(sql`city = ${patch.city}`);
-    if (patch.durationMinutes !== undefined) {
-      sets.push(sql`duration_minutes = ${patch.durationMinutes}`);
-    }
-    if (patch.minPax !== undefined) sets.push(sql`min_pax = ${patch.minPax}`);
-    if (patch.maxPax !== undefined) sets.push(sql`max_pax = ${patch.maxPax}`);
-    if (patch.requiresGuideLicense !== undefined) {
-      sets.push(sql`requires_guide_license = ${patch.requiresGuideLicense}`);
-    }
-    if (patch.privatisable !== undefined) {
-      sets.push(sql`privatisable = ${patch.privatisable}`);
-    }
-    if (patch.languages !== undefined) {
-      sets.push(sql`languages = ${sql.param(patch.languages)}::text[]`);
-    }
+    await this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, current.status);
+      const sets = [];
+      if (patch.categoryId !== undefined) sets.push(sql`category_id = ${patch.categoryId}`);
+      if (patch.city !== undefined) sets.push(sql`city = ${patch.city}`);
+      if (patch.durationMinutes !== undefined) {
+        sets.push(sql`duration_minutes = ${patch.durationMinutes}`);
+      }
+      if (patch.minPax !== undefined) sets.push(sql`min_pax = ${patch.minPax}`);
+      if (patch.maxPax !== undefined) sets.push(sql`max_pax = ${patch.maxPax}`);
+      if (patch.requiresGuideLicense !== undefined) {
+        sets.push(sql`requires_guide_license = ${patch.requiresGuideLicense}`);
+      }
+      if (patch.privatisable !== undefined) {
+        sets.push(sql`privatisable = ${patch.privatisable}`);
+      }
+      if (patch.languages !== undefined) {
+        sets.push(sql`languages = ${sql.param(patch.languages)}::text[]`);
+      }
 
-    if (sets.length > 0) {
-      await this.db.execute(sql`
+      if (sets.length > 0) {
+        await tx.execute(sql`
         UPDATE experiences SET ${sql.join(sets, sql`, `)}, updated_at = now()
         WHERE id = ${id}
       `);
-    }
+      }
 
-    if (patch.content) {
-      const content = patch.content;
-      const lang = content.lang ?? 'fr';
+      if (patch.content) {
+        const content = patch.content;
+        const lang = content.lang ?? 'fr';
 
-      // Upsert on the composite key: an operator adding an English translation
-      // must not overwrite the French one, and editing the French one must not
-      // create a second row.
-      await this.db.execute(sql`
-        INSERT INTO experience_i18n (experience_id, lang, title, summary, description)
+        // Upsert on the composite key: an operator adding an English translation
+        // must not overwrite the French one, and editing the French one must not
+        // create a second row.
+        await tx.execute(sql`
+        INSERT INTO experience_i18n (
+          experience_id, lang, title, summary, description,
+          highlights, included, not_included, to_bring, meeting_instructions
+        )
         VALUES (${id}, ${lang}::language, ${content.title ?? ''}, ${content.summary ?? ''},
-                ${content.description ?? ''})
+                ${content.description ?? ''},
+                ${sql.param(content.highlights ?? [])}::text[],
+                ${sql.param(content.included ?? [])}::text[],
+                ${sql.param(content.notIncluded ?? [])}::text[],
+                ${sql.param(content.toBring ?? [])}::text[],
+                ${content.meetingInstructions ?? null})
         ON CONFLICT (experience_id, lang) DO UPDATE SET
           title       = coalesce(${content.title ?? null}, experience_i18n.title),
           summary     = coalesce(${content.summary ?? null}, experience_i18n.summary),
@@ -238,7 +272,8 @@ export class ExperienceService {
                                           experience_i18n.meeting_instructions),
           updated_at = now()
       `);
-    }
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -258,10 +293,89 @@ export class ExperienceService {
     operatorId: string,
     id: string,
     rule: PricingRuleInput,
+    /** The rule this one takes the place of, when an existing one is corrected. */
+    replaces?: string,
   ): Promise<{ id: string }> {
-    await this.owned(operatorId, id);
+    const current = await this.owned(operatorId, id);
+    assertNotUnderReview(current.status);
 
+    try {
+      return await this.writePricing(id, rule, current.status, replaces);
+    } catch (error) {
+      // Refused by the database, which is where it belongs, and explained here:
+      // the operator can act on "another rate already covers these dates", and
+      // can do nothing at all with a 500.
+      if (databaseErrorCode(error) === EXCLUSION_VIOLATION) {
+        throw ApiException.conflict(
+          'Un tarif couvre déjà ces dates pour ce public. Modifiez-le, changez la période, ' +
+            'ou marquez ce tarif comme prioritaire.',
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  /** Withdraws a pricing rule. Bookings already taken keep the price frozen on them. */
+  async removePricing(operatorId: string, id: string, ruleId: string): Promise<void> {
+    const current = await this.owned(operatorId, id);
+    assertNotUnderReview(current.status);
+
+    await this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, current.status);
+      await this.dropPricing(tx, id, ruleId);
+      await this.assertStillPriced(tx, id, current.status);
+    });
+  }
+
+  private async dropPricing(tx: Pick<Db, 'execute'>, id: string, ruleId: string): Promise<void> {
+    // The listing row first, so two removals cannot each see the other's rate
+    // as the one that remains.
+    const removed = await tx.execute(sql`
+      DELETE FROM pricing_rules WHERE id = ${ruleId} AND experience_id = ${id} RETURNING id
+    `);
+
+    if (removed.length === 0) throw ApiException.notFound('Pricing rule');
+  }
+
+  /**
+   * A listing on sale keeps a public rate.
+   *
+   * Without one it would stay ACTIVE and vanish from the catalogue, with
+   * nothing telling the operator why.
+   */
+  private async assertStillPriced(
+    tx: Pick<Db, 'execute'>,
+    id: string,
+    status: ExperienceStatus,
+  ): Promise<void> {
+    if (status !== 'ACTIVE') return;
+
+    const left = await tx.execute(sql`
+      SELECT 1 FROM pricing_rules WHERE experience_id = ${id} AND audience = 'STANDARD' LIMIT 1
+    `);
+
+    if (left.length === 0) {
+      throw new ApiException(
+        'CHANGE_NOT_ALLOWED',
+        'Une expérience en vente garde au moins un tarif standard. Modifiez celui-ci, ou ' +
+          'mettez l’expérience en pause.',
+      );
+    }
+  }
+
+  private async writePricing(
+    id: string,
+    rule: PricingRuleInput,
+    status: ExperienceStatus,
+    replaces: string | undefined,
+  ): Promise<{ id: string }> {
     return this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, status);
+      // Removed and rewritten in one transaction rather than updated: the tiers
+      // go with it, and a failed rewrite leaves the old rate in place.
+      if (replaces) await this.dropPricing(tx, id, replaces);
+
       const rows = await tx.execute<{ id: string }>(sql`
         INSERT INTO pricing_rules (
           experience_id, pricing_mode, audience, priority,
@@ -285,6 +399,8 @@ export class ExperienceService {
           VALUES (${ruleId}, ${tier.minPax}, ${tier.maxPax}, ${tier.priceCents})
         `);
       }
+
+      if (replaces) await this.assertStillPriced(tx, id, status);
 
       return { id: ruleId };
     });
@@ -313,7 +429,8 @@ export class ExperienceService {
     media: MediaRegistration,
     publicUrl: string,
   ): Promise<{ id: string; accepted: boolean; violations: string[] }> {
-    await this.owned(operatorId, id);
+    const current = await this.owned(operatorId, id);
+    assertNotUnderReview(current.status);
 
     const verdict = checkAgainstCharter({
       width: media.width,
@@ -333,7 +450,9 @@ export class ExperienceService {
       );
     }
 
-    const rows = await this.db.execute<{ id: string }>(sql`
+    const rows = await this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, current.status);
+      return tx.execute<{ id: string }>(sql`
       INSERT INTO experience_media (
         experience_id, url, storage_key, type, position, alt_fr, alt_en, alt_es,
         width, height, is_portrait, review_status, credit
@@ -346,6 +465,7 @@ export class ExperienceService {
       )
       RETURNING id
     `);
+    });
 
     const mediaId = rows[0]!.id;
 
@@ -364,11 +484,36 @@ export class ExperienceService {
   }
 
   async removeMedia(operatorId: string, id: string, mediaId: string): Promise<void> {
-    await this.owned(operatorId, id);
+    const current = await this.owned(operatorId, id);
+    assertNotUnderReview(current.status);
 
-    await this.db.execute(sql`
-      DELETE FROM experience_media WHERE id = ${mediaId} AND experience_id = ${id}
-    `);
+    await this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, current.status);
+
+      const [removed] = await tx.execute<{ review_status: string }>(sql`
+        DELETE FROM experience_media WHERE id = ${mediaId} AND experience_id = ${id}
+        RETURNING review_status::text AS review_status
+      `);
+
+      if (current.status !== 'ACTIVE' || removed?.review_status !== 'APPROVED') return;
+
+      // The charter holds for as long as the listing is on sale, not only on
+      // the day it was approved.
+      const left = await tx.execute<{ orientation: PhotoOrientation }>(sql`
+        SELECT ${MEDIA_ORIENTATION} AS orientation FROM experience_media m
+        WHERE m.experience_id = ${id} AND m.type = 'PHOTO' AND m.review_status = 'APPROVED'
+      `);
+      const charter = checkMediaSet([...left]);
+
+      if (!charter.sufficient) {
+        throw new ApiException(
+          'CHANGE_NOT_ALLOWED',
+          `Sans cette photo, l’expérience ne respecterait plus la charte (${describeBlockers(
+            charter.shortfalls,
+          )}). Ajoutez-en une autre et attendez sa validation, puis retirez celle-ci.`,
+        );
+      }
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -392,9 +537,19 @@ export class ExperienceService {
     id: string,
     rule: AvailabilityRuleInput,
   ): Promise<{ created: number; skipped: number }> {
-    await this.owned(operatorId, id);
+    const current = await this.owned(operatorId, id);
+    return this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, current.status);
+      return this.writeSlots(tx, id, rule);
+    });
+  }
 
-    await this.db.execute(sql`
+  private async writeSlots(
+    tx: Pick<Db, 'execute'>,
+    id: string,
+    rule: AvailabilityRuleInput,
+  ): Promise<{ created: number; skipped: number }> {
+    await tx.execute(sql`
       INSERT INTO availability_rules (
         experience_id, days_of_week, start_time, capacity, valid_from, valid_to, cutoff_minutes
       )
@@ -407,13 +562,22 @@ export class ExperienceService {
     // One statement. Generating dates in TypeScript and inserting them one by
     // one would be several hundred round trips for a season, and would have to
     // reimplement the timezone arithmetic the database already does correctly.
-    const inserted = await this.db.execute<{ id: string }>(sql`
-      INSERT INTO availability_slots (experience_id, starts_at, capacity_total, status)
+    //
+    // The bounds are `timestamp`, never `date`: over dates, `generate_series`
+    // yields a `timestamptz`, and the conversion below then runs backwards — a
+    // nine o'clock departure stored as eleven.
+    const inserted = await tx.execute<{ id: string }>(sql`
+      INSERT INTO availability_slots (
+        experience_id, starts_at, capacity_total, status, cutoff_minutes
+      )
       SELECT ${id},
              (day + ${rule.startTime}::time) AT TIME ZONE 'Africa/Casablanca',
              ${rule.capacity},
-             'OPEN'
-      FROM generate_series(${rule.validFrom}::date, ${rule.validTo}::date, interval '1 day') AS day
+             'OPEN',
+             ${rule.cutoffMinutes}
+      FROM generate_series(
+        ${rule.validFrom}::timestamp, ${rule.validTo}::timestamp, interval '1 day'
+      ) AS day
       WHERE EXTRACT(ISODOW FROM day)::int = ANY(${sql.param(rule.daysOfWeek)}::int[])
         -- A departure already in the past is not a departure. Generating one
         -- would put a slot nobody can book into every availability count.
@@ -424,9 +588,11 @@ export class ExperienceService {
       RETURNING id
     `);
 
-    const expected = await this.db.execute<{ count: string }>(sql`
+    const expected = await tx.execute<{ count: string }>(sql`
       SELECT count(*)::text AS count
-      FROM generate_series(${rule.validFrom}::date, ${rule.validTo}::date, interval '1 day') AS day
+      FROM generate_series(
+        ${rule.validFrom}::timestamp, ${rule.validTo}::timestamp, interval '1 day'
+      ) AS day
       WHERE EXTRACT(ISODOW FROM day)::int = ANY(${sql.param(rule.daysOfWeek)}::int[])
         AND (day + ${rule.startTime}::time) AT TIME ZONE 'Africa/Casablanca' > now()
     `);
@@ -442,18 +608,23 @@ export class ExperienceService {
   async addSlot(
     operatorId: string,
     id: string,
-    slot: { startsAt: string; capacity: number },
+    slot: SingleSlotInput,
   ): Promise<{ created: boolean }> {
-    await this.owned(operatorId, id);
-
-    const rows = await this.db.execute<{ id: string }>(sql`
-      INSERT INTO availability_slots (experience_id, starts_at, capacity_total, status)
-      VALUES (${id}, ${slot.startsAt}::timestamptz, ${slot.capacity}, 'OPEN')
+    const current = await this.owned(operatorId, id);
+    return this.db.transaction(async (tx) => {
+      await this.lockForEdit(tx, id, current.status);
+      const rows = await tx.execute<{ id: string }>(sql`
+INSERT INTO availability_slots (
+        experience_id, starts_at, capacity_total, status, cutoff_minutes
+      )
+      VALUES (${id}, ${slot.startsAt}::timestamptz, ${slot.capacity}, 'OPEN',
+              ${slot.cutoffMinutes})
       ON CONFLICT (experience_id, starts_at) DO NOTHING
       RETURNING id
     `);
 
-    return { created: rows.length > 0 };
+      return { created: rows.length > 0 };
+    });
   }
 
   /**
@@ -523,13 +694,20 @@ export class ExperienceService {
    */
   async submit(operatorId: string, id: string): Promise<{ status: ExperienceStatus }> {
     const current = await this.owned(operatorId, id);
-    const readiness = await this.readiness(id);
+    return this.transition(id, current.status, 'IN_REVIEW', 'OPERATOR');
+  }
 
-    if (!readiness.ready) {
-      throw new ApiException('CHANGE_NOT_ALLOWED', `Il manque : ${readiness.missing.join(', ')}`);
+  /** Takes a submission back, so it can be edited again. */
+  async withdraw(operatorId: string, id: string): Promise<{ status: ExperienceStatus }> {
+    const current = await this.owned(operatorId, id);
+
+    // Checked here because PAUSED → DRAFT is also the operator's to make, and
+    // it is a different decision with a different button.
+    if (current.status !== 'IN_REVIEW') {
+      throw new ApiException('CHANGE_NOT_ALLOWED', 'Cette fiche n’est pas en relecture');
     }
 
-    return this.transition(id, current.status, 'IN_REVIEW', 'OPERATOR');
+    return this.transition(id, 'IN_REVIEW', 'DRAFT', 'OPERATOR');
   }
 
   async setPaused(
@@ -566,7 +744,7 @@ export class ExperienceService {
     from: ExperienceStatus,
     to: ExperienceStatus,
     actor: TransitionActor,
-    reason?: string,
+    options: { reason?: string; version?: string } = {},
   ): Promise<{ status: ExperienceStatus }> {
     const decision = canTransition(from, to, actor);
 
@@ -579,16 +757,56 @@ export class ExperienceService {
       );
     }
 
-    await this.db.execute(sql`
-      UPDATE experiences
-      SET status = ${to}::experience_status,
-          published_at = CASE WHEN ${to} = 'ACTIVE' THEN coalesce(published_at, now())
-                              ELSE published_at END,
-          updated_at = now()
-      WHERE id = ${id} AND status = ${from}::experience_status
-    `);
+    await this.db.transaction(async (tx) => {
+      // Going on sale is checked here, in the same transaction, whoever asks:
+      // the reviewer approving a submission and the operator resuming a paused
+      // one alike. An operator suspended yesterday, or whose insurance lapsed
+      // last week, stops at this line.
+      await tx.execute(sql`SELECT id FROM experiences WHERE id=${id} FOR UPDATE`);
+      if (to === 'IN_REVIEW') {
+        const readiness = await this.readiness(id, tx);
+        if (!readiness.ready)
+          throw new ApiException(
+            'CHANGE_NOT_ALLOWED',
+            `Il manque : ${readiness.missing.join(', ')}`,
+          );
+      }
+      if (to === 'ACTIVE') {
+        const blockers = await publicationBlockers(tx, id);
 
-    this.logger.log({ experienceId: id, from, to, actor, reason }, 'Experience status changed');
+        if (blockers.length > 0) {
+          throw new ApiException(
+            'CHANGE_NOT_ALLOWED',
+            `Mise en vente impossible : ${describeBlockers(blockers)}`,
+          );
+        }
+      }
+
+      const moved = await tx.execute(sql`
+        UPDATE experiences
+        SET status = ${to}::experience_status,
+            published_at = CASE WHEN ${to === 'ACTIVE'} THEN coalesce(published_at, now())
+                                ELSE published_at END,
+            -- Why it came back, until it is submitted or published again.
+            review_note = CASE WHEN ${to === 'ACTIVE' || to === 'IN_REVIEW'} THEN NULL
+                               ELSE coalesce(${options.reason ?? null}::text, review_note) END,
+            updated_at = now()
+        WHERE id = ${id} AND status = ${from}::experience_status
+          ${options.version ? sql`AND updated_at::text = ${options.version}` : sql``}
+        RETURNING id
+      `);
+
+      // Somebody else moved it first. Answering "done" would tell the reviewer
+      // they had approved what the operator had already taken back.
+      if (moved.length === 0) {
+        throw ApiException.conflict('La fiche a changé entre-temps. Rechargez-la, puis décidez.');
+      }
+    });
+
+    this.logger.log(
+      { experienceId: id, from, to, actor, reason: options.reason },
+      'Experience status changed',
+    );
 
     return { status: to };
   }
@@ -654,15 +872,15 @@ export class ExperienceService {
       has_content: boolean;
       requires_licence: boolean;
       valid_licence: string;
-      portrait: string;
-      landscape: string;
+      orientations: PhotoOrientation[];
+      review_note: string | null;
     }>(sql`
-      SELECT e.id, e.slug, e.status::text AS status, e.city,
+      SELECT e.id, e.slug, e.status::text AS status, e.city, e.review_note,
              (SELECT t.title FROM experience_i18n t
               WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1) AS title,
-             counts.approved, counts.pending, counts.portrait, counts.landscape,
+             counts.approved, counts.pending, counts.orientations,
              (SELECT count(*) FROM pricing_rules p
-              WHERE p.experience_id = e.id)::text AS pricing,
+              WHERE p.experience_id = e.id AND p.audience = 'STANDARD')::text AS pricing,
              (SELECT count(*) FROM availability_slots s
               WHERE s.experience_id = e.id AND s.status = 'OPEN' AND s.starts_at > now())::text
                AS departures,
@@ -672,17 +890,15 @@ export class ExperienceService {
              (SELECT count(*) FROM operator_documents d
               WHERE d.operator_id = e.operator_id AND d.doc_type = 'GUIDE_LICENSE'
                 AND d.status = 'VALID'
-                AND (d.expires_at IS NULL OR d.expires_at > current_date))::text AS valid_licence
+                AND (d.expires_at IS NULL OR d.expires_at >= current_date))::text AS valid_licence
       FROM experiences e
       JOIN LATERAL (
         SELECT
           count(*) FILTER (WHERE m.review_status = 'APPROVED')::text AS approved,
           count(*) FILTER (WHERE m.review_status = 'PENDING')::text  AS pending,
-          -- A square image serves either layout, so it counts for both.
-          count(*) FILTER (WHERE m.review_status = 'APPROVED' AND m.is_portrait)::text
-            AS portrait,
-          count(*) FILTER (WHERE m.review_status = 'APPROVED' AND NOT m.is_portrait)::text
-            AS landscape
+          coalesce(array_agg(${MEDIA_ORIENTATION})
+                     FILTER (WHERE m.review_status IN ('APPROVED', 'PENDING')), '{}')
+            AS orientations
         FROM experience_media m
         WHERE m.experience_id = e.id AND m.type = 'PHOTO'
       ) counts ON true
@@ -691,24 +907,15 @@ export class ExperienceService {
     `);
 
     return rows.map((row) => {
-      // The same rule `readiness()` applies, given the counts this query
-      // already gathered rather than a second read — placeholders standing in
-      // for photos the single-listing path fetches individually, since
-      // `checkMediaSet` only ever looks at each one's orientation.
+      // The same rule `readiness()` applies, given what this query already
+      // gathered rather than a second read.
       const missing = deriveMissing({
         hasContent: row.has_content,
         pricingCount: Number(row.pricing),
         departuresCount: Number(row.departures),
         requiresLicence: row.requires_licence,
         validLicenceCount: Number(row.valid_licence),
-        photos: [
-          ...Array.from({ length: Number(row.portrait) }, () => ({
-            orientation: 'PORTRAIT' as const,
-          })),
-          ...Array.from({ length: Number(row.landscape) }, () => ({
-            orientation: 'LANDSCAPE' as const,
-          })),
-        ],
+        photos: row.orientations.map((orientation) => ({ orientation })),
       });
 
       return {
@@ -721,6 +928,7 @@ export class ExperienceService {
         pendingPhotos: Number(row.pending),
         hasPricing: Number(row.pricing) > 0,
         upcomingDepartures: Number(row.departures),
+        reviewNote: row.review_note,
         readiness: missing.length === 0 ? { ready: true } : { ready: false, missing },
       };
     });
@@ -803,10 +1011,11 @@ export class ExperienceService {
       credit: string | null;
       position: number;
       review_status: string;
+      rejection_reason: string | null;
       is_portrait: boolean | null;
     }>(sql`
       SELECT id, url, alt_fr, alt_en, alt_es, credit, position,
-             review_status::text AS review_status, is_portrait
+             review_status::text AS review_status, rejection_reason, is_portrait
       FROM experience_media
       WHERE experience_id = ${id} AND type = 'PHOTO'
       ORDER BY position
@@ -861,6 +1070,7 @@ export class ExperienceService {
         credit: row.credit,
         position: row.position,
         reviewStatus: row.review_status,
+        rejectionReason: row.rejection_reason,
         isPortrait: row.is_portrait,
       })),
     };
@@ -872,6 +1082,7 @@ export class ExperienceService {
     status: ExperienceStatus;
     title: string | null;
     city: string;
+    review_note: string | null;
   }): Promise<ExperienceSummary> {
     const [counts] = await this.db.execute<{
       approved: string;
@@ -885,7 +1096,7 @@ export class ExperienceService {
         (SELECT count(*) FROM experience_media m
          WHERE m.experience_id = ${row.id} AND m.review_status = 'PENDING')::text AS pending,
         (SELECT count(*) FROM pricing_rules p
-         WHERE p.experience_id = ${row.id})::text AS pricing,
+         WHERE p.experience_id = ${row.id} AND p.audience = 'STANDARD')::text AS pricing,
         (SELECT count(*) FROM availability_slots s
          WHERE s.experience_id = ${row.id} AND s.status = 'OPEN'
            AND s.starts_at > now())::text AS departures
@@ -901,6 +1112,7 @@ export class ExperienceService {
       pendingPhotos: Number(counts?.pending ?? 0),
       hasPricing: Number(counts?.pricing ?? 0) > 0,
       upcomingDepartures: Number(counts?.departures ?? 0),
+      reviewNote: row.review_note,
       readiness: await this.readiness(row.id),
     };
   }
@@ -912,12 +1124,14 @@ export class ExperienceService {
    * the last step that they need a portrait photograph has already spent their
    * ten minutes.
    *
-   * Photographs are counted **approved**, not uploaded: five pending files are
-   * not five photographs, and letting them count would put an unreviewed
-   * listing in front of a reviewer as complete.
+   * Photographs awaiting a decision count, refused ones do not. The review is
+   * where they get decided, so requiring approved ones *before* the review
+   * closed a circle nobody could enter: no first listing could ever be
+   * submitted. Approval is required where it matters, at publication — see
+   * `publicationBlockers`.
    */
-  async readiness(id: string): Promise<Readiness> {
-    const [row] = await this.db.execute<{
+  async readiness(id: string, db: Pick<Db, 'execute'> = this.db): Promise<Readiness> {
+    const [row] = await db.execute<{
       has_content: boolean;
       pricing: string;
       departures: string;
@@ -927,7 +1141,8 @@ export class ExperienceService {
       SELECT
         EXISTS (SELECT 1 FROM experience_i18n t
                 WHERE t.experience_id = e.id AND length(t.description) >= 120) AS has_content,
-        (SELECT count(*) FROM pricing_rules p WHERE p.experience_id = e.id)::text AS pricing,
+        (SELECT count(*) FROM pricing_rules p
+         WHERE p.experience_id = e.id AND p.audience = 'STANDARD')::text AS pricing,
         (SELECT count(*) FROM availability_slots s
          WHERE s.experience_id = e.id AND s.status = 'OPEN' AND s.starts_at > now())::text
           AS departures,
@@ -938,15 +1153,16 @@ export class ExperienceService {
         (SELECT count(*) FROM operator_documents d
          WHERE d.operator_id = e.operator_id AND d.doc_type = 'GUIDE_LICENSE'
            AND d.status = 'VALID'
-           AND (d.expires_at IS NULL OR d.expires_at > current_date))::text AS valid_licence
+           AND (d.expires_at IS NULL OR d.expires_at >= current_date))::text AS valid_licence
       FROM experiences e WHERE e.id = ${id}
     `);
 
     if (!row) throw ApiException.notFound('Experience');
 
-    const photos = await this.db.execute<{ is_portrait: boolean | null }>(sql`
-      SELECT is_portrait FROM experience_media
-      WHERE experience_id = ${id} AND review_status = 'APPROVED' AND type = 'PHOTO'
+    const photos = await db.execute<{ orientation: PhotoOrientation }>(sql`
+      SELECT ${MEDIA_ORIENTATION} AS orientation FROM experience_media m
+      WHERE m.experience_id = ${id} AND m.type = 'PHOTO'
+        AND m.review_status IN ('APPROVED', 'PENDING')
     `);
 
     const missing = deriveMissing({
@@ -955,9 +1171,7 @@ export class ExperienceService {
       departuresCount: Number(row.departures),
       requiresLicence: row.requires_licence,
       validLicenceCount: Number(row.valid_licence),
-      photos: photos.map((photo) => ({
-        orientation: photo.is_portrait ? ('PORTRAIT' as const) : ('LANDSCAPE' as const),
-      })),
+      photos: [...photos],
     });
 
     return missing.length === 0 ? { ready: true } : { ready: false, missing };
@@ -982,6 +1196,7 @@ export class ExperienceService {
     status: ExperienceStatus;
     title: string | null;
     city: string;
+    review_note: string | null;
   }> {
     const rows = await this.db.execute<{
       id: string;
@@ -989,8 +1204,9 @@ export class ExperienceService {
       status: ExperienceStatus;
       title: string | null;
       city: string;
+      review_note: string | null;
     }>(sql`
-      SELECT e.id, e.slug, e.status::text AS status, e.city,
+      SELECT e.id, e.slug, e.status::text AS status, e.city, e.review_note,
              (SELECT t.title FROM experience_i18n t
               WHERE t.experience_id = e.id ORDER BY (t.lang = 'fr') DESC LIMIT 1) AS title
       FROM experiences e
@@ -1042,7 +1258,7 @@ function deriveMissing(input: {
   departuresCount: number;
   requiresLicence: boolean;
   validLicenceCount: number;
-  photos: { orientation: 'PORTRAIT' | 'LANDSCAPE' }[];
+  photos: { orientation: PhotoOrientation }[];
 }): ReadinessShortfall[] {
   const missing: ReadinessShortfall[] = [];
 
@@ -1054,6 +1270,16 @@ function deriveMissing(input: {
   missing.push(...checkMediaSet(input.photos).shortfalls);
 
   return missing;
+}
+
+/** Refuses an edit while a reviewer may have the listing open. */
+function assertNotUnderReview(status: ExperienceStatus): void {
+  if (status !== 'IN_REVIEW') return;
+
+  throw new ApiException(
+    'CHANGE_NOT_ALLOWED',
+    'Cette fiche est en cours de relecture. Retirez-la de la relecture pour la modifier.',
+  );
 }
 
 /** Lowercase, unaccented, hyphen-separated. Nothing a URL has to escape. */

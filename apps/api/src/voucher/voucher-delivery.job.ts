@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { loadApiEnv } from '@aslivo/config';
@@ -48,11 +49,30 @@ export class VoucherDeliveryJob {
     this.webUrl = loadApiEnv().PUBLIC_WEB_URL;
   }
 
+  async recover() {
+    await this.notifications.retryCancellations();
+    const due = await this.db.execute<{ id: string }>(sql`
+      SELECT b.id FROM bookings b JOIN customers c ON c.id=b.customer_id
+      JOIN availability_slots s ON s.id=b.slot_id
+      LEFT JOIN vouchers v ON v.booking_id=b.id
+      LEFT JOIN notifications n ON n.dedupe_key='booking:'||b.id||':VOUCHER:EMAIL'
+      WHERE b.status='CONFIRMED' AND s.starts_at>now() AND c.deleted_at IS NULL AND b.confirmed_at<now()-interval '2 minutes'
+        AND (v.id IS NULL OR (c.email IS NOT NULL AND n.sent_at IS NULL AND coalesce(n.attempts,0)<10 AND (n.id IS NULL OR n.claimed_until<now())))
+      ORDER BY b.confirmed_at LIMIT 50`);
+    for (const row of due)
+      await this.run(row.id).catch(() =>
+        this.logger.warn({ bookingId: row.id }, 'Bon à réessayer'),
+      );
+  }
   async run(bookingId: string): Promise<{ delivered: boolean }> {
     // The operator is told first, and never at the traveller's expense. They
     // are the one who has to put a seat in a vehicle tomorrow morning, and a
     // failure here must not cost the voucher its delivery — so it swallows its
     // own errors and the job's outcome is still the traveller's.
+    const [active] = await this.db.execute(
+      sql`SELECT 1 FROM bookings b JOIN customers c ON c.id=b.customer_id WHERE b.id=${bookingId} AND b.status='CONFIRMED' AND c.deleted_at IS NULL`,
+    );
+    if (!active) return { delivered: false };
     await this.notifyOperator(bookingId);
 
     const [recipient] = await this.db
@@ -161,7 +181,7 @@ export class VoucherDeliveryJob {
       });
     } catch (error) {
       this.logger.error(
-        { bookingId, err: error instanceof Error ? error.message : error },
+        { bookingId, err: safeErrorMessage(error) },
         'Could not tell the operator about a new booking',
       );
     }
@@ -177,6 +197,7 @@ export class VoucherDeliveryJob {
     channel: 'EMAIL' | 'WHATSAPP',
     to: string,
     preferredLanguage: string,
+    manualRetry = false,
   ): Promise<NotificationOutcome> {
     // Idempotent: a booking has exactly one voucher. A retry, or a second
     // channel, must not mint a new short code and invalidate the one already
@@ -231,7 +252,7 @@ export class VoucherDeliveryJob {
         // is what the traveller actually receives, and an unreachable bucket
         // must not stop it leaving.
         this.logger.error(
-          { bookingId, err: error instanceof Error ? error.message : error },
+          { bookingId, err: safeErrorMessage(error) },
           'Could not archive the voucher; sending the attachment anyway',
         );
         return null;
@@ -263,6 +284,7 @@ export class VoucherDeliveryJob {
     // claimed the bare `VOUCHER` key.
     return this.notifications.send({
       dedupeKey: `booking:${bookingId}:VOUCHER:${channel}`,
+      manualRetry,
       recipientType: 'CUSTOMER',
       recipientId: null,
       bookingId,

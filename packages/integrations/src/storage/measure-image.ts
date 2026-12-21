@@ -36,6 +36,13 @@ export interface ImageDimensions {
  * The caller decides what to tell the operator; this only reports what it could
  * measure.
  */
+export function imageContentType(header: Buffer): string | null {
+  if (png(header)) return 'image/png';
+  if (jpeg(header)) return 'image/jpeg';
+  if (webp(header)) return 'image/webp';
+  if (avif(header)) return 'image/avif';
+  return null;
+}
 export function measureImage(header: Buffer): ImageDimensions | null {
   return png(header) ?? jpeg(header) ?? webp(header) ?? avif(header);
 }
@@ -68,6 +75,7 @@ function png(buffer: Buffer): ImageDimensions | null {
 function jpeg(buffer: Buffer): ImageDimensions | null {
   if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
 
+  let swap = false;
   let offset = 2;
 
   while (offset + 9 < buffer.length) {
@@ -90,7 +98,30 @@ function jpeg(buffer: Buffer): ImageDimensions | null {
       (marker >= 0xc9 && marker <= 0xcb) ||
       (marker >= 0xcd && marker <= 0xcf);
 
+    if (marker === 0xe1 && buffer.toString('ascii', offset + 4, offset + 10) === 'Exif\0\0') {
+      const base = offset + 10,
+        end = Math.min(buffer.length, offset + 2 + buffer.readUInt16BE(offset + 2));
+      const little = buffer.toString('ascii', base, base + 2) === 'II';
+      const word = (p: number) => (little ? buffer.readUInt16LE(p) : buffer.readUInt16BE(p));
+      if (base + 8 <= end && word(base + 2) === 42) {
+        const directory =
+          base + (little ? buffer.readUInt32LE(base + 4) : buffer.readUInt32BE(base + 4));
+        if (directory + 2 <= end) {
+          const count = word(directory);
+          for (let i = 0; i < count; i++) {
+            const item = directory + 2 + 12 * i;
+            if (item + 12 > end) break;
+            if (word(item) === 0x112 && word(item + 2) === 3) {
+              const orientation = word(item + 8);
+              swap = orientation >= 5 && orientation <= 8;
+              break;
+            }
+          }
+        }
+      }
+    }
     if (isFrame) {
+      if (swap) return valid(buffer.readUInt16BE(offset + 5), buffer.readUInt16BE(offset + 7));
       return valid(buffer.readUInt16BE(offset + 7), buffer.readUInt16BE(offset + 5));
     }
 

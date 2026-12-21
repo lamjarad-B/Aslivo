@@ -53,7 +53,7 @@ export function CartView({
   const money = new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: 'MAD',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   });
   const formatDeparture = (line: CartLine): string =>
     new Intl.DateTimeFormat(locale, {
@@ -67,7 +67,21 @@ export function CartView({
   const formatMoney = (cents: number): string => money.format(cents / 100);
   const [lines, setLines] = useState<CartLine[] | null>(null);
   const [pricedCart, setPricedCart] = useState<{ lines: CartLine[]; quote: Quote | null }>();
-  useEffect(() => setLines(readCart()), []);
+  useEffect(() => {
+    setLines(readCart());
+    const expire = () =>
+      setLines((current) =>
+        current?.some((line) => Date.parse(line.startsAt) <= Date.now())
+          ? current.filter((line) => Date.parse(line.startsAt) > Date.now())
+          : current,
+      );
+    const timer = window.setInterval(expire, 30000);
+    window.addEventListener('focus', expire);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', expire);
+    };
+  }, []);
 
   if (lines === null) return <p aria-live="polite">{copy.pricing}</p>;
 
@@ -188,6 +202,7 @@ function Party({
   min: number;
   onChange: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <label>
       <span>{label}</span>
@@ -196,8 +211,12 @@ function Party({
         inputMode="numeric"
         min={min}
         max={20}
-        value={value}
+        value={draft ?? String(value)}
+        onBlur={() => setDraft(null)}
+        onFocus={(event) => event.target.select()}
         onChange={(event) => {
+          setDraft(event.target.value);
+          if (!event.target.value) return;
           const next = Number(event.target.value);
           // A party that is not a number, or is below the floor, is not applied
           // at all: writing it would put the basket into a state the checkout

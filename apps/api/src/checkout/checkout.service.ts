@@ -1,3 +1,5 @@
+import { databaseErrorCode, UNIQUE_VIOLATION } from '../common/database-error';
+import { PAYMENT_PROVIDER_REGISTRY, type PaymentProviderRegistry } from '@aslivo/integrations';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { TERMS_VERSION, type CreateOrder } from '@aslivo/contracts';
@@ -58,6 +60,7 @@ export class CheckoutService {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly pricing: CheckoutPricingService,
+    @Inject(PAYMENT_PROVIDER_REGISTRY) private readonly providers: PaymentProviderRegistry,
   ) {
     this.availability = new AvailabilityRepository(db);
   }
@@ -77,6 +80,7 @@ export class CheckoutService {
     const basket = await this.pricing.price({
       lines: input.lines,
       isResident: input.traveller.isResident,
+      language: input.traveller.language,
       ...(input.promoCode ? { promoCode: input.promoCode } : {}),
       ...(viaOperatorId ? { viaOperatorId } : {}),
       ...(hotelId ? { channel: 'WIDGET' as const } : {}),
@@ -88,13 +92,15 @@ export class CheckoutService {
     if (basket.promotion && !basket.promotion.applied) {
       throw new ApiException(
         'CHANGE_NOT_ALLOWED',
-        `Promotional code refused: ${basket.promotion.reason}`,
+        'Le code promotionnel ne peut pas être appliqué.',
       );
     }
 
     // Every line's seats, under one sorted lock set. Two travellers holding the
     // same two departures in opposite orders is precisely the deadlock a
     // per-line loop walks into.
+    if (basket.cart.totalCents > 0 && !this.providers.available)
+      throw new ApiException('CHANGE_NOT_ALLOWED', 'Le paiement en ligne n’est pas encore ouvert.');
     const held = await this.availability.holdCart({
       lines: basket.lines.map((line) => ({ slotId: line.slotId, pax: line.pax })),
       idempotencyKey: input.idempotencyKey,
@@ -102,7 +108,7 @@ export class CheckoutService {
 
     if (!held.granted) {
       throw held.reason === 'EMPTY_CART'
-        ? new ApiException('VALIDATION_FAILED', 'The basket is empty')
+        ? new ApiException('VALIDATION_FAILED', 'Votre panier est vide.')
         : ApiException.capacityUnavailable();
     }
 
@@ -112,16 +118,16 @@ export class CheckoutService {
       // The seats must come back now rather than at the reaper's next pass: the
       // traveller is still on the page and will try again, and their own seats
       // would be the ones missing.
+      if (isUniqueViolation(error)) {
+        const raced = await this.findByIdempotencyKey(input.idempotencyKey);
+        if (raced) return raced;
+      }
       await Promise.all(
         held.holds.map((hold) => this.availability.releaseHold(hold.holdId).catch(() => undefined)),
       );
 
       // A racing retry that lost the unique index is not a failure: the order
       // it collided with is the answer.
-      if (isUniqueViolation(error)) {
-        const raced = await this.findByIdempotencyKey(input.idempotencyKey);
-        if (raced) return raced;
-      }
 
       throw error;
     }
@@ -194,6 +200,14 @@ export class CheckoutService {
       // the same address would put one person's booking under another's name at
       // the meeting point — the same reasoning as the concierge desk, where two
       // guests may share a lobby phone.
+      if (basket.promotion?.applied) {
+        const id = basket.promotion.promotionId;
+        await tx.execute(sql`SELECT id FROM promotions WHERE id=${id} FOR UPDATE`);
+        const [ok] = await tx.execute(
+          sql`SELECT 1 FROM promotions WHERE id=${id} AND active AND (max_redemptions IS NULL OR redemptions+(SELECT count(*) FROM orders WHERE promotion_id=${id} AND status='PENDING' AND EXISTS (SELECT 1 FROM capacity_holds h WHERE h.order_id=orders.id AND h.released_at IS NULL))<max_redemptions)`,
+        );
+        if (!ok) throw ApiException.conflict('Ce code n’est plus disponible.');
+      }
       const customer = await tx.execute<{ id: string }>(sql`
         INSERT INTO customers (full_name, email, phone, nationality, language, is_resident)
         VALUES (${input.traveller.fullName}, ${input.traveller.email}, ${input.traveller.phone},
@@ -244,7 +258,15 @@ export class CheckoutService {
       const orderId = orderRows[0]!.id;
       const lines: OrderLineView[] = [];
 
+      let discounted = 0;
+      const funded = (n: number) =>
+        basket.promotion?.applied && basket.cart.discountCents
+          ? Math.round((n * basket.promotion.operatorFundedCents) / basket.cart.discountCents)
+          : 0;
       for (const [index, priced] of basket.cart.lines.entries()) {
+        const operatorDiscountCents =
+          funded(discounted + priced.discountCents) - funded(discounted);
+        discounted += priced.discountCents;
         const resolved = basket.lines.find((line) => line.ref === priced.ref)!;
 
         const bookingRows = await tx.execute<{ id: string; reference: string }>(sql`
@@ -276,6 +298,9 @@ export class CheckoutService {
             -- nothing, and the insert fails at the moment a traveller pays.
             ${JSON.stringify({
               quote: resolved.breakdown,
+              operatorDiscountCents,
+              isPrivate: resolved.isPrivate,
+              reservedSeats: resolved.pax,
               surcharge: resolved.surcharge,
               discountCents: priced.discountCents,
               promotionCode: basket.promotion?.applied ? basket.promotion.code : null,
@@ -384,7 +409,7 @@ export class CheckoutService {
       FROM bookings b
       JOIN experiences e ON e.id = b.experience_id
       JOIN availability_slots s ON s.id = b.slot_id
-      LEFT JOIN experience_i18n i ON i.experience_id = e.id AND i.lang = 'fr'
+      JOIN customers c ON c.id=b.customer_id LEFT JOIN LATERAL (SELECT title FROM experience_i18n WHERE experience_id=e.id AND lang IN (c.language,'fr') ORDER BY (lang=c.language) DESC LIMIT 1) i ON true
       WHERE b.order_id = ${orderId}
       ORDER BY b.reference
     `);
@@ -431,39 +456,45 @@ export class CheckoutService {
    * that no longer counts them.
    */
   async abandon(orderId: string): Promise<{ released: number }> {
-    const holds = await this.db.execute<{ id: string }>(sql`
+    return this.db.transaction(async (tx) => {
+      const [order] = await tx.execute<{ status: string }>(
+        sql`SELECT status FROM orders WHERE id=${orderId} FOR UPDATE`,
+      );
+      if (order?.status !== 'PENDING') return { released: 0 };
+      const holds = await tx.execute<{ id: string }>(sql`
       SELECT h.id FROM capacity_holds h
       JOIN orders o ON o.id = h.order_id
-      WHERE h.order_id = ${orderId} AND h.released_at IS NULL AND o.status = 'PENDING'
+      WHERE h.order_id = ${orderId} AND h.released_at IS NULL AND o.status = 'PENDING' ORDER BY h.slot_id
     `);
 
-    let released = 0;
-    for (const hold of holds) {
-      if (await this.availability.releaseHold(hold.id)) released += 1;
-    }
+      let released = 0;
+      for (const hold of holds) {
+        if (await this.availability.releaseHoldWithin(tx, hold.id)) released += 1;
+      }
 
-    // Closed whether or not anything was still held.
-    //
-    // Gating this on `released > 0` meant a traveller who abandoned after the
-    // hold window had already lapsed left the order PENDING: the seats were
-    // gone, so nothing was released, so nothing was cancelled. The reaper
-    // eventually collects it, but until then the order sits in every pending
-    // figure the platform reports about itself and reads as still payable.
-    //
-    // Both statements are guarded on PENDING, which is what keeps this from
-    // touching an order that was confirmed in the meantime.
-    await this.db.execute(sql`
+      // Closed whether or not anything was still held.
+      //
+      // Gating this on `released > 0` meant a traveller who abandoned after the
+      // hold window had already lapsed left the order PENDING: the seats were
+      // gone, so nothing was released, so nothing was cancelled. The reaper
+      // eventually collects it, but until then the order sits in every pending
+      // figure the platform reports about itself and reads as still payable.
+      //
+      // Both statements are guarded on PENDING, which is what keeps this from
+      // touching an order that was confirmed in the meantime.
+      await tx.execute(sql`
       UPDATE bookings SET status = 'CANCELLED_TIMEOUT', cancelled_at = now(), updated_at = now()
       WHERE order_id = ${orderId} AND status = 'PENDING'
     `);
-    await this.db.execute(sql`
+      await tx.execute(sql`
       UPDATE orders SET status = 'CANCELLED', cancelled_at = now(), updated_at = now()
       WHERE id = ${orderId} AND status = 'PENDING'
     `);
 
-    this.logger.log({ orderId, released }, 'Checkout abandoned');
+      this.logger.log({ orderId, released }, 'Checkout abandoned');
 
-    return { released };
+      return { released };
+    });
   }
 
   private async findByIdempotencyKey(key: string): Promise<OrderView | null> {
@@ -476,11 +507,6 @@ export class CheckoutService {
 }
 
 /** PostgreSQL 23505. Recognised without depending on the driver's error class. */
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === '23505'
-  );
+function isUniqueViolation(error: unknown) {
+  return databaseErrorCode(error) === UNIQUE_VIOLATION;
 }

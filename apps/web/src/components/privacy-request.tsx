@@ -98,6 +98,7 @@ const COPY: Record<TravellerLocale, Copy> = {
 
 export function PrivacyRequest({ apiUrl, locale }: { apiUrl: string; locale: TravellerLocale }) {
   const copy = COPY[locale];
+  const [challenge, setChallenge] = useState<'export' | 'erase' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ message: string; retained?: string } | null>(null);
@@ -107,18 +108,23 @@ export function PrivacyRequest({ apiUrl, locale }: { apiUrl: string; locale: Tra
     setError(null);
     setDone(null);
 
+    const requestCode = challenge !== action;
     const body = {
+      ...(requestCode ? { action } : { emailCode: String(form.get('emailCode') ?? '') }),
       bookingReference: String(form.get('bookingReference') ?? '').trim(),
       shortCode: String(form.get('shortCode') ?? '').trim(),
       ...(action === 'erase' ? { confirm: 'EFFACER' } : {}),
     };
 
     try {
-      const response = await fetch(`${apiUrl}/api/v1/privacy/${action}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const response = await fetch(
+        `${apiUrl}/api/v1/privacy/${requestCode ? 'challenge' : action}`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      );
 
       if (response.status === 404) {
         setError(copy.notFound);
@@ -130,6 +136,11 @@ export function PrivacyRequest({ apiUrl, locale }: { apiUrl: string; locale: Tra
         return;
       }
 
+      if (requestCode) {
+        setChallenge(action);
+        return;
+      }
+      setChallenge(null);
       if (action === 'erase') {
         const result = (await response.json()) as { retained?: string };
         setDone({
@@ -164,11 +175,16 @@ export function PrivacyRequest({ apiUrl, locale }: { apiUrl: string; locale: Tra
       className="privacy-request"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit('export', new FormData(event.currentTarget));
+        void submit(challenge ?? 'export', new FormData(event.currentTarget));
       }}
     >
       <h2>{copy.heading}</h2>
       <p>{copy.intro}</p>
+      {challenge && (
+        <button type="button" onClick={() => setChallenge(null)}>
+          {locale === 'fr' ? 'Recommencer' : locale === 'en' ? 'Start over' : 'Reiniciar'}
+        </button>
+      )}
 
       <label htmlFor="privacy-reference">{copy.reference}</label>
       <input id="privacy-reference" name="bookingReference" required autoComplete="off" />
@@ -185,14 +201,30 @@ export function PrivacyRequest({ apiUrl, locale }: { apiUrl: string; locale: Tra
       />
 
       <p className="actions">
-        <button type="submit" className="btn" disabled={busy}>
+        {challenge && (
+          <label>
+            {locale === 'fr'
+              ? 'Code reçu par courriel (5 minutes)'
+              : locale === 'en'
+                ? 'Code sent by email (5 minutes)'
+                : 'Código enviado por correo (5 minutos)'}
+            <input
+              name="emailCode"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              autoComplete="one-time-code"
+              required
+            />
+          </label>
+        )}
+        <button type="submit" className="btn" disabled={busy || challenge === 'erase'}>
           {busy ? copy.working : copy.exportButton}
         </button>
 
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={busy}
+          disabled={busy || challenge === 'export'}
           onClick={(event) => {
             const form = event.currentTarget.form;
             // Confirmed here as well as by the literal the API demands. One

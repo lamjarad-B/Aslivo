@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import {
   Inject,
   Injectable,
@@ -79,10 +80,7 @@ export class PaymentRecoveryService implements OnModuleInit, OnApplicationShutdo
         this.logger.log({ refunds, webhooks }, 'Payment recovery sweep');
       }
     } catch (error) {
-      this.logger.error(
-        { err: error instanceof Error ? error.message : error },
-        'Payment recovery sweep failed',
-      );
+      this.logger.error({ err: safeErrorMessage(error) }, 'Payment recovery sweep failed');
     } finally {
       this.running = false;
     }
@@ -90,6 +88,9 @@ export class PaymentRecoveryService implements OnModuleInit, OnApplicationShutdo
 
   /** Re-applies verified provider events whose processing failed. */
   async replayFailedWebhooks(limit = 20): Promise<{ replayed: number; recovered: number }> {
+    await this.db.execute(sql`INSERT INTO payment_webhook_processing(webhook_id,status,attempts)
+     SELECT w.id,'FAILED',1 FROM payment_webhooks w LEFT JOIN payment_webhook_processing p ON p.webhook_id=w.id
+     WHERE w.signature_valid AND p.webhook_id IS NULL ON CONFLICT DO NOTHING`);
     const failed = await this.db.execute<{
       webhook_id: string;
       provider: string;
@@ -99,8 +100,8 @@ export class PaymentRecoveryService implements OnModuleInit, OnApplicationShutdo
       SELECT w.id AS webhook_id, w.provider::text AS provider, w.payload, p.attempts
       FROM payment_webhook_processing p
       JOIN payment_webhooks w ON w.id = p.webhook_id
-      WHERE p.status = 'FAILED' AND w.signature_valid
-        AND p.attempts < ${MAX_WEBHOOK_ATTEMPTS}
+      WHERE p.status IN ('FAILED','PENDING') AND w.signature_valid
+        AND (p.status='PENDING' OR p.attempts < ${MAX_WEBHOOK_ATTEMPTS})
         -- Backed off by attempt: one minute, then two, four, eight.
         AND p.updated_at < now() - make_interval(mins => power(2, p.attempts - 1)::int)
       ORDER BY p.updated_at
@@ -113,8 +114,8 @@ export class PaymentRecoveryService implements OnModuleInit, OnApplicationShutdo
       // Claimed before it is touched, so two replicas cannot both apply it.
       const claimed = await this.db.execute<{ attempts: number }>(sql`
         UPDATE payment_webhook_processing
-        SET status = 'PENDING', attempts = attempts + 1, updated_at = now()
-        WHERE webhook_id = ${row.webhook_id} AND status = 'FAILED'
+        SET status = 'PENDING', attempts = least(attempts + 1,${MAX_WEBHOOK_ATTEMPTS}), updated_at = now()
+        WHERE webhook_id = ${row.webhook_id} AND status IN ('FAILED','PENDING') AND attempts=${row.attempts} AND updated_at<now()-interval '1 minute'
         RETURNING attempts
       `);
       if (claimed.length === 0) continue;
@@ -122,13 +123,9 @@ export class PaymentRecoveryService implements OnModuleInit, OnApplicationShutdo
       const attempts = Number(claimed[0]!.attempts);
       const provider = this.providers.byName(row.provider);
 
-      if (!provider) {
-        await markWebhookProcessed(this.db, row.webhook_id, 'IGNORED', 'unknown provider');
-        continue;
-      }
-
       try {
-        const outcome = await this.payments.apply(provider.parseWebhook(row.payload));
+        if (!provider) throw new Error('Prestataire de paiement indisponible');
+        const outcome = await this.payments.apply(provider.parseWebhook(row.payload), row.provider);
         await markWebhookProcessed(
           this.db,
           row.webhook_id,
@@ -137,7 +134,7 @@ export class PaymentRecoveryService implements OnModuleInit, OnApplicationShutdo
         );
         recovered += 1;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'unknown error';
+        const message = safeErrorMessage(error);
         await markWebhookProcessed(this.db, row.webhook_id, 'FAILED', message);
 
         if (attempts >= MAX_WEBHOOK_ATTEMPTS) {

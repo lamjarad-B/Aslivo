@@ -32,7 +32,7 @@ export function SiteFooter({ locale }: { locale: TravellerLocale }) {
             <Link href={root + 'hebergements/'}>
               {copy.hotels} <Icon name="up" size={15} />
             </Link>
-            <a href={process.env['NEXT_PUBLIC_PRO_URL'] ?? 'http://localhost:3102/'} rel="noopener">
+            <a href={process.env.NEXT_PUBLIC_PRO_URL || root + 'contact/'} rel="noopener">
               {copy.guides} <Icon name="up" size={15} />
             </a>
           </div>

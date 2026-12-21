@@ -26,19 +26,20 @@ import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENCRYPTED_SUFFIX, encryptBackup, requireBackupKey } from './lib/backup-crypto.mjs';
 
-const args = new Map();
-for (let i = 2; i < process.argv.length; i += 2) {
-  args.set(process.argv[i]?.replace(/^--/, ''), process.argv[i + 1]);
-}
+import { backupOptions } from './lib/backup-options.mjs';
+import { archiveObjects } from './lib/backup-objects.mjs';
+import { readDotEnv } from './lib/local-env.mjs';
+const config = { ...readDotEnv(), ...process.env };
+const args = backupOptions('backup');
 
-const OUT_DIR = args.get('out') ?? 'backups';
+const OUT_DIR = args.out ?? 'backups';
 
 // An escape hatch for a local scratch dump, and never more than that. A
 // plaintext production backup is the failure this file exists to prevent, so
 // it is refused rather than warned about.
-const PLAINTEXT = process.argv.includes('--plaintext');
+const PLAINTEXT = args.plaintext === true;
 
-if (PLAINTEXT && process.env['NODE_ENV'] === 'production') {
+if (PLAINTEXT && config['NODE_ENV'] === 'production') {
   console.error('--plaintext est refusé en production : ENF-11 exige des sauvegardes chiffrées.');
   process.exit(1);
 }
@@ -52,10 +53,16 @@ if (!PLAINTEXT) {
     process.exit(1);
   }
 }
-const COMPOSE = ['compose', '-f', 'infra/docker/compose.yaml', '--env-file', '.env'];
+const COMPOSE = [
+  'compose',
+  '-f',
+  'infra/docker/compose.yaml',
+  '--env-file',
+  process.env.ASLIVO_ENV_FILE ?? '.env',
+];
 
-const database = process.env['POSTGRES_DB'] ?? 'aslivo';
-const user = process.env['POSTGRES_USER'] ?? 'aslivo_migration';
+const database = config['POSTGRES_DB'] ?? 'aslivo';
+const user = config['POSTGRES_USER'] ?? 'aslivo_migration';
 
 // Sortable and unambiguous. A local-time name would collide twice a year and
 // sort wrongly for a week either side.
@@ -96,7 +103,11 @@ try {
   // encrypting in place would leave the whole database readable on disk for as
   // long as that takes, and leave it there entirely if the process is killed
   // in between.
-  writeFileSync(target, passphrase ? encryptBackup(dump, passphrase) : dump);
+  await archiveObjects(target + '.objects', passphrase);
+  writeFileSync(target, passphrase ? encryptBackup(dump, passphrase) : dump, {
+    mode: 0o600,
+    flag: 'wx',
+  });
 } catch (error) {
   console.error('La sauvegarde a échoué :', error instanceof Error ? error.message : error);
   process.exit(1);

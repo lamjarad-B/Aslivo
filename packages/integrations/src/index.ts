@@ -1,3 +1,4 @@
+export * from './totp-storage';
 export * from './payments/payment-provider';
 export * from './payments/payment-provider-registry';
 export * from './payments/fake-payment-provider';

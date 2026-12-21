@@ -248,7 +248,7 @@ export class RateLimitService {
       const retryAfter = await this.redis.ttl(key);
       throw new ApiException(
         'RATE_LIMITED',
-        `Too many attempts. Try again in ${Math.max(retryAfter, 1)} seconds.`,
+        `Trop de tentatives. Réessayez dans ${Math.max(retryAfter, 1)} secondes.`,
       );
     }
   }
@@ -261,8 +261,20 @@ export class RateLimitService {
    * window closed in between, the key starts at -1 with no expiry: that lends
    * the next window one extra attempt, and its first real one sets the expiry.
    */
+  async voucher<T>(reference: string, action: () => Promise<T>): Promise<T> {
+    const key = reference.trim().toUpperCase();
+    await this.consume('voucher-reference', key, { limit: 10, windowSeconds: 3600 });
+    const result = await action();
+    await this.refund('voucher-reference', key);
+    return result;
+  }
+
   async refund(bucket: string, identifier: string): Promise<void> {
-    await this.redis.decr(`ratelimit:${bucket}:${identifier}`);
+    await this.redis.eval(
+      "if tonumber(redis.call('get',KEYS[1]) or '0')>0 then return redis.call('decr',KEYS[1]) end return 0",
+      1,
+      `ratelimit:${bucket}:${identifier}`,
+    );
   }
 
   /** Clears a budget after a successful authentication. */

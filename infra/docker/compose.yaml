@@ -166,6 +166,7 @@ services:
       API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-}
       API_BODY_LIMIT_BYTES: ${API_BODY_LIMIT_BYTES:-524288}
       DATABASE_URL: ${DATABASE_URL}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required — run "pnpm run env:init"}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       BRAND_NAME: ${BRAND_NAME:-Aslivo}
@@ -192,6 +193,8 @@ services:
       # Where a fault goes so a person finds out (ENF-03). Unset locally, and
       # unset means logged and nobody told — never a refusal to start.
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
@@ -237,6 +240,8 @@ services:
       # Where a fault goes so a person finds out (ENF-03). Unset locally, and
       # unset means logged and nobody told — never a refusal to start.
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURE: ${SMTP_SECURE:-false}
@@ -269,6 +274,7 @@ services:
         # Baked into the Content-Security-Policy at build time — see the
         # Dockerfile. Supplying it only under `environment` would leave the
         # image carrying the default origin and the policy blocking the real one.
+        NEXT_PUBLIC_PRO_URL: ${NEXT_PUBLIC_PRO_URL:-http://localhost:3102}
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
         NEXT_PUBLIC_MEDIA_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
         # The support channels (module 9). Read at build time because the pages
@@ -284,6 +290,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
+      NEXT_PUBLIC_PRO_URL: ${NEXT_PUBLIC_PRO_URL:-http://localhost:3102}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3101}
       NEXT_PUBLIC_MEDIA_URL: ${S3_PUBLIC_URL:-http://localhost:9002}
       # Where the *server* reaches the API, which is not where the browser does.

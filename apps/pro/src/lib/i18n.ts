@@ -101,6 +101,7 @@ const fr = {
   'status.ACTIVE': 'En ligne',
   'status.PAUSED': 'En pause',
   'status.DELISTED': 'Retirée',
+  'experiences.withdrawn': 'Annonces retirées',
 
   'newExperience.title': 'Nouvelle expérience',
   'newExperience.category': 'Catégorie',
@@ -122,12 +123,20 @@ const fr = {
   'wizard.tabs.media': 'Photos',
   'wizard.tabs.availability': 'Disponibilités',
 
+  'wizard.readOnly.IN_REVIEW': 'La fiche est en relecture.',
+  'wizard.withdraw': 'Retirer de la relecture',
+  'wizard.restore': 'Rouvrir',
+  'pricing.edit': 'Modifier le tarif',
+  'pricing.delete': 'Supprimer',
+  'pricing.confirm': 'Supprimer ce tarif ?',
+  'pricing.cancel': 'Annuler',
+  'pricing.private': 'Privé (groupe)',
   'wizard.readOnly.ACTIVE':
     'Cette expérience est en ligne : mettez-la d’abord en pause pour modifier ses informations et son contenu.',
   'wizard.readOnly.PAUSED':
     '« Modifier la fiche » la repasse en brouillon. Elle devra être vérifiée à nouveau avant de revenir en vente.',
   'wizard.readOnly.DELISTED':
-    'Cette expérience a été retirée de la vente. Contactez l’équipe pour la faire rouvrir.',
+    'Cette expérience a été retirée de la vente. Rouvrez la fiche pour la corriger puis soumettez-la de nouveau.',
   'wizard.save': 'Enregistrer',
   'wizard.submit': 'Soumettre pour vérification',
   'wizard.pause': 'Mettre en pause',
@@ -140,7 +149,7 @@ const fr = {
   'readiness.NO_PRICING': 'Un tarif (onglet Tarification)',
   'readiness.NO_DEPARTURE': 'Un départ à venir (onglet Disponibilités)',
   'readiness.NO_GUIDE_LICENCE': 'Une licence de guide valide auprès de votre dossier opérateur',
-  'readiness.NOT_ENOUGH_PHOTOS': 'Au moins cinq photos approuvées (onglet Photos)',
+  'readiness.NOT_ENOUGH_PHOTOS': 'Au moins cinq photos en attente ou approuvées (onglet Photos)',
   'readiness.NO_PORTRAIT_PHOTO': 'Au moins une photo au format portrait (onglet Photos)',
   'readiness.NOT_ENOUGH_LANDSCAPE_PHOTOS': 'Au moins deux photos au format paysage (onglet Photos)',
 
@@ -447,6 +456,7 @@ const ar: Record<TranslationKey, string> = {
   'status.ACTIVE': 'منشورة',
   'status.PAUSED': 'متوقفة مؤقتاً',
   'status.DELISTED': 'مسحوبة',
+  'experiences.withdrawn': 'العروض المسحوبة',
 
   'newExperience.title': 'تجربة جديدة',
   'newExperience.category': 'الفئة',
@@ -467,10 +477,18 @@ const ar: Record<TranslationKey, string> = {
   'wizard.tabs.media': 'الصور',
   'wizard.tabs.availability': 'المواعيد',
 
+  'wizard.readOnly.IN_REVIEW': 'التجربة قيد المراجعة.',
+  'wizard.withdraw': 'سحب من المراجعة',
+  'wizard.restore': 'إعادة فتح',
+  'pricing.edit': 'تعديل السعر',
+  'pricing.delete': 'حذف',
+  'pricing.confirm': 'حذف هذا السعر؟',
+  'pricing.cancel': 'إلغاء',
+  'pricing.private': 'خاص (مجموعة)',
   'wizard.readOnly.ACTIVE': 'هذه التجربة منشورة: أوقفها مؤقتاً أولاً لتعديل معلوماتها ومحتواها.',
   'wizard.readOnly.PAUSED':
     '«تعديل التجربة» يعيدها إلى مسودة. يجب مراجعتها من جديد قبل عودتها إلى البيع.',
-  'wizard.readOnly.DELISTED': 'سُحبت هذه التجربة من البيع. تواصل مع الفريق لإعادة فتحها.',
+  'wizard.readOnly.DELISTED': 'سُحبت هذه التجربة من البيع. أعد فتحها لتصحيحها وإرسالها للمراجعة.',
   'wizard.save': 'حفظ',
   'wizard.submit': 'إرسال للمراجعة',
   'wizard.pause': 'إيقاف مؤقت',
@@ -483,7 +501,7 @@ const ar: Record<TranslationKey, string> = {
   'readiness.NO_PRICING': 'تسعيرة واحدة على الأقل (تبويب التسعير)',
   'readiness.NO_DEPARTURE': 'موعد انطلاق قادم واحد على الأقل (تبويب المواعيد)',
   'readiness.NO_GUIDE_LICENCE': 'رخصة مرشد سارية في ملفك',
-  'readiness.NOT_ENOUGH_PHOTOS': 'خمس صور معتمدة على الأقل (تبويب الصور)',
+  'readiness.NOT_ENOUGH_PHOTOS': 'خمس صور قيد المراجعة أو معتمدة على الأقل (تبويب الصور)',
   'readiness.NO_PORTRAIT_PHOTO': 'صورة واحدة على الأقل بصيغة عمودية (تبويب الصور)',
   'readiness.NOT_ENOUGH_LANDSCAPE_PHOTOS': 'صورتان على الأقل بصيغة أفقية (تبويب الصور)',
 

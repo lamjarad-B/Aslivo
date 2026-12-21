@@ -191,6 +191,7 @@ function BookingPanel({
   onCancel: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [method, setMethod] = useState<PaymentMethod>('HOTEL_FOLIO');
   const [guaranteeKind, setGuaranteeKind] = useState<GuaranteeKind>('CARD_IMPRINT');
 
@@ -232,7 +233,7 @@ function BookingPanel({
           // Generated here, so a receptionist whose connection drops mid-booking
           // and presses again does not sell the departure twice — the second one
           // would be discovered at the meeting point.
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey,
         },
       }),
     onSuccess: (created) => {

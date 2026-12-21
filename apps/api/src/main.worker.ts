@@ -1,3 +1,4 @@
+import { safeErrorMessage, safeErrorStack } from './common/database-error';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Queue, Worker, type Job } from 'bullmq';
@@ -50,22 +51,30 @@ async function bootstrap(): Promise<void> {
     : new NoopAlertSink();
 
   process.on('uncaughtException', (error: Error) => {
-    logger.fatal({ err: error.stack }, 'Uncaught exception');
-    void alerts.report({
-      severity: 'FATAL',
-      title: `Worker — exception non capturée : ${error.name}`,
-      detail: error.message,
-    });
+    logger.fatal({ err: safeErrorStack(error) }, 'Uncaught exception');
+    const stop = setTimeout(() => process.exit(1), 3000);
+    stop.unref();
+    void alerts
+      .report({
+        severity: 'FATAL',
+        title: `Worker — exception non capturée : ${error.name}`,
+        detail: safeErrorMessage(error),
+      })
+      .finally(() => process.exit(1));
   });
 
   process.on('unhandledRejection', (reason: unknown) => {
     const error = reason instanceof Error ? reason : new Error(String(reason));
-    logger.fatal({ err: error.stack }, 'Unhandled promise rejection');
-    void alerts.report({
-      severity: 'FATAL',
-      title: `Worker — rejet non traité : ${error.name}`,
-      detail: error.message,
-    });
+    logger.fatal({ err: safeErrorStack(error) }, 'Unhandled promise rejection');
+    const stop = setTimeout(() => process.exit(1), 3000);
+    stop.unref();
+    void alerts
+      .report({
+        severity: 'FATAL',
+        title: `Worker — rejet non traité : ${error.name}`,
+        detail: safeErrorMessage(error),
+      })
+      .finally(() => process.exit(1));
   });
 
   // A standalone Nest context: dependency injection and lifecycle without an
@@ -95,7 +104,7 @@ async function bootstrap(): Promise<void> {
   const handlers: Record<string, (job: Job) => Promise<unknown>> = {
     [JOB_NAMES.releaseExpiredHolds]: () => holdReaper.run(),
     [JOB_NAMES.complianceSweep]: () => compliance.run(),
-    [JOB_NAMES.departureReminders]: () => reminders.run(),
+    [JOB_NAMES.departureReminders]: () => Promise.all([reminders.run(), voucherDelivery.recover()]),
     [JOB_NAMES.prearrivalMessages]: () => prearrival.sendDue(),
     // Deleting personal data is not something to run only when somebody
     // remembers to.
@@ -161,7 +170,7 @@ async function bootstrap(): Promise<void> {
           jobId: job?.id,
           name: job?.name,
           attempt: job?.attemptsMade,
-          err: error.message,
+          err: safeErrorMessage(error),
         },
         'job failed',
       );
@@ -178,7 +187,7 @@ async function bootstrap(): Promise<void> {
           // Grouped by queue and job name, never by job id: a failing
           // dependency produces one alert rather than one per job.
           title: `Job abandonné : ${queueName}/${job.name}`,
-          detail: error.message,
+          detail: safeErrorMessage(error),
           context: { attempts: job.attemptsMade },
         });
       }
@@ -247,6 +256,6 @@ async function installSchedules(
 }
 
 bootstrap().catch((error: unknown) => {
-  console.error('Worker failed to start:', error instanceof Error ? error.message : error);
+  console.error('Worker failed to start:', safeErrorMessage(error));
   process.exit(1);
 });

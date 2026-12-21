@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DOCUMENT_MIME_TYPES } from '@aslivo/contracts';
-import { OBJECT_STORAGE, type ObjectStorage } from '@aslivo/integrations';
+import { OBJECT_STORAGE, imageContentType, type ObjectStorage } from '@aslivo/integrations';
 import { ApiException } from '../common';
 
 /**
@@ -86,6 +86,12 @@ export class DocumentStorageService {
     const body = await this.storage.get(key, MAX_DOCUMENT_BYTES);
     if (!body) throw new ApiException('VALIDATION_FAILED', 'Document illisible');
 
+    const detected =
+      body.subarray(0, 5).toString('ascii') === '%PDF-'
+        ? 'application/pdf'
+        : imageContentType(body);
+    if (!detected || stored.contentType !== detected)
+      throw new ApiException('VALIDATION_FAILED', 'Format de fichier incohérent');
     const sha256 = createHash('sha256').update(body).digest('hex');
 
     this.logger.log({ operatorId, key, size: stored.size }, 'Compliance document fingerprinted');

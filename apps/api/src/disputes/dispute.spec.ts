@@ -23,7 +23,14 @@ const BOOKING_ID = 'b0000000-0000-0000-0000-000000000003';
 const ADMIN_ID = 'ad000000-0000-0000-0000-000000000004';
 
 /** A 1000 MAD booking at the 22 % concierge rate. */
-const BOOKING = { grossAmountCents: 100_000, commissionCents: 22_000, operatorId: OPERATOR_ID };
+const BOOKING = {
+  remaining: 100_000,
+  discount: 0,
+  funded: 0,
+  grossAmountCents: 100_000,
+  commissionCents: 22_000,
+  operatorId: OPERATOR_ID,
+};
 
 function fakeDb(disputeStatus = 'IN_REVIEW', updatedRows = 1) {
   const executed: unknown[] = [];
@@ -242,7 +249,7 @@ describe('resolving a dispute', () => {
       ADMIN_ID,
     );
 
-    expect(executed).toHaveLength(1);
-    expect(JSON.stringify(executed[0])).toContain('DISPUTE_RESOLVED');
+    expect(executed).toHaveLength(2);
+    expect(JSON.stringify(executed[1])).toContain('DISPUTE_RESOLVED');
   });
 });

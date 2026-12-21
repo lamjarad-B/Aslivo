@@ -59,6 +59,8 @@ export class CancellationService {
       operator_id: string;
       slot_id: string;
       pax: number;
+      late_move: boolean;
+      remaining: string;
       gross_amount_cents: number;
       commission_cents: number;
       discount_cents: number;
@@ -68,7 +70,7 @@ export class CancellationService {
       provider_ref: string | null;
     }>(sql`
       SELECT b.id, b.status::text AS status, b.operator_id, b.slot_id,
-             (b.pax_adult + b.pax_child) AS pax,
+             coalesce((b.price_breakdown->>'reservedSeats')::int,(SELECT max(pax) FROM capacity_holds WHERE booking_id=b.id),b.pax_adult+b.pax_child) AS pax,b.late_move,(SELECT remaining FROM booking_payments WHERE booking_id=b.id) AS remaining,
              b.gross_amount_cents, b.commission_cents,
              coalesce((b.price_breakdown ->> 'discountCents')::int, 0) AS discount_cents,
              s.starts_at, e.cancellation_hours,
@@ -109,7 +111,7 @@ export class CancellationService {
     const outcome = evaluateCancellation(
       {
         status: normaliseStatus(booking.status),
-        grossAmountCents: Number(booking.gross_amount_cents) - Number(booking.discount_cents),
+        grossAmountCents: Number(booking.remaining),
         startsAt: new Date(booking.starts_at),
         policy: { freeUntilHoursBefore: Number(booking.cancellation_hours) },
       },
@@ -126,14 +128,14 @@ export class CancellationService {
     // took the lock, and the loser's refund was already paid when it was told
     // "conflict". It also went to whichever simulator happened to be injected
     // rather than to the company that took the money.
-    const refunded = outcome.refundCents > 0 && booking.payment_id ? outcome.refundCents : 0;
+    const refunded = booking.late_move ? 0 : outcome.refundCents;
     let refundId: string | null = null;
 
     const seatsReleased = await this.db.transaction(async (tx) => {
       // Re-read under the row lock. Two tabs, or a traveller and a support
       // agent, must not both cancel.
       const current = await tx.execute<{ status: string }>(sql`
-        SELECT status::text AS status FROM bookings WHERE id = ${booking.id} FOR UPDATE
+        SELECT status::text AS status FROM bookings WHERE id = ${booking.id} AND slot_id=${booking.slot_id} FOR UPDATE
       `);
 
       if (current[0]?.status !== booking.status) {
@@ -180,6 +182,18 @@ export class CancellationService {
         // sale is: a refund recorded apart from the cancellation it belongs to
         // is a pair that can come apart, and the ledger half can never be
         // repaired.
+      } else if (refunded > 0) {
+        await this.refunds.manualWithin(tx, {
+          bookingId: booking.id,
+          amountCents: refunded,
+          reason: 'Annulation au comptoir',
+          idempotencyKey: `cancel:${booking.id}`,
+        });
+      }
+      if (
+        refunded > 0 ||
+        (booking.discount_cents > 0 && booking.discount_cents === booking.gross_amount_cents)
+      ) {
         await this.settlement.refundWithin(tx, {
           orderId: input.orderId,
           bookingId: booking.id,
@@ -207,7 +221,7 @@ export class CancellationService {
         WHERE o.id = ${input.orderId}
       `);
 
-      return released.length;
+      return released.length * Number(booking.pax);
     });
 
     // A refusal here does not undo the cancellation: the refund stays owed and
@@ -215,7 +229,12 @@ export class CancellationService {
     const [execution] = refundId ? await this.refunds.executeNow([refundId]) : [];
 
     this.logger.log(
-      { bookingId: booking.id, refundCents: refunded, free: outcome.free, actorType },
+      {
+        bookingId: booking.id,
+        refundCents: refunded,
+        free: outcome.free && !booking.late_move,
+        actorType,
+      },
       actorType === 'ADMIN'
         ? 'Booking cancelled by an administrator'
         : 'Booking cancelled by the traveller',
@@ -225,8 +244,8 @@ export class CancellationService {
       bookingId: booking.id,
       status: 'CANCELLED',
       refundCents: refunded,
-      refundPending: execution ? !execution.executed : false,
-      free: outcome.free,
+      refundPending: execution ? !execution.executed : refunded > 0,
+      free: outcome.free && !booking.late_move,
       seatsReleased,
     };
   }

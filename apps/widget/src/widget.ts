@@ -77,7 +77,7 @@ const COPY: Record<Locale, Copy> = {
     loading: 'Chargement…',
     empty: 'Rien de disponible pour le moment.',
     error: 'Le widget n’a pas pu se charger.',
-    from: 'à partir de',
+    from: 'Pour 2 personnes',
     book: 'Réserver',
     poweredBy: 'Réservation via Aslivo',
     seatsLeft: 'places',
@@ -89,7 +89,7 @@ const COPY: Record<Locale, Copy> = {
     loading: 'Loading…',
     empty: 'Nothing available right now.',
     error: 'The widget could not load.',
-    from: 'from',
+    from: 'For 2 people',
     book: 'Book',
     poweredBy: 'Booking by Aslivo',
     seatsLeft: 'seats',
@@ -101,7 +101,7 @@ const COPY: Record<Locale, Copy> = {
     loading: 'Cargando…',
     empty: 'Nada disponible por ahora.',
     error: 'El widget no se pudo cargar.',
-    from: 'desde',
+    from: 'Para 2 personas',
     book: 'Reservar',
     poweredBy: 'Reserva con Aslivo',
     seatsLeft: 'plazas',
@@ -116,7 +116,7 @@ function money(cents: number, locale: Locale): string {
   return new Intl.NumberFormat(LOCALE_TAG[locale], {
     style: 'currency',
     currency: 'MAD',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(cents / 100);
 }
 

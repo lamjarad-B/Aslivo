@@ -18,6 +18,7 @@
  */
 
 import postgres from 'postgres';
+import { sealTotp } from '../packages/integrations/dist/totp-storage.js';
 import { loadLocalEnv } from './lib/local-env.mjs';
 
 const { env, databaseUrl: url } = loadLocalEnv();
@@ -78,7 +79,7 @@ async function main() {
   const [created] = await sql`
     INSERT INTO admin_users (email, password_hash, full_name, role, totp_secret,
                              totp_confirmed_at, status)
-    VALUES (${email}, ${passwordHash}, ${fullName}, ${role}, ${totpSecret}, now(), 'ACTIVE')
+    VALUES (${email}, ${passwordHash}, ${fullName}, ${role}, ${sealTotp(totpSecret, email, process.env.TOTP_ENCRYPTION_KEY ?? env.TOTP_ENCRYPTION_KEY)}, now(), 'ACTIVE')
     RETURNING id
   `;
 

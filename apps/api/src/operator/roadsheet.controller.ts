@@ -1,3 +1,4 @@
+import { RateLimitService } from '../auth/rate-limit.service';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
@@ -48,6 +49,7 @@ export class RoadsheetController {
   constructor(
     @Inject(DATABASE) private readonly db: Db,
     private readonly vouchers: VoucherService,
+    private readonly rateLimit: RateLimitService,
     private readonly departures: DepartureCancellationService,
   ) {}
 
@@ -100,7 +102,9 @@ export class RoadsheetController {
         // A resident rate is granted on a declaration and checked against a
         // document at the meeting point (EF-108) — and nothing told the guide
         // which passengers to ask, which left that rule nowhere to be applied.
-        audience: sql<string | null>`${bookings.priceBreakdown} ->> 'audience'`,
+        audience: sql<
+          string | null
+        >`coalesce(${bookings.priceBreakdown} #>> '{quote,audience}',${bookings.priceBreakdown}->>'audience')`,
       })
       .from(availabilitySlots)
       .innerJoin(experiences, eq(experiences.id, availabilitySlots.experienceId))
@@ -140,7 +144,9 @@ export class RoadsheetController {
     @Principal() principal: AccessTokenClaims,
     @Body(new ZodValidationPipe(scanRequestSchema)) body: ScanRequest,
   ) {
+    await this.rateLimit.consume('scan', principal.sub, { limit: 15, windowSeconds: 3600 });
     const result = await this.vouchers.scan({
+      reference: body.reference,
       code: body.code,
       method: body.method,
       scannedBy: principal.sub,
@@ -150,6 +156,7 @@ export class RoadsheetController {
     // A refused scan is an answer, not an error. The guide needs to read why on
     // the screen they are already looking at, and an HTTP error status would
     // have the client render a failure banner instead.
+    if (result.accepted) await this.rateLimit.refund('scan', principal.sub);
     return result;
   }
 
@@ -176,6 +183,7 @@ export class RoadsheetController {
             // was executed, and reversing that would take back a payout the
             // operator has already earned.
             eq(bookings.status, 'CONFIRMED'),
+            sql`EXISTS(SELECT 1 FROM availability_slots s WHERE s.id=${bookings.slotId} AND s.starts_at<=now())`,
           ),
         )
         .returning({ id: bookings.id });

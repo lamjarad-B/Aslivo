@@ -135,6 +135,21 @@ describe.skipIf(!canRun)('rescheduling', () => {
     expect(await seatsOf(to)).toBe(2);
   });
 
+  it('moves a booking only once when two targets race', async () => {
+    const source = await slot(8),
+      a = await slot(8),
+      b = await slot(8);
+    const id = await booking(source, 2);
+    await booking(source, 1);
+    const results = await Promise.all(
+      [a, b].map((toSlotId) =>
+        repository.moveBooking({ bookingId: id, fromSlotId: source, toSlotId, pax: 2 }),
+      ),
+    );
+    expect(results.filter((result) => result.moved)).toHaveLength(1);
+    expect(await seatsOf(source)).toBe(1);
+    expect((await seatsOf(a)) + (await seatsOf(b))).toBe(2);
+  });
   it('records the move against the booking', async () => {
     // The limit is "once", counted rather than inferred: deriving it from the
     // event history would make it depend on which events happened to be written.

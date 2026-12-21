@@ -56,6 +56,7 @@ export class CheckoutController {
     const basket = await this.pricing.price({
       lines: body.lines,
       isResident: body.isResident,
+      language: body.language,
       ...(body.promoCode ? { promoCode: body.promoCode } : {}),
     });
 

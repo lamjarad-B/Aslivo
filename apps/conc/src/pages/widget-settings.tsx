@@ -1,3 +1,4 @@
+import { currentRole } from '@/lib/api';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SIENNE } from '@aslivo/brand';
@@ -123,125 +124,129 @@ export function WidgetSettingsPage() {
         </button>
       </div>
 
-      <form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
-        <div className="panel">
-          <h2>Activation</h2>
-          <label className="choice">
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />
-            Widget activé
-          </label>
-        </div>
-
-        <div className="panel">
-          <h2>Domaines autorisés</h2>
-          <p className="muted prose">
-            Adresse exacte, avec https:// et sans joker : *.riad.ma inclut le prochain sous-domaine
-            que votre hébergeur donnera à un autre client.
-          </p>
-
-          {origins.length === 0 ? (
-            <p>Aucun domaine déclaré.</p>
-          ) : (
-            <ul className="rows">
-              {origins.map((origin) => (
-                <li key={origin}>
-                  <span className="cell-main">{origin}</span>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setOrigins(origins.filter((candidate) => candidate !== origin))}
-                  >
-                    Retirer
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="toolbar">
-            <div className="field grow">
-              <label htmlFor="newOrigin">Ajouter un domaine</label>
+      <fieldset disabled={currentRole() !== 'MANAGER'}>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.mutate();
+          }}
+        >
+          <div className="panel">
+            <h2>Activation</h2>
+            <label className="choice">
               <input
-                id="newOrigin"
-                value={newOrigin}
-                onChange={(event) => setNewOrigin(event.target.value)}
-                placeholder="https://www.monriad.ma"
+                type="checkbox"
+                checked={enabled}
+                onChange={(event) => setEnabled(event.target.checked)}
               />
-            </div>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                const trimmed = newOrigin.trim();
-                if (trimmed && !origins.includes(trimmed) && origins.length < 10) {
-                  setOrigins([...origins, trimmed]);
-                  setNewOrigin('');
-                }
-              }}
-            >
-              Ajouter
-            </button>
+              Widget activé
+            </label>
           </div>
-        </div>
 
-        <div className="panel">
-          <h2>Apparence</h2>
-          <div className="form-grid">
-            <div>
-              <label htmlFor="primaryColour">Couleur principale</label>
-              <input
-                id="primaryColour"
-                type="color"
-                value={primaryColour}
-                onChange={(event) => setPrimaryColour(event.target.value)}
-              />
-            </div>
+          <div className="panel">
+            <h2>Domaines autorisés</h2>
+            <p className="muted prose">
+              Adresse exacte, avec https:// et sans joker : *.riad.ma inclut le prochain
+              sous-domaine que votre hébergeur donnera à un autre client.
+            </p>
 
-            <div>
-              <label htmlFor="locale">Langue du widget</label>
-              <select
-                id="locale"
-                value={locale}
-                onChange={(event) => setLocale(event.target.value as 'fr' | 'en' | 'es')}
+            {origins.length === 0 ? (
+              <p>Aucun domaine déclaré.</p>
+            ) : (
+              <ul className="rows">
+                {origins.map((origin) => (
+                  <li key={origin}>
+                    <span className="cell-main">{origin}</span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() =>
+                        setOrigins(origins.filter((candidate) => candidate !== origin))
+                      }
+                    >
+                      Retirer
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="toolbar">
+              <div className="field grow">
+                <label htmlFor="newOrigin">Ajouter un domaine</label>
+                <input
+                  id="newOrigin"
+                  value={newOrigin}
+                  onChange={(event) => setNewOrigin(event.target.value)}
+                  placeholder="https://www.monriad.ma"
+                />
+              </div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  const trimmed = newOrigin.trim();
+                  if (trimmed && !origins.includes(trimmed) && origins.length < 10) {
+                    setOrigins([...origins, trimmed]);
+                    setNewOrigin('');
+                  }
+                }}
               >
-                <option value="fr">Français</option>
-                <option value="en">Anglais</option>
-                <option value="es">Espagnol</option>
-              </select>
-            </div>
-
-            <div className="wide">
-              <label htmlFor="logoUrl">Logo (adresse d’une image)</label>
-              <input
-                id="logoUrl"
-                value={logoUrl}
-                onChange={(event) => setLogoUrl(event.target.value)}
-                placeholder="https://www.monriad.ma/logo.png"
-              />
+                Ajouter
+              </button>
             </div>
           </div>
-        </div>
 
-        <button type="submit" disabled={save.isPending}>
-          {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
-        </button>
+          <div className="panel">
+            <h2>Apparence</h2>
+            <div className="form-grid">
+              <div>
+                <label htmlFor="primaryColour">Couleur principale</label>
+                <input
+                  id="primaryColour"
+                  type="color"
+                  value={primaryColour}
+                  onChange={(event) => setPrimaryColour(event.target.value)}
+                />
+              </div>
 
-        {feedback ? (
-          <p role="status" className={feedback.tone === 'error' ? 'error' : 'feedback-ok'}>
-            {feedback.message}
-          </p>
-        ) : null}
-      </form>
+              <div>
+                <label htmlFor="locale">Langue du widget</label>
+                <select
+                  id="locale"
+                  value={locale}
+                  onChange={(event) => setLocale(event.target.value as 'fr' | 'en' | 'es')}
+                >
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                  <option value="es">Espagnol</option>
+                </select>
+              </div>
+
+              <div className="wide">
+                <label htmlFor="logoUrl">Logo (adresse d’une image)</label>
+                <input
+                  id="logoUrl"
+                  value={logoUrl}
+                  onChange={(event) => setLogoUrl(event.target.value)}
+                  placeholder="https://www.monriad.ma/logo.png"
+                />
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
+
+          {feedback ? (
+            <p role="status" className={feedback.tone === 'error' ? 'error' : 'feedback-ok'}>
+              {feedback.message}
+            </p>
+          ) : null}
+        </form>
+      </fieldset>
     </section>
   );
 }

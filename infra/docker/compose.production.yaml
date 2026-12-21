@@ -27,6 +27,8 @@ services:
       - 'shared_buffers=512MB'
       - '-c'
       - 'log_min_duration_statement=500'
+      - '-c'
+      - 'log_parameter_max_length=0'
     deploy:
       resources:
         limits:
@@ -60,6 +62,7 @@ services:
     profiles: ['never']
 
   api:
+    ports: !override []
     restart: always
     environment:
       NODE_ENV: production
@@ -69,6 +72,8 @@ services:
       # therefore what the per-IP rate limits count. Too wide and the limits
       # count a header the caller writes, which is the same as having none.
       # Must be set, even to an empty value when nothing sits in front.
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?configure INTERNAL_API_TOKEN}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?configure TOTP_ENCRYPTION_KEY}
       API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES?set the addresses of the reverse proxies in production}
     deploy:
       replicas: 2
@@ -92,6 +97,14 @@ services:
     logging: *logging
 
   web:
+    build:
+      args:
+        CHECK_PUBLIC_URLS: '1'
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:?configure NEXT_PUBLIC_SITE_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?configure NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_PRO_URL: ${NEXT_PUBLIC_PRO_URL:?configure NEXT_PUBLIC_PRO_URL}
+        NEXT_PUBLIC_MEDIA_URL: ${S3_PUBLIC_URL:?configure S3_PUBLIC_URL}
+    ports: !override []
     restart: always
     environment:
       NODE_ENV: production

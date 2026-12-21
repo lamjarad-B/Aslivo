@@ -38,6 +38,8 @@ export interface PayoutBatchLine {
   operatorName: string;
   grossCents: number;
   commissionCents: number;
+  cashOffsetCents: number;
+  refundOffsetCents: number;
   netCents: number;
   status: string;
 }
@@ -48,7 +50,9 @@ interface PayableRow extends Record<string, unknown> {
   gross_amount_cents: number;
   commission_cents: number;
   operator_amount_cents: number;
-  executed_at: Date | null;
+  cash_offset: string;
+  refund_offset: string;
+  executed_at: string | null;
   status: string;
   has_open_dispute: boolean;
 }
@@ -119,11 +123,13 @@ export class PayoutBatchService {
       operator_name: string;
       gross_cents: string;
       commission_cents: string;
+      cash_offset_cents: string;
+      refund_offset_cents: string;
       net_cents: string;
       status: string;
     }>(sql`
       SELECT p.id, p.operator_id, o.legal_name AS operator_name,
-             p.gross_cents::text, p.commission_cents::text, p.net_cents::text, p.status::text
+             p.gross_cents::text, p.commission_cents::text, p.cash_offset_cents::text,p.refund_offset_cents::text,p.net_cents::text, p.status::text
       FROM payouts p
       JOIN operators o ON o.id = p.operator_id
       WHERE p.batch_id = ${batchId}
@@ -147,6 +153,8 @@ export class PayoutBatchService {
         operatorName: line.operator_name,
         grossCents: Number(line.gross_cents),
         commissionCents: Number(line.commission_cents),
+        cashOffsetCents: Number(line.cash_offset_cents),
+        refundOffsetCents: Number(line.refund_offset_cents),
         netCents: Number(line.net_cents),
         status: line.status,
       })),
@@ -163,28 +171,7 @@ export class PayoutBatchService {
     periodEnd: string,
   ): Promise<PayoutBatchSummary> {
     const rows = await this.db.execute<PayableRow>(sql`
-      SELECT b.id AS booking_id, b.operator_id,
-             b.gross_amount_cents, b.commission_cents, b.operator_amount_cents,
-             b.executed_at, b.status::text AS status,
-             EXISTS (
-               SELECT 1 FROM disputes d
-               WHERE d.booking_id = b.id AND d.status NOT IN ('RESOLVED', 'CLOSED')
-             ) AS has_open_dispute
-      FROM bookings b
-      WHERE b.executed_at IS NOT NULL
-        AND (b.executed_at AT TIME ZONE 'Africa/Casablanca')::date
-              BETWEEN ${periodStart}::date AND ${periodEnd}::date
-        -- The same "not already released" guard as the single-operator preview,
-        -- generalised across every operator at once.
-        AND NOT EXISTS (
-          SELECT 1
-          FROM payouts p
-          JOIN payout_batches pb ON pb.id = p.batch_id
-          WHERE p.operator_id = b.operator_id
-            AND p.status = 'EXECUTED'
-            AND (b.executed_at AT TIME ZONE 'Africa/Casablanca')::date
-                  BETWEEN pb.period_start AND pb.period_end
-        )
+      SELECT * FROM payout_candidates WHERE (executed_at AT TIME ZONE 'Africa/Casablanca')::date <= ${periodEnd}::date ORDER BY operator_id, booking_id
     `);
 
     const byOperator = new Map<string, PayableRow[]>();
@@ -196,6 +183,9 @@ export class PayoutBatchService {
 
     const now = new Date();
     const lines: {
+      bookings: PayableRow[];
+      cash: number;
+      refund: number;
       operatorId: string;
       grossCents: number;
       commissionCents: number;
@@ -207,7 +197,7 @@ export class PayoutBatchService {
         candidateRows.map((row) => ({
           bookingId: row.booking_id,
           operatorAmountCents: Number(row.operator_amount_cents),
-          executedAt: row.executed_at,
+          executedAt: row.executed_at ? new Date(row.executed_at) : null,
           status: payoutCandidateStatus(row.status),
           hasOpenDispute: row.has_open_dispute,
         })),
@@ -220,6 +210,9 @@ export class PayoutBatchService {
       const eligibleRows = candidateRows.filter((row) => eligibleIds.has(row.booking_id));
 
       lines.push({
+        bookings: eligibleRows,
+        cash: eligibleRows.reduce((n, r) => n + Number(r.cash_offset), 0),
+        refund: eligibleRows.reduce((n, r) => n + Number(r.refund_offset), 0),
         operatorId,
         grossCents: eligibleRows.reduce((sum, row) => sum + Number(row.gross_amount_cents), 0),
         commissionCents: eligibleRows.reduce((sum, row) => sum + Number(row.commission_cents), 0),
@@ -252,12 +245,14 @@ export class PayoutBatchService {
       if (!batch) throw new Error('Payout batch insert returned no row');
 
       for (const line of lines) {
-        await tx.execute(sql`
+        const [payout] = await tx.execute<{ id: string }>(sql`
           INSERT INTO payouts (batch_id, operator_id, gross_cents, commission_cents,
                                 cash_offset_cents, refund_offset_cents, net_cents, status)
           VALUES (${batch.id}, ${line.operatorId}, ${line.grossCents}, ${line.commissionCents},
-                  0, 0, ${line.netCents}, 'PENDING')
+                  ${line.cash}, ${line.refund}, ${line.netCents}, 'PENDING') RETURNING id
         `);
+        await tx.execute(sql`INSERT INTO payout_bookings(payout_id,booking_id,net_cents)
+         SELECT ${payout!.id},booking_id,net FROM unnest(${sql.param(line.bookings.map((b) => b.booking_id))}::uuid[],${sql.param(line.bookings.map((b) => Number(b.operator_amount_cents)))}::bigint[]) AS v(booking_id,net)`);
       }
 
       await tx.execute(sql`
@@ -302,6 +297,20 @@ export class PayoutBatchService {
         throw ApiException.conflict('Ce lot a déjà été exécuté ou n’est plus modifiable.');
       }
 
+      // Recheck membership after acquiring booking locks in a stable order.
+      await tx.execute(
+        sql`SELECT b.id FROM bookings b JOIN payout_bookings m ON m.booking_id=b.id JOIN payouts p ON p.id=m.payout_id WHERE p.batch_id=${batchId} ORDER BY b.id FOR UPDATE OF b`,
+      );
+      const invalid = await tx.execute(sql`SELECT p.id FROM payouts p
+        LEFT JOIN payout_bookings m ON p.id=m.payout_id
+        LEFT JOIN payout_candidates c ON c.booking_id=m.booking_id
+        WHERE p.batch_id=${batchId} AND (c.booking_id IS NULL OR c.status<>'EXECUTED'
+          OR c.has_open_dispute OR c.operator_amount_cents<>m.net_cents) LIMIT 1`);
+      if (invalid.length)
+        throw ApiException.conflict('Lot obsolète ou déjà réglé. Recréez le lot.');
+      await tx.execute(
+        sql`UPDATE payout_bookings m SET settled=true FROM payouts p WHERE p.id=m.payout_id AND p.batch_id=${batchId}`,
+      );
       const lines = await tx.execute<{ id: string; operator_id: string; net_cents: string }>(sql`
         SELECT id, operator_id, net_cents::text FROM payouts
         WHERE batch_id = ${batchId} AND status = 'PENDING'

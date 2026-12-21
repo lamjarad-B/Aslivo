@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { headers } from 'next/headers';
 
 /**
@@ -18,11 +19,6 @@ export async function visitorIp(): Promise<string | undefined> {
   // The left-most entry is the original client; the rest are proxies. Which of
   // them is trustworthy is the deployment's business, not this function's —
   // here it is only forwarded, and the API decides what it believes.
-  const forwarded = incoming.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
-  }
-
-  return incoming.get('x-real-ip') ?? undefined;
+  const ip = incoming.get('x-real-ip')?.trim();
+  return ip && isIP(ip) ? ip : undefined;
 }

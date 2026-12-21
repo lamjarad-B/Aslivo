@@ -1,3 +1,4 @@
+import { currentRole } from '@/lib/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
 import { ListState } from '@/components/list-state';
@@ -123,29 +124,31 @@ export function CurrenciesPage() {
                       {(Number(rate.referenceRate) * (1 + rate.marginBps / 10_000)).toFixed(4)}
                     </td>
                     <td>
-                      <div className="actions">
-                        {/*
+                      {currentRole() === 'ADMIN' && (
+                        <div className="actions">
+                          {/*
                           Confirming a rate that has not changed is a real act: it
                           is what keeps it out of the staleness window, and it is
                           the most common thing anybody will do on this page.
                         */}
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={save.isPending}
-                          onClick={() => save.mutate(rate)}
-                        >
-                          Confirmer
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={save.isPending}
-                          onClick={() => save.mutate({ ...rate, enabled: !rate.enabled })}
-                        >
-                          {rate.enabled ? 'Désactiver' : 'Réactiver'}
-                        </button>
-                      </div>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={save.isPending}
+                            onClick={() => save.mutate(rate)}
+                          >
+                            Confirmer
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={save.isPending}
+                            onClick={() => save.mutate({ ...rate, enabled: !rate.enabled })}
+                          >
+                            {rate.enabled ? 'Désactiver' : 'Réactiver'}
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -155,11 +158,13 @@ export function CurrenciesPage() {
         </div>
       ) : null}
 
-      <RateForm
-        onSubmit={(rate) => save.mutate(rate)}
-        pending={save.isPending}
-        existing={rates.data ?? []}
-      />
+      {currentRole() === 'ADMIN' && (
+        <RateForm
+          onSubmit={(rate) => save.mutate(rate)}
+          pending={save.isPending}
+          existing={rates.data ?? []}
+        />
+      )}
     </section>
   );
 }

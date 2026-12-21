@@ -1,3 +1,4 @@
+import { openTotp } from '@aslivo/integrations';
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, HttpCode, Inject, Post, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -68,6 +69,7 @@ export class AdminAuthController {
   ): Promise<{ challengeToken: string; expiresInSeconds: number }> {
     await this.rateLimit.consume('admin-login', clientIp, RATE_LIMITS.adminLogin);
 
+    await this.rateLimit.consume('admin-email', body.email.toLowerCase(), RATE_LIMITS.adminLogin);
     const [account] = await this.db
       .select({
         id: adminUsers.id,
@@ -100,6 +102,8 @@ export class AdminAuthController {
     // The challenge is a random opaque value, not a token carrying claims. It
     // proves one thing — that the password step succeeded for this account —
     // and it is consumed on use.
+    await this.rateLimit.refund('admin-email', body.email.toLowerCase());
+    await this.rateLimit.refund('admin-login', clientIp);
     const challengeToken = randomUUID();
 
     await this.redis.set(
@@ -134,24 +138,37 @@ export class AdminAuthController {
     const challenge = JSON.parse(raw) as { sub: string; role: string };
 
     const [account] = await this.db
-      .select({ totpSecret: adminUsers.totpSecret, status: adminUsers.status })
+      .select({
+        email: adminUsers.email,
+        role: adminUsers.role,
+        totpSecret: adminUsers.totpSecret,
+        status: adminUsers.status,
+      })
       .from(adminUsers)
       .where(eq(adminUsers.id, challenge.sub))
       .limit(1);
 
     if (!account?.totpSecret || account.status !== 'ACTIVE') throw ApiException.unauthorized();
 
-    if (!this.totp.verify(body.code, account.totpSecret)) {
+    await this.rateLimit.consume('admin-totp', challenge.sub, RATE_LIMITS.adminLogin);
+    if (
+      !this.totp.verify(
+        body.code,
+        openTotp(account.totpSecret, account.email, process.env['TOTP_ENCRYPTION_KEY']),
+      )
+    ) {
       // The challenge was already consumed above, so a wrong code costs the
       // whole password step again. That is the intent: brute-forcing six digits
       // must not be possible against one surviving challenge.
       throw ApiException.unauthorized();
     }
 
+    await this.rateLimit.refund('admin-totp', challenge.sub);
+    await this.rateLimit.refund('admin-login', clientIp);
     const session = await this.tokens.issue({
       sub: challenge.sub,
       typ: 'ADMIN',
-      role: challenge.role as 'ADMIN' | 'OPS' | 'CONTENT' | 'SUPPORT',
+      role: account.role,
       ver: 0,
     });
 
@@ -167,7 +184,7 @@ export class AdminAuthController {
     return {
       accessToken: session.accessToken,
       expiresInSeconds: session.expiresInSeconds,
-      role: challenge.role,
+      role: account.role,
     };
   }
 

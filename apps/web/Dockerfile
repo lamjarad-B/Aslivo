@@ -48,6 +48,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # names the API origin the browser is allowed to reach, so a value supplied only
 # at runtime would bake the default into the image and the policy would block
 # every call the deployment actually makes.
+ARG NEXT_PUBLIC_SITE_URL=http://localhost:3100
+ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+ARG NEXT_PUBLIC_PRO_URL
+ENV NEXT_PUBLIC_PRO_URL=${NEXT_PUBLIC_PRO_URL}
 ARG NEXT_PUBLIC_API_URL=http://localhost:3001
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
 
@@ -72,6 +76,8 @@ ARG NEXT_PUBLIC_SUPPORT_PHONE=
 ENV NEXT_PUBLIC_SUPPORT_PHONE=${NEXT_PUBLIC_SUPPORT_PHONE}
 ARG NEXT_PUBLIC_SUPPORT_EMAIL=
 ENV NEXT_PUBLIC_SUPPORT_EMAIL=${NEXT_PUBLIC_SUPPORT_EMAIL}
+ARG CHECK_PUBLIC_URLS=0
+RUN if [ "$CHECK_PUBLIC_URLS" = "1" ]; then node -e "for(const k of ['NEXT_PUBLIC_SITE_URL','NEXT_PUBLIC_API_URL','NEXT_PUBLIC_MEDIA_URL','NEXT_PUBLIC_PRO_URL']){const u=new URL(process.env[k]);if(u.protocol!=='https:'||['localhost','127.0.0.1','[::1]','0.0.0.0'].includes(u.hostname))throw Error(k)}"; fi
 RUN pnpm turbo run build --filter=@aslivo/web
 
 # -----------------------------------------------------------------------------

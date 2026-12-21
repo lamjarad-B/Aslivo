@@ -1,3 +1,4 @@
+import { currentRole, canOperate } from '@/lib/api';
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -121,10 +122,11 @@ export function HotelsPage() {
                       <code>/c/{hotel.accessSlug}</code>
                     </td>
                     <td>
-                      <div className="actions">
+                      <div className="actions" hidden={!canOperate()}>
                         <button
                           type="button"
                           className="secondary"
+                          hidden={currentRole() !== 'ADMIN'}
                           aria-expanded={editing === hotel.id}
                           onClick={() => {
                             setEditing(hotel.id);
@@ -137,7 +139,7 @@ export function HotelsPage() {
                           Facturation
                         </button>
 
-                        {hotel.status !== 'ACTIVE' ? (
+                        {!canOperate() ? null : hotel.status !== 'ACTIVE' ? (
                           <button
                             type="button"
                             disabled={setStatus.isPending}
@@ -197,7 +199,14 @@ export function HotelsPage() {
 
                           <button
                             type="button"
-                            disabled={setBilling.isPending}
+                            disabled={
+                              setBilling.isPending ||
+                              (billingModel === 'COMMISSION_REBATE' &&
+                                (!rebateRateBps.trim() ||
+                                  !Number.isInteger(Number(rebateRateBps)) ||
+                                  Number(rebateRateBps) < 0 ||
+                                  Number(rebateRateBps) > 10000))
+                            }
                             onClick={() =>
                               setBilling.mutate({
                                 id: hotel.id,

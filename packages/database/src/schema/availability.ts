@@ -70,6 +70,9 @@ export const availabilitySlots = pgTable(
     /** Declared as sold on another channel by the operator. */
     capacityExternal: integer('capacity_external').notNull().default(0),
 
+    /** Booking closes this many minutes before departure. */
+    cutoffMinutes: integer('cutoff_minutes').notNull().default(0),
+
     status: slotStatus('status').notNull().default('OPEN'),
     ...timestamps(),
   },

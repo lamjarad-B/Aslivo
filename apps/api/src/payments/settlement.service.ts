@@ -162,7 +162,7 @@ export class SettlementService {
                 LIMIT 1) AS hold_id
         FROM bookings b
         WHERE b.order_id = ${orderId} AND b.status = 'PENDING'
-        ORDER BY b.reference
+        ORDER BY b.slot_id
       `);
 
       const confirmed: string[] = [];
@@ -345,7 +345,26 @@ export class SettlementService {
       refundCents: number;
     },
   ): Promise<void> {
+    const [sale] = await tx.execute<{
+      discount: number;
+      funded: number;
+      hotel_id: string | null;
+      hotel_commission_cents: number;
+      cash: boolean;
+      remaining: string;
+    }>(sql`
+       SELECT coalesce((b.price_breakdown->>'discountCents')::int,0) discount,coalesce((b.price_breakdown->>'operatorDiscountCents')::int,0) funded,
+       o.hotel_id,b.hotel_commission_cents,o.payment_method='CASH_ONSITE' cash,bp.remaining FROM bookings b JOIN orders o ON o.id=b.order_id JOIN booking_payments bp ON bp.booking_id=b.id WHERE b.id=${input.bookingId}`);
     const entries = entriesForRefund({
+      discountCents: sale!.discount,
+      operatorDiscountCents: sale!.funded,
+      hotelId: sale!.hotel_id,
+      hotelRebateCents: sale!.hotel_commission_cents,
+      paidInCash: sale!.cash,
+      previousRefundCents: Math.max(
+        0,
+        input.grossAmountCents - sale!.discount - Number(sale!.remaining) - input.refundCents,
+      ),
       operatorId: input.operatorId,
       platformId: PLATFORM_ENTITY_ID,
       grossAmountCents: input.grossAmountCents,

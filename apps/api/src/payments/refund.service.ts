@@ -1,3 +1,5 @@
+import { safeErrorMessage } from '../common/database-error';
+import { ApiException } from '../common';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import type { TransactionScope } from '@aslivo/database';
@@ -64,9 +66,52 @@ export class RefundService {
    * Returns the refund id, or null when this exact decision was already taken —
    * a redelivered webhook, a replayed settlement.
    */
+  async manualWithin(
+    tx: TransactionScope,
+    refund: { bookingId: string; amountCents: number; reason: string; idempotencyKey: string },
+  ) {
+    if (refund.amountCents <= 0) return;
+    if (
+      (
+        await tx.execute(
+          sql`SELECT id FROM manual_refunds WHERE idempotency_key=${refund.idempotencyKey}`,
+        )
+      ).length
+    )
+      return;
+    await this.checkBalance(tx, refund.bookingId, refund.amountCents);
+    const [task] = await tx.execute(
+      sql`INSERT INTO manual_refunds(booking_id,amount_cents,reason,idempotency_key) VALUES(${refund.bookingId},${refund.amountCents},${refund.reason},${refund.idempotencyKey}) ON CONFLICT DO NOTHING RETURNING id`,
+    );
+    if (task && refund.reason !== 'dispute GOODWILL')
+      await this.credit(tx, refund.bookingId, refund.idempotencyKey, refund.amountCents);
+  }
+  private async checkBalance(tx: TransactionScope, id: string, amount: number) {
+    await tx.execute(sql`SELECT id FROM bookings WHERE id=${id} FOR UPDATE`);
+    const [row] = await tx.execute<{ remaining: string }>(
+      sql`SELECT remaining FROM booking_payments WHERE booking_id=${id}`,
+    );
+    if (!row || amount > Number(row.remaining))
+      throw ApiException.conflict('Le montant dépasse le solde remboursable.');
+  }
+  private async credit(tx: TransactionScope, id: string, key: string, amount: number) {
+    await tx.execute(sql`INSERT INTO credit_notes(invoice_id,refund_key,number,amount_cents,vat_cents)
+     SELECT i.id,${key},'AV-'||i.number||'-'||(1+(SELECT count(*) FROM credit_notes WHERE invoice_id=i.id)),
+     round((i.amount_cents-coalesce((SELECT sum(amount_cents) FROM credit_notes WHERE invoice_id=i.id),0))*ratio),round((coalesce(i.vat_cents,0)-coalesce((SELECT sum(vat_cents) FROM credit_notes WHERE invoice_id=i.id),0))*ratio)
+     FROM invoices i JOIN booking_payments bp ON bp.booking_id=i.booking_id
+     CROSS JOIN LATERAL (SELECT ${amount}::numeric/nullif(bp.remaining+${amount},0) AS ratio) q
+     WHERE i.booking_id=${id} ON CONFLICT DO NOTHING`);
+  }
   async scheduleWithin(tx: TransactionScope, refund: ScheduledRefund): Promise<string | null> {
     if (refund.amountCents <= 0) return null;
 
+    if (refund.bookingId) {
+      const [existing] = await tx.execute(
+        sql`SELECT id FROM refunds WHERE idempotency_key=${refund.idempotencyKey}`,
+      );
+      if (existing) return null;
+      await this.checkBalance(tx, refund.bookingId, refund.amountCents);
+    }
     const inserted = await tx.execute<{ id: string }>(sql`
       INSERT INTO refunds (payment_id, booking_id, amount_cents, reason, idempotency_key)
       VALUES (${refund.paymentId}, ${refund.bookingId}, ${refund.amountCents},
@@ -75,6 +120,8 @@ export class RefundService {
       RETURNING id
     `);
 
+    if (inserted[0] && refund.bookingId && refund.reason !== 'dispute GOODWILL')
+      await this.credit(tx, refund.bookingId, refund.idempotencyKey, refund.amountCents);
     return inserted[0]?.id ?? null;
   }
 
@@ -152,7 +199,7 @@ export class RefundService {
           const result = await provider.refund(refund.provider_ref, amountCents, refund.id);
           if (result.status !== 'REFUNDED') failure = 'refused by the provider';
         } catch (error) {
-          failure = error instanceof Error ? error.message : 'provider call failed';
+          failure = safeErrorMessage(error);
         }
       }
 

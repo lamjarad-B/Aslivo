@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiRequestError } from '@/lib/api';
@@ -6,6 +6,7 @@ import { useTranslate, type TranslationKey } from '@/lib/i18n';
 import { StatusBadge } from '@/pages/experiences';
 import {
   addPricingRule,
+  removePricingRule,
   addSlot,
   declareExternalBlock,
   generateAvailability,
@@ -67,7 +68,7 @@ export function ExperienceEditorPage() {
   }
 
   const current = experience.data;
-  const editable = current.status === 'DRAFT' || current.status === 'IN_REVIEW';
+  const editable = current.status === 'DRAFT';
 
   return (
     <section>
@@ -83,6 +84,7 @@ export function ExperienceEditorPage() {
         <StatusBadge status={current.status} />
       </header>
 
+      {current.reviewNote && <p role="status">{current.reviewNote}</p>}
       <ReadinessBanner experience={current} />
       <LifecycleActions experience={current} />
 
@@ -105,11 +107,16 @@ export function ExperienceEditorPage() {
         ))}
       </nav>
 
-      {tab === 'basics' ? <BasicsTab experience={current} editable={editable} /> : null}
-      {tab === 'content' ? <ContentTab experience={current} editable={editable} /> : null}
-      {tab === 'pricing' ? <PricingTab experience={current} /> : null}
-      {tab === 'media' ? <MediaTab experience={current} /> : null}
-      {tab === 'availability' ? <AvailabilityTab experience={current} /> : null}
+      <fieldset
+        disabled={current.status === 'IN_REVIEW'}
+        style={{ border: 0, padding: 0, minWidth: 0 }}
+      >
+        {tab === 'basics' ? <BasicsTab experience={current} editable={editable} /> : null}
+        {tab === 'content' ? <ContentTab experience={current} editable={editable} /> : null}
+        {tab === 'pricing' ? <PricingTab experience={current} /> : null}
+        {tab === 'media' ? <MediaTab experience={current} /> : null}
+        {tab === 'availability' ? <AvailabilityTab experience={current} /> : null}
+      </fieldset>
     </section>
   );
 }
@@ -187,6 +194,13 @@ function LifecycleActions({ experience }: { experience: ExperienceDetail }) {
     });
   }
 
+  if (experience.status === 'DELISTED' || experience.status === 'IN_REVIEW')
+    actions.push({
+      key: 'withdraw',
+      label: t(experience.status === 'DELISTED' ? 'wizard.restore' : 'wizard.withdraw'),
+      pending: reopen.isPending,
+      onClick: () => reopen.mutate(),
+    });
   if (experience.status === 'ACTIVE') {
     actions.push({
       key: 'pause',
@@ -241,8 +255,7 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
   const categories = useQuery({ queryKey: ['categories'], queryFn: listCategories });
 
   const save = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       const languages = String(data.get('languages') ?? '')
         .split(',')
         .map((code) => code.trim().toLowerCase())
@@ -276,7 +289,7 @@ function BasicsTab({ experience, editable }: { experience: ExperienceDetail; edi
       className="panel"
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate(event);
+        save.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
       }}
     >
       <fieldset disabled={!editable}>
@@ -411,9 +424,7 @@ function ContentTab({ experience, editable }: { experience: ExperienceDetail; ed
   const existing: ExperienceContent | undefined = experience.content.find((c) => c.lang === lang);
 
   const save = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
-
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       return updateExperience(experience.id, {
         content: {
           lang,
@@ -460,7 +471,7 @@ function ContentTab({ experience, editable }: { experience: ExperienceDetail; ed
         key={lang}
         onSubmit={(event) => {
           event.preventDefault();
-          save.mutate(event);
+          save.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
         }}
       >
         <fieldset disabled={!editable}>
@@ -574,13 +585,25 @@ function madToCents(value: FormDataEntryValue | null): number | null {
 function PricingTab({ experience }: { experience: ExperienceDetail }) {
   const t = useTranslate();
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<PricingRule | null>(null);
+  const remove = useMutation({
+    mutationFn: (id: string) => removePricingRule(experience.id, id),
+    onSuccess: () => {
+      setEditing(null);
+      void queryClient.invalidateQueries({ queryKey: ['experience', experience.id] });
+      void queryClient.invalidateQueries({ queryKey: ['experiences'] });
+    },
+    onError: (err) =>
+      setFeedback({
+        tone: 'error',
+        message: err instanceof ApiRequestError ? err.detail.message : t('error.generic'),
+      }),
+  });
   const [mode, setMode] = useState<'PER_PERSON' | 'PER_GROUP' | 'TIERED'>('PER_PERSON');
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
 
   const add = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
-
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       const tiers = String(data.get('tiers') ?? '')
         .split('\n')
         .map((line) => line.trim())
@@ -590,22 +613,27 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
           return { minPax: min ?? 0, maxPax: max ?? 0, priceCents: Math.round((price ?? 0) * 100) };
         });
 
-      return addPricingRule(experience.id, {
-        pricingMode: mode,
-        audience: (String(data.get('audience')) as 'STANDARD' | 'RESIDENT_MA') || 'STANDARD',
-        priority: 0,
-        priceAdultCents: madToCents(data.get('adult')) ?? 0,
-        priceChildCents: madToCents(data.get('child')),
-        priceInfantCents: madToCents(data.get('infant')),
-        priceGroupCents: madToCents(data.get('group')),
-        validFrom: String(data.get('validFrom') ?? '').trim() || null,
-        validTo: String(data.get('validTo') ?? '').trim() || null,
-        tiers,
-      });
+      return addPricingRule(
+        experience.id,
+        {
+          pricingMode: mode,
+          audience: (String(data.get('audience')) as PricingRule['audience']) || 'STANDARD',
+          priority: editing?.priority ?? 0,
+          priceAdultCents: madToCents(data.get('adult')) ?? 0,
+          priceChildCents: madToCents(data.get('child')),
+          priceInfantCents: madToCents(data.get('infant')),
+          priceGroupCents: madToCents(data.get('group')),
+          validFrom: String(data.get('validFrom') ?? '').trim() || null,
+          validTo: String(data.get('validTo') ?? '').trim() || null,
+          tiers,
+        },
+        editing?.id,
+      );
     },
     onSuccess: (_, event) => {
       setFeedback({ tone: 'ok', message: t('common.saved') });
-      event.currentTarget.reset();
+      setEditing(null);
+      event.form.reset();
       void queryClient.invalidateQueries({ queryKey: ['experience', experience.id] });
       void queryClient.invalidateQueries({ queryKey: ['experiences'] });
     },
@@ -625,20 +653,51 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         ) : (
           <ul className="pricing-list">
             {experience.pricingRules.map((rule) => (
-              <PricingRuleCard key={rule.id} rule={rule} />
+              <PricingRuleCard
+                key={rule.id}
+                rule={rule}
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditing(rule);
+                        setMode(rule.pricingMode);
+                      }}
+                    >
+                      {t('pricing.edit')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={remove.isPending}
+                      onClick={() => {
+                        if (window.confirm(t('pricing.confirm'))) remove.mutate(rule.id);
+                      }}
+                    >
+                      {t('pricing.delete')}
+                    </button>
+                  </>
+                }
+              />
             ))}
           </ul>
         )}
       </div>
 
       <form
+        key={editing?.id ?? 'new'}
         className="panel"
         onSubmit={(event) => {
           event.preventDefault();
-          add.mutate(event);
+          add.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
         }}
       >
-        <h2>{t('wizard.tabs.pricing')}</h2>
+        <h2>{t(editing ? 'pricing.edit' : 'wizard.tabs.pricing')}</h2>
+        {editing && (
+          <button type="button" onClick={() => setEditing(null)}>
+            {t('pricing.cancel')}
+          </button>
+        )}
 
         <label htmlFor="mode">{t('pricing.mode')}</label>
         <select
@@ -652,8 +711,9 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         </select>
 
         <label htmlFor="audience">{t('pricing.audience')}</label>
-        <select id="audience" name="audience" defaultValue="STANDARD">
+        <select id="audience" name="audience" defaultValue={editing?.audience ?? 'STANDARD'}>
           <option value="STANDARD">{t('pricing.audience.STANDARD')}</option>
+          <option value="PRIVATE">{t('pricing.private')}</option>
           <option value="RESIDENT_MA">{t('pricing.audience.RESIDENT_MA')}</option>
         </select>
 
@@ -661,6 +721,9 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         <input
           id="adult"
           name="adult"
+          defaultValue={
+            !editing || editing.priceAdultCents === null ? '' : editing.priceAdultCents / 100
+          }
           type="number"
           inputMode="decimal"
           min={0}
@@ -671,13 +734,26 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         <div className="field-row">
           <div>
             <label htmlFor="child">{t('pricing.child')}</label>
-            <input id="child" name="child" type="number" inputMode="decimal" min={0} step="0.01" />
+            <input
+              id="child"
+              name="child"
+              defaultValue={
+                !editing || editing.priceChildCents === null ? '' : editing.priceChildCents / 100
+              }
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+            />
           </div>
           <div>
             <label htmlFor="infant">{t('pricing.infant')}</label>
             <input
               id="infant"
               name="infant"
+              defaultValue={
+                !editing || editing.priceInfantCents === null ? '' : editing.priceInfantCents / 100
+              }
               type="number"
               inputMode="decimal"
               min={0}
@@ -692,6 +768,9 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
             <input
               id="group"
               name="group"
+              defaultValue={
+                !editing || editing.priceGroupCents === null ? '' : editing.priceGroupCents / 100
+              }
               type="number"
               inputMode="decimal"
               min={0}
@@ -707,6 +786,9 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
             <textarea
               id="tiers"
               name="tiers"
+              defaultValue={editing?.tiers
+                .map((v) => [v.minPax, v.maxPax, v.priceCents / 100].join(','))
+                .join('\n')}
               rows={3}
               placeholder="1,4,250&#10;5,10,200"
               required
@@ -717,11 +799,16 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
         <div className="field-row">
           <div>
             <label htmlFor="validFrom">{t('pricing.validFrom')}</label>
-            <input id="validFrom" name="validFrom" type="date" />
+            <input
+              id="validFrom"
+              name="validFrom"
+              type="date"
+              defaultValue={editing?.validFrom ?? ''}
+            />
           </div>
           <div>
             <label htmlFor="validTo">{t('pricing.validTo')}</label>
-            <input id="validTo" name="validTo" type="date" />
+            <input id="validTo" name="validTo" type="date" defaultValue={editing?.validTo ?? ''} />
           </div>
         </div>
 
@@ -741,12 +828,14 @@ function PricingTab({ experience }: { experience: ExperienceDetail }) {
   );
 }
 
-function PricingRuleCard({ rule }: { rule: PricingRule }) {
+function PricingRuleCard({ rule, actions }: { rule: PricingRule; actions: React.ReactNode }) {
   const t = useTranslate();
 
   return (
     <li className="pricing-rule">
       <strong>{t(`pricing.mode.${rule.pricingMode}` as TranslationKey)}</strong>
+      {actions}
+      {rule.audience === 'PRIVATE' && <span>{t('pricing.private')}</span>}
       {rule.audience === 'RESIDENT_MA' ? (
         <span className="badge">{t('pricing.audience.RESIDENT_MA')}</span>
       ) : null}
@@ -791,8 +880,7 @@ function MediaTab({ experience }: { experience: ExperienceDetail }) {
   };
 
   const upload = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       if (!file) throw new Error('missing-file');
 
       return uploadMedia(experience.id, file, {
@@ -805,7 +893,7 @@ function MediaTab({ experience }: { experience: ExperienceDetail }) {
     },
     onSuccess: (_, event) => {
       setFeedback({ tone: 'ok', message: t('common.saved') });
-      event.currentTarget.reset();
+      event.form.reset();
       setFile(null);
       invalidate();
     },
@@ -847,7 +935,7 @@ function MediaTab({ experience }: { experience: ExperienceDetail }) {
         className="panel"
         onSubmit={(event) => {
           event.preventDefault();
-          upload.mutate(event);
+          upload.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
         }}
       >
         <h2>{t('media.upload')}</h2>
@@ -906,6 +994,7 @@ function MediaCard({
       <img src={item.url} alt={item.altFr ?? ''} loading="lazy" />
       <div className="media-card-body">
         <span className={`badge ${item.reviewStatus === 'APPROVED' ? 'ok' : ''}`}>
+          {item.rejectionReason && <span>{item.rejectionReason} · </span>}
           {t(`media.reviewStatus.${item.reviewStatus}` as TranslationKey)}
         </span>
         {item.isPortrait !== null ? (
@@ -939,8 +1028,7 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
   };
 
   const generate = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       const daysOfWeek = WEEKDAYS.filter((day) => data.get(`day-${day}`) === 'on');
 
       return generateAvailability(experience.id, {
@@ -954,7 +1042,7 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
     },
     onSuccess: (_, event) => {
       setFeedback({ tone: 'ok', message: t('common.saved') });
-      event.currentTarget.reset();
+      event.form.reset();
       invalidate();
     },
     onError: (err) =>
@@ -965,8 +1053,7 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
   });
 
   const addOne = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       const local = String(data.get('startsAt'));
 
       // The picker gives local wall-clock time with no offset; converted to an
@@ -975,11 +1062,15 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
       // a known simplification, not a claim of DST-correctness.
       const startsAt = new Date(local).toISOString();
 
-      return addSlot(experience.id, { startsAt, capacity: Number(data.get('slotCapacity')) });
+      return addSlot(experience.id, {
+        startsAt,
+        capacity: Number(data.get('slotCapacity')),
+        cutoffMinutes: Number(data.get('singleCutoff')),
+      });
     },
     onSuccess: (_, event) => {
       setFeedback({ tone: 'ok', message: t('common.saved') });
-      event.currentTarget.reset();
+      event.form.reset();
       invalidate();
     },
     onError: (err) =>
@@ -1001,7 +1092,7 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
         className="panel"
         onSubmit={(event) => {
           event.preventDefault();
-          generate.mutate(event);
+          generate.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
         }}
       >
         <h2>{t('availability.pattern.title')}</h2>
@@ -1063,7 +1154,7 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
         className="panel"
         onSubmit={(event) => {
           event.preventDefault();
-          addOne.mutate(event);
+          addOne.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
         }}
       >
         <h2>{t('availability.single.title')}</h2>
@@ -1071,6 +1162,17 @@ function AvailabilityTab({ experience }: { experience: ExperienceDetail }) {
         <label htmlFor="startsAt">{t('availability.single.startsAt')}</label>
         <input id="startsAt" name="startsAt" type="datetime-local" required />
 
+        <label>
+          {t('availability.cutoff')}
+          <input
+            type="number"
+            required
+            name="singleCutoff"
+            min={0}
+            max={20160}
+            defaultValue={240}
+          />
+        </label>
         <label htmlFor="slotCapacity">{t('availability.single.capacity')}</label>
         <input
           id="slotCapacity"
@@ -1123,9 +1225,7 @@ function ExternalBlockForm({ experienceId, onDone }: { experienceId: string; onD
   });
 
   const declare = useMutation({
-    mutationFn: (event: FormEvent<HTMLFormElement>) => {
-      const data = new FormData(event.currentTarget);
-
+    mutationFn: ({ data }: { data: FormData; form: HTMLFormElement }) => {
       return declareExternalBlock({
         slotId: String(data.get('externalSlot')),
         seats: Number(data.get('externalSeats')),
@@ -1151,7 +1251,7 @@ function ExternalBlockForm({ experienceId, onDone }: { experienceId: string; onD
       className="panel"
       onSubmit={(event) => {
         event.preventDefault();
-        declare.mutate(event);
+        declare.mutate({ data: new FormData(event.currentTarget), form: event.currentTarget });
       }}
     >
       <h2>{t('availability.external.title')}</h2>

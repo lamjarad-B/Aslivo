@@ -93,6 +93,7 @@ export class ConciergeAuthController {
         userId: hotelUsers.id,
         fullName: hotelUsers.fullName,
         pinHash: hotelUsers.pinCodeHash,
+        hotelRole: hotelUsers.role,
         userStatus: hotelUsers.status,
         hotelId: hotels.id,
         hotelName: hotels.name,
@@ -112,8 +113,12 @@ export class ConciergeAuthController {
 
     if (!row || row.userStatus !== 'ACTIVE' || row.hotelStatus !== 'ACTIVE') refuse();
 
+    await this.rateLimit.consume('pin-day', body.userId, { limit: 20, windowSeconds: 86400 });
     const valid = await this.passwords.verify(row!.pinHash, body.pin);
     if (!valid) refuse();
+    await this.rateLimit.refund('pin-day', body.userId);
+    await this.rateLimit.refund('concierge-pin', body.userId);
+    await this.rateLimit.refund('concierge-pin-ip', clientIp);
 
     await this.db
       .update(hotelUsers)
@@ -126,6 +131,7 @@ export class ConciergeAuthController {
       // Scopes every subsequent query to this establishment. Without it a desk
       // session could read another hotel's guests.
       hotelId: row!.hotelId,
+      hotelRole: row!.hotelRole,
       ver: 0,
     });
 

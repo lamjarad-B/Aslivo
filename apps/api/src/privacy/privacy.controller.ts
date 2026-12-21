@@ -35,7 +35,8 @@ const subjectRequestSchema = z.object({
     .regex(/^\d{6}$/, 'Code à six chiffres attendu'),
 });
 
-const erasureSchema = subjectRequestSchema.extend({
+const verifiedSchema = subjectRequestSchema.extend({ emailCode: z.string().regex(/^\d{6}$/) });
+const erasureSchema = verifiedSchema.extend({
   /**
    * Typed out, because this cannot be undone.
    *
@@ -55,18 +56,41 @@ export class PrivacyController {
   ) {}
 
   @Public()
+  @Post('challenge')
+  @HttpCode(200)
+  async challenge(
+    @Body(
+      new ZodValidationPipe(subjectRequestSchema.extend({ action: z.enum(['erase', 'export']) })),
+    )
+    body: z.infer<typeof subjectRequestSchema> & { action: 'erase' | 'export' },
+    @ClientIp() ip: string,
+  ) {
+    await this.rateLimit.consume('privacy-challenge', ip, RATE_LIMITS.otpPerIp);
+    await this.rateLimit.consume(
+      'privacy-mail',
+      body.bookingReference.toUpperCase(),
+      RATE_LIMITS.otpPerEmail,
+    );
+    return this.rateLimit.voucher(body.bookingReference, () =>
+      this.privacy.challenge(body.bookingReference, body.shortCode, body.action),
+    );
+  }
+
+  @Public()
   @Post('export')
   @HttpCode(200)
   @ApiOperation({ summary: 'Everything held about one traveller (ENF-09)' })
   async exportSubject(
-    @Body(new ZodValidationPipe(subjectRequestSchema)) body: z.infer<typeof subjectRequestSchema>,
+    @Body(new ZodValidationPipe(verifiedSchema)) body: z.infer<typeof verifiedSchema>,
     @ClientIp() clientIp: string,
   ): Promise<SubjectExport> {
     // The same budget the voucher read uses: a reference comes from a sequence,
     // and unbudgeted this would be a way to walk it looking for valid pairs.
     await this.rateLimit.consume('privacy-export', clientIp, RATE_LIMITS.voucherRead);
 
-    return this.privacy.exportSubject(body.bookingReference, body.shortCode);
+    return this.rateLimit.voucher(body.bookingReference, () =>
+      this.privacy.exportSubject(body.bookingReference, body.shortCode, body.emailCode),
+    );
   }
 
   @Public()
@@ -79,6 +103,8 @@ export class PrivacyController {
   ) {
     await this.rateLimit.consume('privacy-erase', clientIp, RATE_LIMITS.voucherRead);
 
-    return this.privacy.eraseSubject(body.bookingReference, body.shortCode);
+    return this.rateLimit.voucher(body.bookingReference, () =>
+      this.privacy.eraseSubject(body.bookingReference, body.shortCode, body.emailCode),
+    );
   }
 }

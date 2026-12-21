@@ -1,3 +1,4 @@
+import { safeErrorMessage, safeErrorStack } from './common/database-error';
 import 'reflect-metadata';
 import cookie from '@fastify/cookie';
 import cors, { type FastifyCorsOptions } from '@fastify/cors';
@@ -26,6 +27,11 @@ async function bootstrap(): Promise<void> {
   // Validate the environment before anything else: a malformed configuration
   // must stop the process here, not surface later as a confusing failure.
   const env = loadApiEnv();
+  if (
+    env.NODE_ENV === 'production' &&
+    !/^[a-f0-9]{64}$/i.test(process.env['TOTP_ENCRYPTION_KEY'] ?? '')
+  )
+    throw new Error('TOTP_ENCRYPTION_KEY invalide');
 
   const logger = createLogger({
     service: 'api',
@@ -155,22 +161,30 @@ async function bootstrap(): Promise<void> {
   // to say so before it goes — which is precisely the moment nothing is
   // watching a log.
   process.on('uncaughtException', (error: Error) => {
-    logger.fatal({ err: error.stack }, 'Uncaught exception');
-    void alerts.report({
-      severity: 'FATAL',
-      title: `Uncaught exception: ${error.name}`,
-      detail: error.message,
-    });
+    logger.fatal({ err: safeErrorStack(error) }, 'Uncaught exception');
+    const stop = setTimeout(() => process.exit(1), 3000);
+    stop.unref();
+    void alerts
+      .report({
+        severity: 'FATAL',
+        title: `Uncaught exception: ${error.name}`,
+        detail: safeErrorMessage(error),
+      })
+      .finally(() => process.exit(1));
   });
 
   process.on('unhandledRejection', (reason: unknown) => {
     const error = reason instanceof Error ? reason : new Error(String(reason));
-    logger.fatal({ err: error.stack }, 'Unhandled promise rejection');
-    void alerts.report({
-      severity: 'FATAL',
-      title: `Unhandled rejection: ${error.name}`,
-      detail: error.message,
-    });
+    logger.fatal({ err: safeErrorStack(error) }, 'Unhandled promise rejection');
+    const stop = setTimeout(() => process.exit(1), 3000);
+    stop.unref();
+    void alerts
+      .report({
+        severity: 'FATAL',
+        title: `Unhandled rejection: ${error.name}`,
+        detail: safeErrorMessage(error),
+      })
+      .finally(() => process.exit(1));
   });
 
   // One error shape for every failure, and nothing internal in any of them.
@@ -191,6 +205,6 @@ async function bootstrap(): Promise<void> {
 
 bootstrap().catch((error: unknown) => {
   // The logger may not exist yet if the environment failed to load.
-  console.error('API failed to start:', error instanceof Error ? error.message : error);
+  console.error('API failed to start:', safeErrorMessage(error));
   process.exit(1);
 });

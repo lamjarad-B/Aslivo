@@ -1,3 +1,4 @@
+import { canOperate } from '@/lib/api';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
@@ -113,12 +114,15 @@ export function DisputeDetailPage({ id, onClose }: { id: string; onClose: () => 
   const amountCents =
     outcome === 'REFUND_FULL'
       ? data.amountAtStakeCents
-      : outcome === 'REFUND_PARTIAL'
+      : outcome === 'REFUND_PARTIAL' || outcome === 'GOODWILL'
         ? Math.round(Number(refund.replace(',', '.')) * 100)
         : 0;
 
   const amountValid =
-    Number.isInteger(amountCents) && amountCents >= 0 && amountCents <= data.amountAtStakeCents;
+    (!['GOODWILL', 'REFUND_PARTIAL'].includes(outcome) || amountCents > 0) &&
+    Number.isInteger(amountCents) &&
+    amountCents >= 0 &&
+    amountCents <= data.amountAtStakeCents;
 
   return (
     <section>
@@ -205,7 +209,7 @@ export function DisputeDetailPage({ id, onClose }: { id: string; onClose: () => 
         <div className="panel">
           <h2>Décision</h2>
 
-          {settled ? (
+          {!settled && !canOperate() ? null : settled ? (
             <p className="notice ok">
               Réglé le {day(data.resolvedAt!)} :{' '}
               {OUTCOMES.find((entry) => entry.value === data.outcome)?.label ?? data.outcome},{' '}
@@ -242,8 +246,12 @@ export function DisputeDetailPage({ id, onClose }: { id: string; onClose: () => 
                   // Only a partial refund is a number somebody decides. The others
                   // are the booking's total or zero, and letting them be typed is how
                   // a "full refund" gets settled for the wrong amount.
-                  disabled={outcome !== 'REFUND_PARTIAL'}
-                  value={outcome === 'REFUND_PARTIAL' ? refund : (amountCents / 100).toFixed(2)}
+                  disabled={outcome !== 'REFUND_PARTIAL' && outcome !== 'GOODWILL'}
+                  value={
+                    outcome === 'REFUND_PARTIAL' || outcome === 'GOODWILL'
+                      ? refund
+                      : (amountCents / 100).toFixed(2)
+                  }
                   onChange={(event) => setRefund(event.target.value)}
                 />
                 <p className="hint">Plafond : {price(data.amountAtStakeCents)}.</p>

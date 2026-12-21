@@ -12,6 +12,7 @@
   "globalPassThroughEnv": ["CI"],
   "tasks": {
     "build": {
+      "env": ["NEXT_PUBLIC_*", "NEXT_OUTPUT_STANDALONE", "VITE_*"],
       "dependsOn": ["^build"],
       "outputs": ["dist/**", "dist-esm/**", ".next/**", "!.next/cache/**"]
     },

@@ -44,6 +44,20 @@ export class ApiRequestError extends Error {
  * restores the session on boot.
  */
 let accessToken: string | null = null;
+let generation = 0;
+export function currentRole() {
+  try {
+    const claims = JSON.parse(
+      atob((accessToken ?? '').split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/')),
+    ) as { role?: string; hotelRole?: string };
+    return claims.role ?? claims.hotelRole ?? '';
+  } catch {
+    return '';
+  }
+}
+export function canOperate() {
+  return ['ADMIN', 'OPS'].includes(currentRole());
+}
 
 export const session = {
   get accessToken(): string | null {
@@ -52,6 +66,7 @@ export const session = {
 
   /** Called after sign-in. The refresh token never reaches this code at all. */
   start(token: string): void {
+    generation++;
     accessToken = token;
   },
 
@@ -62,6 +77,7 @@ export const session = {
    * thirty days — signing out has to actually revoke it.
    */
   async end(): Promise<void> {
+    generation++;
     accessToken = null;
 
     try {
@@ -84,6 +100,7 @@ let inFlightRefresh: Promise<boolean> | null = null;
  * injected alongside it.
  */
 export async function refreshSession(): Promise<boolean> {
+  const started = generation;
   inFlightRefresh ??= (async () => {
     try {
       const response = await fetch(`${API_PREFIX}/auth/refresh`, {
@@ -94,7 +111,13 @@ export async function refreshSession(): Promise<boolean> {
       if (!response.ok) return false;
 
       const body = (await response.json()) as { accessToken: string };
+      if (started !== generation) return false;
+      const previous = currentRole();
       accessToken = body.accessToken;
+      if (previous && previous !== currentRole()) {
+        window.location.reload();
+        return false;
+      }
       return true;
     } catch {
       return false;
@@ -112,6 +135,8 @@ export async function api<T>(
 ): Promise<T> {
   const { method = 'GET', body, retryOnExpiry = true } = options;
 
+  const sent = accessToken;
+  const started = generation;
   const response = await fetch(`${API_PREFIX}${path}`, {
     method,
     credentials: 'same-origin',
@@ -124,8 +149,18 @@ export async function api<T>(
 
   // Exactly once. Retrying repeatedly on a session that was deliberately
   // revoked would hammer the API and still fail.
-  if (response.status === 401 && retryOnExpiry && (await refreshSession())) {
-    return api<T>(path, { ...options, retryOnExpiry: false });
+  if (response.status === 401 && sent && started === generation) {
+    if (
+      retryOnExpiry &&
+      (sent !== accessToken || (await refreshSession())) &&
+      started === generation
+    )
+      return api<T>(path, { ...options, retryOnExpiry: false });
+    if (started === generation) {
+      accessToken = null;
+      generation++;
+      window.dispatchEvent(new Event('session-expired'));
+    }
   }
 
   if (response.status === 204) return undefined as T;

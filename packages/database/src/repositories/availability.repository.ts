@@ -519,14 +519,14 @@ export class AvailabilityRepository {
         WHERE s.id = ${slotId}
       ),
       committed AS (
-        SELECT coalesce(sum(a.units), 0) AS units
-        FROM resource_allocations a, win
-        WHERE a.resource_id = ${resource.resourceId}
-          -- Half-open on both sides: a departure ending at ten and another
-          -- starting at ten do not overlap, and calling that a conflict would
-          -- refuse the back-to-back schedule every operator actually runs.
-          AND tstzrange(a.starts_at, a.ends_at, '[)')
-              && tstzrange(win.starts_at, win.ends_at, '[)')
+        SELECT coalesce(max(used),0) AS units FROM (
+          SELECT t.instant,sum(a.units) AS used FROM win
+          CROSS JOIN LATERAL (
+            SELECT win.starts_at AS instant UNION SELECT starts_at FROM resource_allocations
+            WHERE resource_id=${resource.resourceId} AND starts_at>=win.starts_at AND starts_at<win.ends_at
+          ) t JOIN resource_allocations a ON a.resource_id=${resource.resourceId}
+             AND a.starts_at<=t.instant AND a.ends_at>t.instant GROUP BY t.instant
+        ) peaks
       )
       INSERT INTO resource_allocations (resource_id, slot_id, units, starts_at, ends_at)
       SELECT ${resource.resourceId}, ${slotId}, ${resource.units}, win.starts_at, win.ends_at
@@ -574,7 +574,7 @@ export class AvailabilityRepository {
              r.capacity                          AS capacity,
              sum(o.units)::text                  AS committed,
              a.starts_at                         AS starts_at,
-             a.ends_at                           AS ends_at,
+             min(o.ends_at)                     AS ends_at,
              array_agg(o.slot_id)                AS slot_ids
       FROM resource_allocations a
       JOIN resources r ON r.id = a.resource_id
@@ -582,7 +582,7 @@ export class AvailabilityRepository {
       -- included: the question is what is committed *during* this window.
       JOIN resource_allocations o
         ON o.resource_id = a.resource_id
-       AND tstzrange(o.starts_at, o.ends_at, '[)') && tstzrange(a.starts_at, a.ends_at, '[)')
+       AND o.starts_at<=a.starts_at AND o.ends_at>a.starts_at
       WHERE r.operator_id = ${operatorId}
       GROUP BY a.id, a.resource_id, r.name, r.capacity, a.starts_at, a.ends_at
       HAVING sum(o.units) > r.capacity
@@ -647,7 +647,17 @@ export class AvailabilityRepository {
       await this.acquireLocks(tx, [{ kind: 'SLOT', id: hold.slot_id }]);
 
       // Released by the reaper: the seat went back to the pool and may be gone.
-      if (hold.released_at) {
+      const [fresh] = await tx.execute<{ released_at: string | null; booking_id: string | null }>(
+        sql`SELECT released_at,booking_id FROM capacity_holds WHERE id=${holdId} FOR UPDATE`,
+      );
+      if (!fresh || (fresh.booking_id && fresh.booking_id !== bookingId))
+        return { confirmed: false, reason: 'HOLD_NOT_FOUND' };
+      if (fresh.booking_id === bookingId) return { confirmed: true };
+      const [open] = await tx.execute(
+        sql`SELECT id FROM availability_slots WHERE id=${hold.slot_id} AND status='OPEN' FOR UPDATE`,
+      );
+      if (!open) return { confirmed: false, reason: 'NOT_ENOUGH_SEATS' };
+      if (fresh.released_at) {
         const locked = await tx.execute<{
           capacity_total: number;
           capacity_held: number;
@@ -723,6 +733,8 @@ export class AvailabilityRepository {
     fromSlotId: string;
     toSlotId: string;
     pax: number;
+    onMove?: (tx: TransactionScope) => Promise<void>;
+    expectedMoves?: number;
   }): Promise<{ moved: true } | { moved: false; reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' }> {
     // Resolved before the transaction, like `holdSeats`: the lock order has to
     // be known from the complete target set before the first lock is taken.
@@ -745,13 +757,35 @@ export class AvailabilityRepository {
   }
 
   private async moveBookingLocked(
-    request: { bookingId: string; fromSlotId: string; toSlotId: string; pax: number },
+    request: {
+      bookingId: string;
+      fromSlotId: string;
+      toSlotId: string;
+      pax: number;
+      onMove?: (tx: TransactionScope) => Promise<void>;
+      expectedMoves?: number;
+    },
     targets: LockTarget[],
     required: RequiredResource[],
   ): Promise<{ moved: true } | { moved: false; reason: 'NOT_ENOUGH_SEATS' | 'SLOT_NOT_OPEN' }> {
     return this.db.transaction(async (tx) => {
+      const [booking] = await tx.execute<{
+        slot_id: string;
+        status: string;
+        moves_used: number;
+        reserved: number;
+      }>(
+        sql`SELECT slot_id,status,moves_used,coalesce((price_breakdown->>'reservedSeats')::int,(SELECT max(pax) FROM capacity_holds WHERE booking_id=bookings.id),pax_adult+pax_child) AS reserved FROM bookings WHERE id=${request.bookingId} FOR UPDATE`,
+      );
+      if (
+        !booking ||
+        booking.status !== 'CONFIRMED' ||
+        booking.slot_id !== request.fromSlotId ||
+        request.fromSlotId === request.toSlotId ||
+        (request.expectedMoves !== undefined && booking.moves_used !== request.expectedMoves)
+      )
+        return { moved: false, reason: 'SLOT_NOT_OPEN' } as const;
       await this.acquireLocks(tx, targets);
-
       const locked = await tx.execute<{
         capacity_total: number;
         capacity_held: number;
@@ -796,7 +830,7 @@ export class AvailabilityRepository {
       // Only now. The old seat is given back once the new one is certain.
       await tx.execute(sql`
         UPDATE availability_slots
-        SET capacity_booked = greatest(capacity_booked - ${request.pax}, 0), updated_at = now()
+        SET capacity_booked = greatest(capacity_booked - ${booking.reserved}, 0), updated_at = now()
         WHERE id = ${request.fromSlotId}
       `);
 
@@ -811,6 +845,7 @@ export class AvailabilityRepository {
 
       // The departure the traveller left may now be empty, and an allocation
       // held for nobody blocks a resource that could run something else.
+      await request.onMove?.(tx);
       await this.releaseIdleAllocationsWithin(tx, request.fromSlotId);
 
       return { moved: true as const };
@@ -819,39 +854,40 @@ export class AvailabilityRepository {
 
   /** Releases one hold. Idempotent: a second call is a no-op. */
   async releaseHold(holdId: string): Promise<boolean> {
-    return this.db.transaction(async (tx) => {
-      const found = await tx.execute<{ slot_id: string; pax: number }>(sql`
+    return this.db.transaction((tx) => this.releaseHoldWithin(tx, holdId));
+  }
+  async releaseHoldWithin(tx: TransactionScope, holdId: string): Promise<boolean> {
+    const found = await tx.execute<{ slot_id: string; pax: number }>(sql`
         SELECT slot_id, pax FROM capacity_holds
         WHERE id = ${holdId} AND released_at IS NULL
       `);
 
-      const hold = found[0];
-      if (!hold) return false;
+    const hold = found[0];
+    if (!hold) return false;
 
-      await this.acquireLocks(tx, [{ kind: 'SLOT', id: hold.slot_id }]);
+    await this.acquireLocks(tx, [{ kind: 'SLOT', id: hold.slot_id }]);
 
-      // The guard is inside the locked transaction, so two concurrent reapers
-      // cannot both decrement for the same hold.
-      const released = await tx.execute<{ id: string }>(sql`
+    // The guard is inside the locked transaction, so two concurrent reapers
+    // cannot both decrement for the same hold.
+    const released = await tx.execute<{ id: string }>(sql`
         UPDATE capacity_holds SET released_at = now()
         WHERE id = ${holdId} AND released_at IS NULL
         RETURNING id
       `);
 
-      if (released.length === 0) return false;
+    if (released.length === 0) return false;
 
-      await tx.execute(sql`
+    await tx.execute(sql`
         UPDATE availability_slots
         SET capacity_held = GREATEST(0, capacity_held - ${hold.pax}), updated_at = now()
         WHERE id = ${hold.slot_id}
       `);
 
-      // The last hold on an otherwise empty departure was the only thing
-      // keeping its vehicle and guide committed.
-      await this.releaseIdleAllocationsWithin(tx, hold.slot_id);
+    // The last hold on an otherwise empty departure was the only thing
+    // keeping its vehicle and guide committed.
+    await this.releaseIdleAllocationsWithin(tx, hold.slot_id);
 
-      return true;
-    });
+    return true;
   }
 
   /**

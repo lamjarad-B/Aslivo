@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ACCEPTED_MIME_TYPES } from '@aslivo/domain';
-import { OBJECT_STORAGE, measureImage, type ObjectStorage } from '@aslivo/integrations';
+import {
+  OBJECT_STORAGE,
+  imageContentType,
+  measureImage,
+  type ObjectStorage,
+} from '@aslivo/integrations';
 import { ApiException } from '../common';
 
 /**
@@ -70,7 +75,7 @@ export class MediaStorageService {
     // A file that is not an image, whatever its declared type. Refused here
     // rather than reaching the catalogue as a broken picture.
     const measured = measureImage(header);
-    if (!measured) {
+    if (!measured || imageContentType(header) !== stored.contentType) {
       throw new ApiException('VALIDATION_FAILED', 'Ce fichier n’est pas une image exploitable');
     }
 

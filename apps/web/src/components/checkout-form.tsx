@@ -164,7 +164,7 @@ function money(cents: number, locale: TravellerLocale): string {
   return new Intl.NumberFormat(LOCALE_TAG[locale], {
     style: 'currency',
     currency: 'MAD',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(cents / 100);
 }
 
@@ -190,6 +190,9 @@ export function CheckoutForm({
   const [infants, setInfants] = useState(single?.infants ?? 0);
   const [isResident, setResident] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const orderKey = useRef<{ request: string; key: string } | null>(null);
+  const [retry, setRetry] = useState(false);
+
   const [promoCode, setPromoCode] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'CARD_INTL' | 'CARD_MA' | 'WALLET_MA'>(
     'CARD_INTL',
@@ -266,6 +269,7 @@ export function CheckoutForm({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           lines: lines(),
+          language: locale,
           isResident,
           ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
         }),
@@ -294,7 +298,8 @@ export function CheckoutForm({
 
   async function submit(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (pricing || submitting || quoteFailed) return;
+    if (pricing || submitting || quoteFailed || (quote.promotion && !quote.promotion.applied))
+      return;
 
     // Checked here because the form is `noValidate`: the API refuses an order
     // without it, and saying so before a round trip is kinder than a refusal.
@@ -309,34 +314,36 @@ export function CheckoutForm({
     const form = new FormData(event.currentTarget);
 
     try {
+      const payload = {
+        lines: lines(),
+        traveller: {
+          fullName: String(form.get('fullName') ?? ''),
+          email: String(form.get('email') ?? ''),
+          phone: String(form.get('phone') ?? ''),
+          language: locale,
+          isResident,
+          ...(form.get('note') ? { note: String(form.get('note')) } : {}),
+        },
+        // The channel the booking is attributed to. An operator's own link
+        // is its own source, because it is the one whose commission is zero
+        // and the marketing dashboard counts it separately.
+        source: operatorLinkToken ? 'OPERATOR_LINK' : 'DIRECT',
+        ...(widgetSlug ? { widgetSlug } : {}),
+        ...(operatorLinkToken ? { operatorLinkToken } : {}),
+        ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
+        // Generated here, so a traveller whose connection drops as they
+        // submit and presses the button again gets their original order back
+        // rather than a second set of seats.
+        acceptTerms: true,
+      };
+      const request = JSON.stringify(payload);
+      if (orderKey.current?.request !== request)
+        orderKey.current = { request, key: crypto.randomUUID() };
       const created = await fetch(`${apiUrl}/api/v1/checkout/orders`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          lines: lines(),
-          traveller: {
-            fullName: String(form.get('fullName') ?? ''),
-            email: String(form.get('email') ?? ''),
-            phone: String(form.get('phone') ?? ''),
-            language: locale,
-            isResident,
-            ...(form.get('note') ? { note: String(form.get('note')) } : {}),
-          },
-          // The channel the booking is attributed to. An operator's own link
-          // is its own source, because it is the one whose commission is zero
-          // and the marketing dashboard counts it separately.
-          source: operatorLinkToken ? 'OPERATOR_LINK' : 'DIRECT',
-          ...(widgetSlug ? { widgetSlug } : {}),
-          ...(operatorLinkToken ? { operatorLinkToken } : {}),
-          ...(promoCode.trim() ? { promoCode: promoCode.trim() } : {}),
-          // Generated here, so a traveller whose connection drops as they
-          // submit and presses the button again gets their original order back
-          // rather than a second set of seats.
-          idempotencyKey: crypto.randomUUID(),
-          acceptTerms: true,
-        }),
+        body: JSON.stringify({ ...payload, idempotencyKey: orderKey.current.key }),
       });
-
       if (created.status === 409) {
         setError(copy.seatsGone);
         return;
@@ -347,13 +354,27 @@ export function CheckoutForm({
         return;
       }
 
-      const order = (await created.json()) as { orderId: string };
-
-      // The order exists and holds the seats; the basket that described it has
-      // no further job. Emptied before the redirect rather than after payment,
-      // because the traveller may never come back to this tab — and a basket
-      // that survives a completed order is a second one waiting to be bought.
-      if (clearsCart) clearCart();
+      setRetry(true);
+      const order = (await created.json()) as {
+        orderId: string;
+        status: string;
+        totalCents: number;
+      };
+      if (order.status === 'CONFIRMED' || order.status === 'PARTIALLY_CANCELLED') {
+        if (clearsCart) clearCart();
+        window.location.href = `/${locale}/commande/${order.orderId}/`;
+        return;
+      }
+      if (order.totalCents !== quote.totalCents) {
+        await fetch(`${apiUrl}/api/v1/checkout/orders/${order.orderId}/abandon`, {
+          method: 'POST',
+        });
+        orderKey.current = null;
+        setRetry(false);
+        await refreshQuote();
+        setError(copy.quoteFailed);
+        return;
+      }
 
       // Payment is started immediately, because the seats are now held on a
       // clock. Sending the traveller to a summary page first would spend part
@@ -367,7 +388,16 @@ export function CheckoutForm({
         }),
       });
 
-      const intent = (await payment.json()) as { redirectUrl?: string | null };
+      if (!payment.ok) {
+        setError(copy.refused);
+        return;
+      }
+      const intent = (await payment.json()) as { redirectUrl?: string | null; status: string };
+      if (!intent.redirectUrl && intent.status !== 'CAPTURED') {
+        setError(copy.refused);
+        return;
+      }
+      if (clearsCart) clearCart();
 
       window.location.href =
         intent.redirectUrl ?? `${window.location.origin}/${locale}/commande/${order.orderId}/`;
@@ -422,7 +452,7 @@ export function CheckoutForm({
   });
 
   return (
-    <form onSubmit={submit} className="checkout" noValidate>
+    <form onChange={() => setRetry(false)} onSubmit={submit} className="checkout" noValidate>
       {/*
         Only for a single departure. A basket's parties belong beside the lines
         they apply to, on the basket page, where changing one shows what that
@@ -521,7 +551,12 @@ export function CheckoutForm({
           <input
             id={`${ids}-promo`}
             value={promoCode}
-            onChange={(event) => setPromoCode(event.target.value)}
+            onChange={(event) => {
+              setPromoCode(event.target.value);
+              setQuoteFailed(true);
+              sequence.current++;
+              setPricing(false);
+            }}
             autoComplete="off"
             spellCheck={false}
           />
@@ -652,12 +687,16 @@ export function CheckoutForm({
         nothing and removes the one place a traveller could press "pay" while
         looking at a number further up the page.
       */}
-      <button type="submit" className="btn btn-block book" disabled={busy || quoteFailed}>
+      <button
+        type="submit"
+        className="btn btn-block book"
+        disabled={busy || quoteFailed || quote.promotion?.applied === false}
+      >
         {submitting
           ? copy.submitting
           : pricing || quoteFailed
             ? copy.submit
-            : `${copy.submit} · ${money(quote.totalCents, locale)}`}
+            : `${retry ? { fr: 'Réessayer le paiement', en: 'Retry payment', es: 'Reintentar el pago' }[locale] : copy.submit} · ${money(quote.totalCents, locale)}`}
       </button>
     </form>
   );
@@ -678,6 +717,7 @@ function Counter({
   min: number;
   onChange: (next: number) => void;
 }): React.ReactElement {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <p className="counter">
       <label htmlFor={id}>{label}</label>
@@ -693,14 +733,16 @@ function Counter({
         inputMode="numeric"
         min={min}
         max={50}
-        value={value}
-        onChange={(event) =>
-          // Clamped at both ends. The attributes are advisory until the form is
-          // submitted, and this one is never submitted — it is sent as JSON —
-          // so a typed 900 would otherwise be quoted, refused by the API, and
-          // reported as "the price could not be calculated".
-          onChange(Math.min(50, Math.max(min, Number(event.target.value) || min)))
-        }
+        value={draft ?? String(value)}
+        onBlur={() => setDraft(null)}
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => {
+          const raw = event.target.value;
+          setDraft(raw);
+          if (!raw) return;
+          const next = Number(raw);
+          if (Number.isInteger(next) && next >= min && next <= 50) onChange(next);
+        }}
         {...(hint ? { 'aria-describedby': `${id}-hint` } : {})}
       />
       {hint ? (

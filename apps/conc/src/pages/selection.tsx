@@ -1,3 +1,4 @@
+import { currentRole } from '@/lib/api';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiRequestError } from '@/lib/api';
@@ -64,28 +65,30 @@ export function SelectionPage() {
         </div>
       </header>
 
-      <form
-        className="toolbar"
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSearching(true);
-          search.mutate(query, { onSettled: () => setSearching(false) });
-        }}
-      >
-        <div className="field grow">
-          <label htmlFor="query">Rechercher</label>
-          <input
-            id="query"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Nom de l’expérience ou ville"
-          />
-        </div>
-        <button type="submit" disabled={searching || query.trim().length < 2}>
-          {searching ? 'Recherche…' : 'Chercher'}
-        </button>
-      </form>
+      {currentRole() === 'MANAGER' && (
+        <form
+          className="toolbar"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSearching(true);
+            search.mutate(query, { onSettled: () => setSearching(false) });
+          }}
+        >
+          <div className="field grow">
+            <label htmlFor="query">Rechercher</label>
+            <input
+              id="query"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Nom de l’expérience ou ville"
+            />
+          </div>
+          <button type="submit" disabled={searching || query.trim().length < 2}>
+            {searching ? 'Recherche…' : 'Chercher'}
+          </button>
+        </form>
+      )}
 
       {results.length > 0 ? (
         <ul className="rows">
@@ -129,6 +132,7 @@ export function SelectionPage() {
                 type="button"
                 className="secondary"
                 onClick={() => remove.mutate(row.experience_id)}
+                hidden={currentRole() !== 'MANAGER'}
                 disabled={remove.isPending}
               >
                 Retirer

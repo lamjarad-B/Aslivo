@@ -80,7 +80,10 @@ export class PrearrivalService {
 
       if (!contact) continue;
 
-      if (await this.hasOptedOut(contact)) {
+      if (
+        (await this.hasOptedOut(contact)) ||
+        (guest.email && (await this.hasOptedOut(guest.email)))
+      ) {
         skippedOptOut += 1;
         continue;
       }
@@ -88,6 +91,10 @@ export class PrearrivalService {
       const purgeAfter = new Date(guest.arrivalDate);
       purgeAfter.setUTCDate(purgeAfter.getUTCDate() + PREARRIVAL_RETENTION_DAYS);
 
+      const [duplicate] = await this.db.execute(
+        sql`SELECT 1 FROM prearrival_guests WHERE hotel_id=${hotelId} AND arrival_date=${guest.arrivalDate} AND (email=${guest.email?.toLowerCase() ?? null} OR phone=${phone?.success ? phone.data : null}) LIMIT 1`,
+      );
+      if (duplicate) continue;
       await this.db.insert(prearrivalGuests).values({
         batchId: batch.id,
         hotelId,
@@ -157,8 +164,13 @@ export class PrearrivalService {
       // rules the platform has not met.
       if (!guest.email) continue;
 
+      if (
+        (await this.hasOptedOut(guest.email)) ||
+        (guest.phone && (await this.hasOptedOut(guest.phone)))
+      )
+        continue;
       const outcome = await this.notifications.send({
-        dedupeKey: `prearrival:${guest.id}`,
+        dedupeKey: `prearrival:${guest.hotel_id}:${guest.arrival_date}:${this.hashContact(guest.email)}`,
         recipientType: 'CUSTOMER',
         recipientId: null,
         type: 'PREARRIVAL',
@@ -227,8 +239,8 @@ export class PrearrivalService {
     // is a way to test tokens.
     if (!guest) return { recorded: true };
 
-    const contact = guest.phone ?? guest.email;
-    if (contact) {
+    for (const contact of [guest.phone, guest.email]) {
+      if (!contact) continue;
       await this.db.execute(sql`
         INSERT INTO prearrival_optouts (contact_hash) VALUES (${this.hashContact(contact)})
         ON CONFLICT DO NOTHING

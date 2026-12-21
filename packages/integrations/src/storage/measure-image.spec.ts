@@ -88,6 +88,17 @@ function avif(width: number, height: number): Buffer {
 // -----------------------------------------------------------------------------
 
 describe('measuring the four accepted formats', () => {
+  it('respects a portrait camera rotation in EXIF', () => {
+    const bytes = jpeg(1600, 900);
+    const exif = Buffer.from(
+      'ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
+      'hex',
+    );
+    expect(measureImage(Buffer.concat([bytes.subarray(0, 2), exif, bytes.subarray(2)]))).toEqual({
+      width: 900,
+      height: 1600,
+    });
+  });
   it('reads a PNG', () => {
     expect(measureImage(png(1920, 1080))).toEqual({ width: 1920, height: 1080 });
   });

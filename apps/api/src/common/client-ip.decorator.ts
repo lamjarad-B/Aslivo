@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 
@@ -53,6 +54,6 @@ export const ClientIp = createParamDecorator(
     // A trusted renderer that names nobody is still the renderer. Falling back
     // to its own address means its calls share one bucket, which throttles more
     // than intended rather than less.
-    return typeof visitor === 'string' && visitor.length > 0 ? visitor : socketIp;
+    return typeof visitor === 'string' && isIP(visitor) > 0 ? visitor : socketIp;
   },
 );

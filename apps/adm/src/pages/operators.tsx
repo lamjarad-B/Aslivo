@@ -1,3 +1,4 @@
+import { canOperate } from '@/lib/api';
 import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -90,7 +91,7 @@ export function OperatorsPage() {
   const documents = useQuery({
     queryKey: ['operator-documents', selected?.id],
     queryFn: () => api<DocumentRow[]>(`/admin/operators/${selected!.id}/documents`),
-    enabled: selected !== null,
+    enabled: canOperate() && selected !== null,
   });
 
   async function togglePreview(document: DocumentRow) {
@@ -208,16 +209,18 @@ export function OperatorsPage() {
                     </td>
                     <td>
                       <div className="actions">
-                        <button
-                          type="button"
-                          className="secondary"
-                          onClick={() => select(selected?.id === operator.id ? null : operator)}
-                          aria-expanded={selected?.id === operator.id}
-                        >
-                          {selected?.id === operator.id
-                            ? 'Fermer le dossier'
-                            : 'Examiner le dossier'}
-                        </button>
+                        {canOperate() && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => select(selected?.id === operator.id ? null : operator)}
+                            aria-expanded={selected?.id === operator.id}
+                          >
+                            {selected?.id === operator.id
+                              ? 'Fermer le dossier'
+                              : 'Examiner le dossier'}
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

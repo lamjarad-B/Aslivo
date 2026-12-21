@@ -30,6 +30,7 @@ export interface OperatorProfile {
     id: string;
     docType: DocumentType;
     status: DocumentStatus;
+    rejectionReason: string | null;
     expiresAt: string | null;
   }[];
   missingDocuments: DocumentType[];

@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { AvailabilityRepository } from '@aslivo/database';
@@ -121,7 +122,7 @@ export class DepartureCancellationService {
         FROM customers c
         WHERE b.slot_id = ${input.slotId} AND b.status = 'CONFIRMED' AND c.id = b.customer_id
         RETURNING b.id AS booking_id, b.order_id, b.operator_id,
-                  (b.pax_adult + b.pax_child) AS pax,
+                  coalesce((b.price_breakdown->>'reservedSeats')::int,(SELECT max(pax) FROM capacity_holds WHERE booking_id=b.id),b.pax_adult+b.pax_child) AS pax,
                   b.gross_amount_cents, b.commission_cents,
                   coalesce((b.price_breakdown ->> 'discountCents')::int, 0) AS discount_cents,
                   (SELECT coalesce(o.settled_by_payment_id,
@@ -152,7 +153,10 @@ export class DepartureCancellationService {
                   ${input.operatorId}, ${input.reason})
         `);
 
-        const paidCents = Number(line.gross_amount_cents) - Number(line.discount_cents);
+        const [balance] = await tx.execute<{ remaining: string }>(
+          sql`SELECT remaining FROM booking_payments WHERE booking_id=${line.booking_id}`,
+        );
+        const paidCents = Number(balance!.remaining);
 
         // Paid online: the whole line goes back, and the ledger says so in the
         // same transaction. Cash and folio bookings were never collected —
@@ -166,18 +170,27 @@ export class DepartureCancellationService {
             idempotencyKey: `departure-cancel:${line.booking_id}`,
           });
 
-          if (refundId) {
-            refundIds.push(refundId);
-
-            await this.settlement.refundWithin(tx, {
-              orderId: line.order_id,
-              bookingId: line.booking_id,
-              operatorId: line.operator_id,
-              grossAmountCents: Number(line.gross_amount_cents),
-              commissionCents: Number(line.commission_cents),
-              refundCents: paidCents,
-            });
-          }
+          if (refundId) refundIds.push(refundId);
+        } else if (paidCents > 0) {
+          await this.refunds.manualWithin(tx, {
+            bookingId: line.booking_id,
+            amountCents: paidCents,
+            idempotencyKey: `departure-cancel:${line.booking_id}`,
+            reason: 'Départ annulé',
+          });
+        }
+        if (
+          paidCents > 0 ||
+          (line.discount_cents > 0 && line.discount_cents === line.gross_amount_cents)
+        ) {
+          await this.settlement.refundWithin(tx, {
+            orderId: line.order_id,
+            bookingId: line.booking_id,
+            operatorId: line.operator_id,
+            grossAmountCents: Number(line.gross_amount_cents),
+            commissionCents: Number(line.commission_cents),
+            refundCents: paidCents,
+          });
         }
       }
 
@@ -242,7 +255,7 @@ export class DepartureCancellationService {
         })
         .catch((error: unknown) => {
           this.logger.error(
-            { bookingId: line.booking_id, err: error instanceof Error ? error.message : error },
+            { bookingId: line.booking_id, err: safeErrorMessage(error) },
             'Could not tell a traveller their departure was cancelled',
           );
         });

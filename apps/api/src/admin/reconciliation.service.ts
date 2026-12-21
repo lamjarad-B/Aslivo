@@ -112,23 +112,21 @@ export class ReconciliationService {
       online: string;
       cash: string;
       folio: string;
-    }>(sql`
-      SELECT
-        coalesce(sum(paid) FILTER (
-          WHERE method IN ('CARD_INTL','CARD_MA','WALLET_MA')), 0)::text AS online,
-        coalesce(sum(paid) FILTER (WHERE method = 'CASH_ONSITE'), 0)::text  AS cash,
-        coalesce(sum(paid) FILTER (WHERE method = 'HOTEL_FOLIO'), 0)::text  AS folio
-      FROM (
-        SELECT o.payment_method AS method,
-               b.gross_amount_cents
-                 - coalesce((b.price_breakdown ->> 'discountCents')::int, 0) AS paid
-        FROM bookings b
-        JOIN orders o ON o.id = b.order_id
-        WHERE b.confirmed_at >= ${bounds} AND b.confirmed_at < ${nextBounds}
-      ) lines
-    `);
+      refunds: string;
+      expected: string;
+    }>(sql`SELECT
+      (SELECT coalesce(sum(amount_cents),0) FROM payments WHERE captured_at>=${bounds} AND captured_at<${nextBounds})+
+      (SELECT coalesce(sum(b.gross_amount_cents),0) FROM bookings b JOIN orders o ON o.id=b.order_id WHERE o.channel='CONCIERGE' AND o.payment_method IN ('CARD_MA','CARD_INTL','WALLET_MA') AND b.confirmed_at>=${bounds} AND b.confirmed_at<${nextBounds}) AS online,
+      (SELECT coalesce(sum(amount_cents),0) FROM cash_collections WHERE collected_by_type='OPERATOR' AND declared_at>=${bounds} AND declared_at<${nextBounds}) cash,
+      (SELECT coalesce(sum(amount_cents),0) FROM cash_collections WHERE collected_by_type='HOTEL' AND declared_at>=${bounds} AND declared_at<${nextBounds}) folio,
+      (SELECT coalesce(sum(amount_cents),0) FROM manual_refunds WHERE completed_at>=${bounds} AND completed_at<${nextBounds})+
+(SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE executed_at>=${bounds} AND executed_at<${nextBounds}) refunds,
+      (SELECT coalesce(sum(amount_cents),0) FROM manual_refunds WHERE created_at>=${bounds} AND created_at<${nextBounds})+
+(SELECT coalesce(sum(amount_cents),0) FROM refunds WHERE created_at>=${bounds} AND created_at<${nextBounds}) expected`);
 
     const totals: DayTotals = {
+      scheduledRefundCents: Number(collected?.expected ?? 0),
+      executedRefundCents: Number(collected?.refunds ?? 0),
       bookingsGrossCents: Number(sold?.gross ?? 0),
       bookingsCommissionCents: Number(sold?.commission ?? 0),
       bookingsHotelCommissionCents: Number(sold?.hotel ?? 0),

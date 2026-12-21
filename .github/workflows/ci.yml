@@ -444,10 +444,8 @@ jobs:
             attempt=$((attempt + 1))
           done
 
-      - name: Scan for committed secrets
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan all reachable commits for secrets
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git --redact --log-opts='--all' /repo
 
       - name: A real .env must never be committed
         run: |

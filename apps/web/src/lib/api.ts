@@ -141,6 +141,7 @@ async function get<T>(
   path: string,
   revalidateSeconds: number,
   visitorIp?: string,
+  strict = false,
 ): Promise<T | null> {
   try {
     const response = await fetch(`${INTERNAL_API}/api/v1${path}`, {
@@ -151,10 +152,12 @@ async function get<T>(
     // A 404 is a real answer — a slug that does not exist, or an experience
     // that was delisted — and the caller renders a not-found page for it. Only
     // an unexpected status is worth distinguishing.
-    if (!response.ok) return null;
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Catalogue indisponible (${response.status})`);
 
     return (await response.json()) as T;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     // The catalogue must degrade rather than 500. An API that is briefly
     // unreachable should show an empty section on a page that still renders its
     // navigation and its language cluster, not a stack trace.
@@ -227,6 +230,7 @@ export async function fetchExperience(
     `/catalog/experiences/${encodeURIComponent(slug)}?lang=${lang}`,
     300,
     visitorIp,
+    true,
   );
 }
 
@@ -426,7 +430,7 @@ export function formatMoney(cents: number, locale: TravellerLocale): string {
   return new Intl.NumberFormat(localeTag(locale), {
     style: 'currency',
     currency: 'MAD',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(cents / 100);
 }
 
@@ -561,6 +565,8 @@ export async function quoteSlot(
   slotId: string,
   visitorIp?: string,
   adults = 2,
+  locale: TravellerLocale = 'fr',
+  privately = false,
 ): Promise<SlotQuote | null> {
   try {
     const response = await fetch(`${INTERNAL_API}/api/v1/checkout/quote`, {
@@ -572,7 +578,8 @@ export async function quoteSlot(
         ...callerHeaders(visitorIp),
       },
       body: JSON.stringify({
-        lines: [{ slotId, adults, children: 0, infants: 0 }],
+        lines: [{ slotId, adults, children: 0, infants: 0, private: privately }],
+        language: locale,
         isResident: false,
       }),
     });

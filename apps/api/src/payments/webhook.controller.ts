@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import { randomUUID } from 'node:crypto';
 import { Controller, Headers, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
@@ -104,7 +105,8 @@ export class PaymentWebhookController {
     // under an id of its own; the id it claimed is still in the payload.
     const eventKey = valid && event.eventId ? event.eventId : `invalid:${randomUUID()}`;
 
-    const stored = await this.db.execute<{ id: string }>(sql`
+    const webhookId = await this.db.transaction(async (tx) => {
+      const stored = await tx.execute<{ id: string }>(sql`
       INSERT INTO payment_webhooks (provider, event_id, payload, signature_valid)
       VALUES (${routed.name}::payment_provider,
               ${eventKey},
@@ -114,20 +116,23 @@ export class PaymentWebhookController {
       RETURNING id
     `);
 
-    // Already seen. The first delivery did the work; this one is a redelivery
-    // and gets a 200 so the provider stops.
-    if (stored.length === 0) {
-      this.logger.log({ eventId: event.eventId }, 'Duplicate webhook ignored');
-      return { received: true };
-    }
+      // Already seen. The first delivery did the work; this one is a redelivery
+      // and gets a 200 so the provider stops.
+      if (stored.length === 0) {
+        this.logger.log({ eventId: event.eventId }, 'Duplicate webhook ignored');
+        return null;
+      }
 
-    const webhookId = stored[0]!.id;
+      const webhookId = stored[0]!.id;
 
-    await this.db.execute(sql`
+      await tx.execute(sql`
       INSERT INTO payment_webhook_processing (webhook_id, status, attempts)
       VALUES (${webhookId}, 'PENDING', 1)
       ON CONFLICT (webhook_id) DO UPDATE SET attempts = payment_webhook_processing.attempts + 1
     `);
+      return webhookId;
+    });
+    if (!webhookId) return { received: true };
 
     if (!valid) {
       await this.markProcessed(webhookId, 'IGNORED', 'signature invalid');
@@ -136,19 +141,15 @@ export class PaymentWebhookController {
     }
 
     try {
-      const outcome = await this.payments.apply(event);
+      const outcome = await this.payments.apply(event, routed.name);
       await this.markProcessed(webhookId, outcome.handled ? 'PROCESSED' : 'IGNORED', null);
     } catch (error) {
       // Recorded and swallowed. The payload is on file and can be replayed;
       // throwing would make the provider retry a delivery whose processing is
       // not idempotent-by-luck but by design, and the retry would add nothing.
-      await this.markProcessed(
-        webhookId,
-        'FAILED',
-        error instanceof Error ? error.message : 'unknown error',
-      );
+      await this.markProcessed(webhookId, 'FAILED', safeErrorMessage(error));
       this.logger.error(
-        { eventId: event.eventId, err: error instanceof Error ? error.message : error },
+        { eventId: event.eventId, err: safeErrorMessage(error) },
         'Webhook processing failed; payload retained for replay',
       );
     }

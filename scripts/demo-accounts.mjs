@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { argon2id, hash, verify } from 'argon2';
 import { authenticator } from 'otplib';
 import postgres from 'postgres';
+import { sealTotp, openTotp } from '../packages/integrations/dist/totp-storage.js';
 import { loadLocalEnv } from './lib/local-env.mjs';
 
 const { env, databaseUrl } = loadLocalEnv();
@@ -104,14 +105,13 @@ async function provision(sql) {
     const admin = accounts.administration.find((a) => a.email === email && a.role === role);
     if (!admin || admin.password.length < 12 || !secrets[role])
       throw new Error('Profil incomplet : ' + role);
-    const [existing] =
-      await sql`SELECT role,status,password_hash,totp_secret = ${secrets[role]} AS matches
+    const [existing] = await sql`SELECT role,status,password_hash,totp_secret
       FROM admin_users WHERE email=${email}`;
     if (existing) {
       if (
         existing.status !== 'ACTIVE' ||
         existing.role !== role ||
-        !existing.matches ||
+        openTotp(existing.totp_secret, email, env.TOTP_ENCRYPTION_KEY) !== secrets[role] ||
         !(await verify(existing.password_hash, admin.password))
       )
         throw new Error('Compte existant différent : ' + email);
@@ -119,7 +119,7 @@ async function provision(sql) {
     }
     const password = await hash(admin.password, { type: argon2id });
     await sql`INSERT INTO admin_users(email,full_name,role,password_hash,totp_secret,totp_confirmed_at,status)
-      VALUES (${email},${'Démo ' + role},${role},${password},${secrets[role]},now(),'ACTIVE')`;
+      VALUES (${email},${'Démo ' + role},${role},${password},${sealTotp(secrets[role], email, env.TOTP_ENCRYPTION_KEY)},now(),'ACTIVE')`;
   }
 
   for (const desk of desks) {

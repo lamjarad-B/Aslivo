@@ -2,53 +2,56 @@
 
 > Ce que déployer exige, dans l'ordre, et les réglages dont une erreur ne se voit pas.
 
-## Piles et fichiers
+## Installation depuis un serveur Linux vierge
 
-```bash
-docker compose -f infra/docker/compose.yaml \
-               -f infra/docker/compose.production.yaml \
-               --env-file .env.production up -d
+Installer Git, Docker avec Compose v2 prenant en charge `!override`, Node 22 et pnpm 9.15.4.
+Depuis la racine du dépôt, exécuter `pnpm install --frozen-lockfile`. Préparer les DNS, certificats
+et un proxy TLS raccordé au réseau Docker `aslivo_aslivo`. Les services applicatifs n'exposent
+aucun port sur l'hôte. Utiliser un serveur et des secrets distincts de la recette.
+
+Créer `.env.production` hors suivi Git avec les noms de `.env.example`, en limiter la lecture
+au compte de déploiement (mode 600). Utiliser des valeurs littérales, sans substitutions shell.
+Renseigner au minimum les paramètres suivants.
+
+- `NODE_ENV=production`, `POSTGRES_USER=aslivo_migration`, `POSTGRES_DB=aslivo` et deux mots
+  de passe différents. Construire `DATABASE_MIGRATION_URL` avec `aslivo_migration` et
+  `POSTGRES_PASSWORD`, et `DATABASE_URL` avec `aslivo_app` et `POSTGRES_APP_PASSWORD`.
+  La destination interne des deux URL est `postgres:5432/aslivo`. Encoder les caractères spéciaux.
+- Générer séparément `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `VOUCHER_SIGNING_SECRET`,
+  `INTERNAL_API_TOKEN` et `TOTP_ENCRYPTION_KEY` avec `openssl rand -hex 32`.
+  Garder une copie sécurisée de la clé TOTP pour chaque sauvegarde correspondante.
+- Configurer Redis, les identifiants S3, le bucket et l'endpoint interne. Fixer `BRAND_DOMAIN`,
+  les origines CORS explicites et les adresses HTTPS `PUBLIC_WEB_URL`, `NEXT_PUBLIC_SITE_URL`,
+  `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_PRO_URL` et `S3_PUBLIC_URL`. Reconstruire les images si
+  ces domaines changent. Configurer les contacts et le destinataire des alertes `ALERT_WEBHOOK_URL`.
+- Configurer un vrai relais avec `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM`,
+  `SMTP_USER` et `SMTP_PASSWORD`. Vérifier un envoi API et un envoi du worker. Mailpit et
+  l'initialisation automatique de MinIO sont désactivés.
+- Renseigner `API_TRUSTED_PROXIES` selon le routage décrit ci-dessous.
+
+## Adresse du visiteur et du personnel
+
+Le frontal TLS remplace les en-têtes fournis par Internet sur **toutes** les origines, site inclus.
+Exemple nginx pour une connexion directe du client au frontal, dans chaque bloc de relais.
+
+```nginx
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Internal-Token "";
+proxy_set_header X-Visitor-IP "";
+proxy_set_header X-Forwarded-Proto https;
+proxy_set_header Host $host;
 ```
 
-Le fichier de production ne remplace pas le fichier de base, il le surcharge : ports de base de
-données retirés, redémarrage systématique, limites mémoire, rotation des journaux, capture de
-courriel locale désactivée.
-
-## Variables dont une erreur est silencieuse
-
-### `API_TRUSTED_PROXIES` — **obligatoire**
-
-Les adresses des proxys inverses réellement placés devant l'API : IP, plages CIDR ou préréglages
-`loopback`, `linklocal`, `uniquelocal`, séparés par des virgules. `compose.production.yaml` refuse de
-démarrer si la variable est absente ; une valeur vide est permise quand rien n'est devant l'API.
-
-Ce réglage décide quelle entrée de `X-Forwarded-For` est lue comme l'adresse du client, donc ce que
-comptent toutes les limitations par IP. **Une liste trop large fait confiance à un en-tête que
-l'appelant écrit lui-même** : chaque budget se réinitialise à volonté, et la limite qui protège le
-budget SMS ne protège plus rien.
-
-- Un nginx sur le réseau Docker : le sous-réseau de ce réseau (`docker network inspect`), par exemple
-  `172.18.0.0/16`.
-- Un nginx sur l'hôte qui joint le port publié : l'adresse de la passerelle Docker vue du conteneur.
-- Un répartiteur de charge géré : ses plages d'adresses publiées par le fournisseur.
-- Rien devant l'API : vide.
-
-Lister des adresses, pas un nombre de sauts. Fastify 5.12 ne prend plus en compte un nombre
-(GHSA-p68q-wchp-6fh7) : il ne distingue pas notre proxy d'un client qui joint l'API directement et
-écrit autant de sauts. L'ancienne variable `API_TRUSTED_PROXY_HOPS` est refusée au démarrage si elle
-vaut plus que 0 — sans ce refus, l'API démarrerait en croyant que tous les clients sont le proxy.
-
-Trop étroit fait partager un compteur à tout le monde et se remarque dans l'heure ; trop large ne se
-remarque pas.
-
-### `NEXT_PUBLIC_API_URL` — argument de **construction**
-
-Next.js compile les en-têtes de réponse dans son manifeste de routes au moment du build. L'origine
-de l'API figure dans `connect-src` de la CSP. Fournie seulement à l'exécution, l'image embarque
-l'origine par défaut et la politique bloque les appels réels du déploiement.
-
-Elle est passée en `args` du service `web` dans le compose. Reconstruire l'image après un changement
-de domaine, pas seulement redémarrer.
+Si le frontal reçoit déjà le trafic d'un répartiteur, déterminer au préalable l'adresse réelle en
+limitant la confiance aux adresses de ce répartiteur. Interdire l'accès direct aux conteneurs.
+Le site transmet l'IP de ses appels serveur avec son jeton interne. Les nginx de `pro`, `adm`
+et `conc` relaient aussi les appels de leur origine vers l'API. Inscrire dans
+`API_TRUSTED_PROXIES` **le frontal et chacun de ces relais**, adresses stables ou plages réservées
+à ces proxies séparées par des virgules. Inclure toutes leurs répliques. Un relais oublié fusionne
+les compteurs du personnel. Éviter les sous-réseaux partagés avec des clients et les nombres de sauts.
+Contrôler depuis deux adresses distinctes, sur les trois outils et le site, que les compteurs
+restent distincts et qu'un en-tête envoyé par le navigateur ne les modifie pas.
 
 ### `ALLOW_INDEXING`
 
@@ -62,18 +65,53 @@ dessous. Générés par l'environnement de déploiement, jamais repris d'un autr
 secret de signature de bons partagé avec la préproduction rend valides en production les bons émis
 en test.
 
-## Ordre de déploiement
+## Initialisation et mises à niveau
 
-1. **Sauvegarder**, et vérifier la sauvegarde — voir [`backup-restore.md`](backup-restore.md). Une
-   migration qui se passe mal est le moment où l'on découvre qu'une sauvegarde n'a jamais été
-   restaurée.
-2. **Migrer.** `node packages/database/dist/scripts/migrate.js` avec `DATABASE_MIGRATION_URL`, le
-   rôle privilégié. L'API tourne avec `aslivo_app`, qui n'a ni `UPDATE` ni `DELETE` sur les tables
-   append-only ; ne jamais lui donner l'URL de migration.
-3. **Déployer les images.** API et worker partagent la même image, commandes différentes.
-4. **Vérifier.**
+Depuis la racine du dépôt, sous Bash, préparer les images et le réseau.
 
 ```bash
+export ASLIVO_ENV_FILE=.env.production
+dc() { docker compose --env-file "$ASLIVO_ENV_FILE" -f infra/docker/compose.yaml -f infra/docker/compose.production.yaml "$@"; }
+dc config --quiet
+dc build
+docker build -f apps/api/Dockerfile --target maintenance -t aslivo-maintenance .
+dc up -d --wait postgres redis minio
+```
+
+Créer le bucket et vérifier sa politique avant d'activer les services. Pour une mise à niveau,
+sauvegarder la base et les objets selon [la procédure de restauration](backup-restore.md) avant
+tout changement, puis suspendre les écritures. Injecter dans le shell de maintenance depuis le
+coffre les mêmes valeurs de `DATABASE_MIGRATION_URL`, `POSTGRES_APP_PASSWORD` et
+`TOTP_ENCRYPTION_KEY`. Les deux premières ne doivent jamais être transmises aux processus
+permanents de l'application.
+
+```bash
+: "${DATABASE_MIGRATION_URL:?}" "${POSTGRES_APP_PASSWORD:?}" "${TOTP_ENCRYPTION_KEY:?}"
+dc run --rm -T --no-deps -e DATABASE_MIGRATION_URL -e POSTGRES_APP_PASSWORD api node /app/packages/database/dist/scripts/migrate.js
+maintenance() { docker run --rm --network aslivo_aslivo -e DATABASE_MIGRATION_URL -e TOTP_ENCRYPTION_KEY -e ADMIN_EMAIL -e ADMIN_ROLE -e ADMIN_PASSWORD aslivo-maintenance node "$@"; }
+maintenance scripts/encrypt-totp.mjs
+```
+
+Le script TOTP chiffre les anciens secrets et vérifie ceux déjà chiffrés. En cas d'échec,
+contrôler la clé avant toute connexion administrateur. À la première installation uniquement,
+en session privée sans journal de terminal, définir et exporter `ADMIN_EMAIL`, puis exécuter
+
+```bash
+export ADMIN_ROLE=ADMIN
+read -rs -p "Mot de passe administrateur (12 caractères au minimum) " ADMIN_PASSWORD
+export ADMIN_PASSWORD
+maintenance scripts/create-admin.mjs
+unset ADMIN_PASSWORD ADMIN_EMAIL ADMIN_ROLE
+```
+
+Enrôler immédiatement l'URI affichée dans l'application d'authentification.
+Contrôler les avertissements de la migration 0027 avec les opérateurs et rapprocher les
+règlements historiques reconstruits en 0028 avec les relevés. Vérifier les brouillons antérieurs
+avant de les recréer. Faire valider la convention TTC et les avoirs par la comptabilité.
+
+```bash
+unset DATABASE_MIGRATION_URL POSTGRES_APP_PASSWORD TOTP_ENCRYPTION_KEY
+dc up -d --wait
 curl -fsS https://<api>/health/live    # {"status":"ok"}
 curl -fsS https://<api>/health/ready   # {"ready":true}
 curl -fsSI https://<web>/fr/ | grep -i content-security-policy
@@ -127,7 +165,7 @@ curl -fsSI "$(curl -fsS https://<api>/api/v1/catalog/experiences?lang=fr | \
   sed -n 's/.*"imageUrl":"\([^"]*\)".*/\1/p' | head -1)" | head -1   # attendu : 200
 ```
 
-## Après déploiement
+## Après déploiement en recette uniquement
 
 ```bash
 pnpm run test:load          # ENF-04, p95 < 350 ms — sort en code non nul si dépassé
@@ -137,17 +175,14 @@ pnpm run test:acceptance    # critère 12 — écrit des données de recette, ja
 `test:acceptance` refuse de s'exécuter avec `NODE_ENV=production` : il crée des opérateurs et des
 écritures de registre, et le registre est append-only — elles ne pourraient plus être retirées.
 
-## Ce qui manque avant l'ouverture commerciale
+## Vérifications avant l'ouverture commerciale
 
-Les trois manques consignés ici — création de compte interne, tunnel voyageur, `vouchers.pdf_url`
-non alimenté — sont livrés. Le compte interne se crée par `pnpm run admin:create`, jamais par une
-route : un point d'entrée qui fabrique des administrateurs est un point d'entrée d'élévation de
-privilèges, quelle que soit sa protection.
-
-Reste, et ce ne sont pas des lots de code :
-
-- **Deux critères d'acceptation sur douze ne sont pas prouvés** (3 et 4). Ils demandent une mesure
-  avec de vraies personnes et un vrai téléphone. Voir
-  [`../traceability/acceptance-v1.md`](../traceability/acceptance-v1.md).
-- **La politique du magasin objet ci-dessus.** C'est la seule étape de ce runbook dont l'oubli ne
-  produit aucune erreur côté serveur.
+- En production aucun simulateur de paiement ou de messagerie ne traite les ventes.
+  Brancher et tester les adaptateurs de paiement réels avant d'ouvrir la vente en ligne.
+  Les commandes payantes sont bloquées avant la prise de places si le registre est vide.
+  WhatsApp reste indisponible tant que son adaptateur réel n'est pas configuré. Le courriel
+  fonctionne indépendamment.
+- Tester la connexion du premier administrateur et le renouvellement des sessions.
+  Vérifier les critères terrain 3 et 4 de la [recette](../traceability/acceptance-v1.md).
+- Vérifier que les pièces sous `documents/` et les bons restent privés. Les téléversements
+  signés doivent conserver l'hôte et le type de contenu. N'exposer aucune console MinIO.

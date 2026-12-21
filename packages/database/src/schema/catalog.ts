@@ -109,6 +109,7 @@ export const experiences = pgTable(
     /** 0 means the departure is guaranteed regardless of headcount. */
     minPaxToConfirm: integer('min_pax_to_confirm').notNull().default(0),
 
+    reviewNote: text('review_note'),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     ...timestampsWithSoftDelete(),
   },

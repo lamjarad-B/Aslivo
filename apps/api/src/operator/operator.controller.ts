@@ -122,6 +122,7 @@ export class OperatorController {
         id: operatorDocuments.id,
         docType: operatorDocuments.docType,
         status: operatorDocuments.status,
+        rejectionReason: operatorDocuments.rejectionReason,
         expiresAt: operatorDocuments.expiresAt,
       })
       .from(operatorDocuments)
@@ -134,7 +135,11 @@ export class OperatorController {
       // Tells the client exactly what is still missing, so the interface can
       // name the next step instead of showing a generic "pending" badge that
       // gives an operator nothing to act on.
-      missingDocuments: missingFor(documents.map((d) => d.docType)),
+      missingDocuments: missingFor(
+        documents
+          .filter((d) => d.status === 'PENDING' || d.status === 'VALID')
+          .map((d) => d.docType),
+      ),
     };
   }
 

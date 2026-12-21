@@ -32,7 +32,7 @@ RUN pnpm dlx turbo@2 prune @aslivo/api --docker
 # -----------------------------------------------------------------------------
 # Install and build
 # -----------------------------------------------------------------------------
-FROM base AS builder
+FROM base AS compiled
 
 # Manifests first: this layer is cached unless dependencies actually change.
 COPY --from=pruner /app/out/json/ .
@@ -43,8 +43,16 @@ COPY --from=pruner /app/out/full/ .
 # turbo prune omits root-level files that are not package manifests, but every
 # workspace tsconfig extends this one.
 COPY --from=pruner /app/tsconfig.base.json ./
+COPY packages/database/permissions.sql /app/packages/database/permissions.sql
 RUN pnpm turbo run build --filter=@aslivo/api
 
+# One-shot maintenance jobs use the workspace tools, including Argon2.
+FROM compiled AS maintenance
+COPY scripts ./scripts
+ENV ASLIVO_ENV_FILE=/dev/null
+USER node
+
+FROM compiled AS builder
 # Drop development dependencies from the tree that ships.
 #
 # `--no-optional` is deliberately **not** passed. sharp ships its libvips

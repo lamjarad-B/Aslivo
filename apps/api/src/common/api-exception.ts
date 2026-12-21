@@ -33,7 +33,7 @@ export class ApiException extends HttpException {
    * hands an attacker a way to enumerate registered phone numbers, which is the
    * target list for every subsequent attempt.
    */
-  static unauthorized(message = 'Authentication required'): ApiException {
+  static unauthorized(message = 'Connexion requise'): ApiException {
     return new ApiException('UNAUTHENTICATED', message);
   }
 
@@ -42,10 +42,14 @@ export class ApiException extends HttpException {
   }
 
   static capacityUnavailable(): ApiException {
-    return new ApiException('CAPACITY_UNAVAILABLE', 'Not enough seats remain for this departure');
+    return new ApiException('CAPACITY_UNAVAILABLE', 'Pas assez de places pour ce départ.');
   }
 
   static validation(fields: FieldError[]): ApiException {
-    return new ApiException('VALIDATION_FAILED', 'The request payload is invalid', fields);
+    return new ApiException(
+      'VALIDATION_FAILED',
+      fields[0]?.message ?? 'Vérifiez les champs du formulaire.',
+      fields,
+    );
   }
 }

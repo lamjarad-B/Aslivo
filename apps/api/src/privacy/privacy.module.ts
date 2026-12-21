@@ -1,3 +1,4 @@
+import { NotificationsModule } from '../notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
@@ -6,7 +7,7 @@ import { PrivacyService } from './privacy.service';
 
 /** Access and erasure for a data subject (ENF-09). */
 @Module({
-  imports: [DatabaseModule, AuthModule],
+  imports: [DatabaseModule, AuthModule, NotificationsModule],
   controllers: [PrivacyController],
   providers: [PrivacyService],
 })

@@ -131,6 +131,17 @@ Remplacez `ADMIN` par `OPS`, `CONTENT` ou `SUPPORT` selon le compte choisi.
 Chaque comptoir dispose d'un responsable et de deux réceptionnistes.
 Pour l'espace opérateur, essayez `atlas-medina@demo.invalid` après le chargement du catalogue.
 
+### Mise à niveau locale
+
+Pour un `.env` existant, ajouter `TOTP_ENCRYPTION_KEY` avec 32 octets aléatoires en hexadécimal
+(`openssl rand -hex 32`) si elle manque. Conserver la même clé à chaque démarrage.
+Après sauvegarde, compiler les dépendances avec `pnpm exec turbo run build --filter=@aslivo/integrations`,
+appliquer les migrations avec `pnpm run db:setup` sur la pile locale, puis exécuter
+`node scripts/encrypt-totp.mjs` avant toute connexion administrateur. Recréer les conteneurs
+pour charger les variables. La création de compte, les comptes démo et les recettes de publication
+et de comptoir utilisent aussi le module compilé de chiffrement.
+Pour la production, suivre le [guide de déploiement](docs/runbooks/production-deployment.md).
+
 ### Création manuelle d'un administrateur
 
 `admin:create` lit ses paramètres dans l'environnement, jamais en argument — un argument atterrit
@@ -185,9 +196,7 @@ fourni comme simple alias pour les utilisateurs Unix.
 | `pnpm run lint` · `typecheck` · `format` | Qualité                                                   |
 | `pnpm run docker:logs` · `docker:ps`     | Exploitation de la pile                                   |
 
-`test:acceptance` et `backup` écrivent des données réelles et refusent de s'exécuter avec
-`NODE_ENV=production` : le registre financier est append-only, ce qui y est écrit ne peut plus être
-retiré.
+`test:acceptance` crée des écritures et refuse la production. `backup` chiffre la base et les objets avec `BACKUP_ENCRYPTION_KEY`. Conserver ensemble le fichier de base et son répertoire `.objects`.
 
 ## Structure
 
@@ -240,9 +249,7 @@ et les dupliquer garantirait une divergence. Seuls l'entrypoint et la commande d
 
 ## Sécurité
 
-Voir [SECURITY.md](SECURITY.md). En résumé : aucun secret dans le dépôt, `.env` généré localement et
-ignoré par git, conteneurs en utilisateur non privilégié, données personnelles et identifiants
-masqués dans les journaux.
+Voir [SECURITY.md](SECURITY.md) pour les protections et leurs limites. Avant toute ouverture commerciale, brancher et tester les prestataires réels de paiement et de messagerie.
 
 ## Licence
 

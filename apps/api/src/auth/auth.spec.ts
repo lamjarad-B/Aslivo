@@ -354,7 +354,7 @@ describe('RateLimitService', () => {
 
     await expect(
       limiter.consume('otp', 'atlas@example.invalid', RATE_LIMITS.otpPerEmail),
-    ).rejects.toThrow(/too many attempts/i);
+    ).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' });
   });
 
   it('budgets each identifier separately', async () => {

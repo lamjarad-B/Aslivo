@@ -1,3 +1,4 @@
+import { safeErrorMessage, safeErrorStack } from './database-error';
 import {
   Catch,
   HttpException,
@@ -50,8 +51,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
           correlationId,
           code,
           method: request.method,
-          url: request.url,
-          err: exception instanceof Error ? exception.stack : String(exception),
+          url: this.routeOf(request),
+          err: safeErrorStack(exception),
         },
         'Unhandled error',
       );
@@ -67,7 +68,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
         }`,
         // The message, never the stack and never the body: an alert is read on
         // a phone, and the detail is already in the log this correlates to.
-        detail: exception instanceof Error ? exception.message : undefined,
+        detail: safeErrorMessage(exception),
         context: { correlationId, code, status },
       });
     } else {

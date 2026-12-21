@@ -34,8 +34,10 @@ export const TRANSITIONS: readonly Transition[] = [
   {
     from: 'IN_REVIEW',
     to: 'DRAFT',
-    by: ['ADMIN'],
-    reason: 'Review found something to correct',
+    // The operator too: a listing cannot be edited while somebody is reading
+    // it, so whoever submitted too early has to be able to take it back.
+    by: ['ADMIN', 'OPERATOR'],
+    reason: 'Review found something to correct, or the operator withdrew it',
   },
   {
     from: 'IN_REVIEW',
@@ -80,7 +82,7 @@ export const TRANSITIONS: readonly Transition[] = [
   {
     from: 'DELISTED',
     to: 'DRAFT',
-    by: ['ADMIN'],
+    by: ['ADMIN', 'OPERATOR'],
     reason: 'Reinstated for correction after the underlying problem is fixed',
   },
 ] as const;

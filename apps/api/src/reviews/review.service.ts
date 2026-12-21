@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { bookings, reviews, vouchers } from '@aslivo/database';
@@ -129,7 +130,7 @@ export class ReviewService {
     // fails to save.
     await this.refreshOperatorStanding(row.operatorId, now).catch((error: unknown) => {
       this.logger.error(
-        { operatorId: row.operatorId, error: error instanceof Error ? error.message : error },
+        { operatorId: row.operatorId, error: safeErrorMessage(error) },
         'Could not refresh operator standing after a review',
       );
     });

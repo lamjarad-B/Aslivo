@@ -485,9 +485,9 @@ export class CatalogService {
     // one the window is everything still to come, which is what makes the
     // unfiltered catalogue page show the whole active catalogue.
     const departureWindow = input.date
-      ? sql`AND s.starts_at >= GREATEST(${input.date}::date AT TIME ZONE 'Africa/Casablanca', now())
+      ? sql`AND s.starts_at>now()+make_interval(mins=>s.cutoff_minutes) AND s.starts_at >= GREATEST(${input.date}::date AT TIME ZONE 'Africa/Casablanca', now())
             AND s.starts_at <  (${input.date}::date + 1) AT TIME ZONE 'Africa/Casablanca'`
-      : sql`AND s.starts_at > now()`;
+      : sql`AND s.starts_at > now()+make_interval(mins=>s.cutoff_minutes)`;
 
     const rows = await this.db.execute<CardRow & { total: string }>(sql`
       WITH bookable AS (
@@ -637,7 +637,7 @@ export class CatalogService {
         ORDER BY (t.lang = ${lang}::language) DESC
         LIMIT 1
       ) i ON true
-      ${pricingLateral(PRICE_AS_OF_TODAY)}
+      ${pricingLateral(sql`coalesce((SELECT (min(s.starts_at) AT TIME ZONE 'Africa/Casablanca')::date FROM availability_slots s WHERE s.experience_id=e.id AND s.status='OPEN' AND s.starts_at>now()+make_interval(mins=>s.cutoff_minutes) AND s.capacity_total>s.capacity_held+s.capacity_booked+s.capacity_external),current_date)`)}
       LEFT JOIN LATERAL (
         SELECT round(avg(r.rating)::numeric, 2) AS average, count(*) AS count
         FROM reviews r WHERE r.experience_id = e.id AND r.status = 'PUBLISHED'
@@ -737,6 +737,7 @@ export class CatalogService {
     const found = experience[0];
     if (!found) throw ApiException.notFound('Experience');
 
+    if (input.pax < found.min_pax || input.pax > found.max_pax) return [];
     const slots = await this.db.execute<{
       id: string;
       starts_at: string;
@@ -749,7 +750,7 @@ export class CatalogService {
       FROM availability_slots s
       WHERE s.experience_id = ${found.id}
         AND s.status = 'OPEN'
-        AND s.starts_at >= GREATEST(${from}::date AT TIME ZONE 'Africa/Casablanca', now())
+        AND s.starts_at>now()+make_interval(mins=>s.cutoff_minutes) AND s.starts_at >= GREATEST(${from}::date AT TIME ZONE 'Africa/Casablanca', now())
         -- The day count is cast explicitly: bound untyped, adding it to a date
         -- is ambiguous and PostgreSQL refuses the statement rather than guess.
         AND s.starts_at <  (${from}::date + ${input.days}::int) AT TIME ZONE 'Africa/Casablanca'
@@ -826,7 +827,7 @@ export class CatalogService {
       bookable AS (
         SELECT s.experience_id, min(s.starts_at) AS next_departure_at
         FROM availability_slots s
-        WHERE s.status = 'OPEN' AND s.starts_at > now()
+        WHERE s.status = 'OPEN' AND s.starts_at > now()+make_interval(mins=>s.cutoff_minutes)
           AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) > 0
         GROUP BY s.experience_id
       )
@@ -930,7 +931,7 @@ export class CatalogService {
         -- worse than no pin: it costs the tap and returns nothing.
         AND EXISTS (
           SELECT 1 FROM availability_slots s
-          WHERE s.experience_id = e.id AND s.status = 'OPEN' AND s.starts_at > now()
+          WHERE s.experience_id = e.id AND s.status = 'OPEN' AND s.starts_at > now()+make_interval(mins=>s.cutoff_minutes)
             AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) > 0
         )
       LIMIT 300
@@ -1003,7 +1004,7 @@ export class CatalogService {
       bookable AS (
         SELECT s.experience_id, min(s.starts_at) AS next_departure_at
         FROM availability_slots s
-        WHERE s.status = 'OPEN' AND s.starts_at > now()
+        WHERE s.status = 'OPEN' AND s.starts_at > now()+make_interval(mins=>s.cutoff_minutes)
           AND (s.capacity_total - s.capacity_held - s.capacity_booked - s.capacity_external) > 0
         GROUP BY s.experience_id
       )

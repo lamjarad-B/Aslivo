@@ -272,7 +272,23 @@ function parseOrExit<T>(schema: z.ZodType<T>, source: NodeJS.ProcessEnv): T {
 }
 
 export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
-  return parseOrExit(apiSchema, source);
+  const env = parseOrExit(apiSchema, source);
+  if (env.NODE_ENV === 'production') {
+    for (const url of [
+      env.PUBLIC_WEB_URL,
+      env.S3_PUBLIC_URL,
+      ...(source.API_CORS_ORIGINS ? env.API_CORS_ORIGINS.split(',') : []),
+    ]) {
+      if (
+        new URL(url.trim()).protocol !== 'https:' ||
+        ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(new URL(url.trim()).hostname)
+      )
+        throw new Error('URL HTTPS publique requise en production');
+    }
+    if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD))
+      throw new Error('Configuration SMTP incomplète');
+  }
+  return env;
 }
 
 export function loadBaseEnv(source: NodeJS.ProcessEnv = process.env): BaseEnv {

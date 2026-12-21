@@ -75,6 +75,7 @@ export interface PricedBasket {
 }
 
 export interface PriceBasketInput {
+  language?: string;
   lines: CartLineInput[];
   isResident: boolean;
   promoCode?: string;
@@ -128,7 +129,7 @@ export class CheckoutPricingService {
     const resolved: ResolvedLine[] = [];
 
     for (const [index, line] of input.lines.entries()) {
-      resolved.push(await this.resolveLine(`l${index}`, line, input.isResident));
+      resolved.push(await this.resolveLine(`l${index}`, line, input.isResident, input.language));
     }
 
     const cartLines: CartLine[] = resolved.map((line) => ({
@@ -199,6 +200,7 @@ export class CheckoutPricingService {
     ref: string,
     line: CartLineInput,
     isResident: boolean,
+    language = 'fr',
   ): Promise<ResolvedLine> {
     const rows = await this.db.execute<{
       slot_id: string;
@@ -224,12 +226,12 @@ export class CheckoutPricingService {
              coalesce(i.title, e.slug) AS title
       FROM availability_slots s
       JOIN experiences e ON e.id = s.experience_id
-      LEFT JOIN experience_i18n i ON i.experience_id = e.id AND i.lang = 'fr'
+      LEFT JOIN LATERAL (SELECT title FROM experience_i18n WHERE experience_id=e.id AND lang IN (${language}::language,'fr') ORDER BY (lang=${language}::language) DESC LIMIT 1) i ON true
       WHERE s.id = ${line.slotId}
         AND s.status = 'OPEN'
         AND e.status = 'ACTIVE'
         AND e.deleted_at IS NULL
-        AND s.starts_at > now()
+        AND s.starts_at > now() + make_interval(mins => s.cutoff_minutes)
     `);
 
     const slot = rows[0];
@@ -244,7 +246,7 @@ export class CheckoutPricingService {
     if (partyPax < Number(slot.min_pax) || partyPax > Number(slot.max_pax)) {
       throw new ApiException(
         'VALIDATION_FAILED',
-        `This experience takes between ${slot.min_pax} and ${slot.max_pax} travellers`,
+        `Cette expérience accueille entre ${slot.min_pax} et ${slot.max_pax} personnes.`,
       );
     }
 
@@ -284,7 +286,10 @@ export class CheckoutPricingService {
     });
 
     if (!priced.ok) {
-      throw new ApiException('VALIDATION_FAILED', `No price applies: ${priced.reason}`);
+      throw new ApiException(
+        'VALIDATION_FAILED',
+        'Aucun tarif disponible pour ce groupe à cette date.',
+      );
     }
 
     // A surcharge is per person, on top of the resolved fare, and it uses the
@@ -376,7 +381,7 @@ export class CheckoutPricingService {
       active: boolean;
     }>(sql`
       SELECT id, code, rate_bps, amount_cents, valid_from, valid_to,
-             max_redemptions, redemptions, min_order_cents, experience_id,
+             max_redemptions, redemptions + (SELECT count(*) FROM orders WHERE promotion_id=promotions.id AND status='PENDING' AND EXISTS (SELECT 1 FROM capacity_holds h WHERE h.order_id=orders.id AND h.released_at IS NULL)) AS redemptions, min_order_cents, experience_id,
              funding, operator_funded_bps, active
       FROM promotions WHERE code = ${code.trim().toUpperCase()}
     `);

@@ -126,6 +126,6 @@ describe('operator OTP request budgets', () => {
 
     await expect(
       controller.requestCode({ email: victim } as never, '203.0.113.99'),
-    ).rejects.toThrow(/too many attempts/i);
+    ).rejects.toThrow(/trop de tentatives/i);
   });
 });

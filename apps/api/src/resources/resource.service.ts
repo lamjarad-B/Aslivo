@@ -1,3 +1,6 @@
+import { RefundService } from '../payments/refund.service';
+import { SettlementService } from '../payments/settlement.service';
+import { CheckoutPricingService } from '../checkout/pricing.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import {
@@ -85,7 +88,12 @@ export class ResourceService {
   private readonly logger = new Logger(ResourceService.name);
   private readonly availability: AvailabilityRepository;
 
-  constructor(@Inject(DATABASE) private readonly db: Db) {
+  constructor(
+    @Inject(DATABASE) private readonly db: Db,
+    private readonly pricing: CheckoutPricingService,
+    private readonly refunds: RefundService,
+    private readonly settlement: SettlementService,
+  ) {
     this.availability = new AvailabilityRepository(db);
   }
 
@@ -365,7 +373,16 @@ export class ResourceService {
       current_experience_id: string;
       target_starts_at: string | null;
       target_experience_id: string | null;
-      target_unit_cents: string | null;
+      adults: number;
+      children: number;
+      infants: number;
+      resident: boolean;
+      private_slot: boolean;
+      remaining: string;
+      payment_id: string | null;
+      order_id: string;
+      operator_id: string;
+      commission_cents: number;
       free_until_hours: number;
     }>(sql`
       SELECT b.id                                   AS booking_id,
@@ -378,18 +395,10 @@ export class ResourceService {
              cur.experience_id                      AS current_experience_id,
              tgt.starts_at                          AS target_starts_at,
              tgt.experience_id                      AS target_experience_id,
-             (
-               SELECT pr.price_adult_cents FROM pricing_rules pr
-               WHERE pr.experience_id = tgt.experience_id AND pr.audience = 'STANDARD'
-                 AND (pr.valid_from IS NULL
-                      OR pr.valid_from <= (tgt.starts_at AT TIME ZONE 'Africa/Casablanca')::date)
-                 AND (pr.valid_to IS NULL
-                      OR pr.valid_to   >= (tgt.starts_at AT TIME ZONE 'Africa/Casablanca')::date)
-               ORDER BY pr.priority DESC LIMIT 1
-             )::text                                AS target_unit_cents,
+             b.pax_adult adults,b.pax_child children,b.pax_infant infants,c.is_resident resident,coalesce((b.price_breakdown->>'isPrivate')::boolean,b.price_breakdown#>>'{quote,audience}'='PRIVATE',false) private_slot,bp.remaining,o.settled_by_payment_id payment_id,b.order_id,b.operator_id,b.commission_cents,
              e.cancellation_hours                   AS free_until_hours
       FROM bookings b
-      JOIN availability_slots cur ON cur.id = b.slot_id
+      JOIN customers c ON c.id=b.customer_id JOIN orders o ON o.id=b.order_id JOIN booking_payments bp ON bp.booking_id=b.id JOIN availability_slots cur ON cur.id = b.slot_id
       JOIN experiences e ON e.id = b.experience_id
       LEFT JOIN availability_slots tgt ON tgt.id = ${targetSlotId}
       JOIN vouchers v ON v.booking_id = b.id
@@ -404,14 +413,20 @@ export class ResourceService {
       throw ApiException.notFound('Departure');
     }
 
-    const pax = Number(row.pax);
-    // A departure with no resolvable price cannot be quoted, and a move onto it
-    // would leave the booking pointing at something unpriceable.
-    const targetPriceCents =
-      row.target_unit_cents === null
-        ? Number.MAX_SAFE_INTEGER
-        : Number(row.target_unit_cents) * pax;
-
+    const basket = await this.pricing.price({
+      lines: [
+        {
+          slotId: targetSlotId,
+          adults: row.adults,
+          children: row.children,
+          infants: row.infants,
+          private: row.private_slot,
+        },
+      ],
+      isResident: row.resident,
+    });
+    const target = basket.lines[0]!;
+    const targetPriceCents = target.grossAmountCents;
     const verdict = evaluateReschedule(
       {
         status: row.status as 'CONFIRMED',
@@ -427,7 +442,7 @@ export class ResourceService {
         targetSlotId,
         targetStartsAt: new Date(row.target_starts_at),
         targetExperienceId: row.target_experience_id,
-        paidCents: Number(row.gross_amount_cents),
+        paidCents: Number(row.remaining),
         targetPriceCents,
         policy: {
           freeUntilHoursBefore: Number(row.free_until_hours) || DEFAULT_POLICY.freeUntilHoursBefore,
@@ -440,11 +455,49 @@ export class ResourceService {
       throw new ApiException('CHANGE_NOT_ALLOWED', RESCHEDULE_MESSAGES[verdict.reason]);
     }
 
+    let refundId: string | null = null;
     const moved = await this.availability.moveBooking({
       bookingId: row.booking_id,
       fromSlotId: row.current_slot_id,
       toSlotId: targetSlotId,
-      pax,
+      pax: target.pax,
+      expectedMoves: row.moves_used,
+      onMove: async (tx) => {
+        await tx.execute(
+          sql`UPDATE bookings SET late_move=late_move OR ${!verdict.free},price_breakdown=jsonb_set(price_breakdown,'{reservedSeats}',to_jsonb(${target.pax}::int)) WHERE id=${row.booking_id}`,
+        );
+        if (verdict.refundCents > 0) {
+          const refund = {
+            bookingId: row.booking_id,
+            amountCents: verdict.refundCents,
+            reason: 'Changement de date',
+            idempotencyKey: `move:${row.booking_id}:${row.moves_used}`,
+          };
+          if (row.payment_id)
+            refundId = await this.refunds.scheduleWithin(tx, {
+              ...refund,
+              paymentId: row.payment_id,
+            });
+          else await this.refunds.manualWithin(tx, refund);
+          await this.settlement.refundWithin(tx, {
+            orderId: row.order_id,
+            bookingId: row.booking_id,
+            operatorId: row.operator_id,
+            grossAmountCents: row.gross_amount_cents,
+            commissionCents: row.commission_cents,
+            refundCents: verdict.refundCents,
+          });
+        }
+        await tx.execute(sql`
+      INSERT INTO booking_events (booking_id, from_status, to_status, actor_type, reason, metadata)
+      VALUES (${row.booking_id}, 'CONFIRMED', 'CONFIRMED', 'CUSTOMER', 'RESCHEDULED',
+              ${JSON.stringify({
+                from: row.current_slot_id,
+                to: targetSlotId,
+                refundCents: verdict.refundCents,
+              })}::jsonb)
+    `);
+      },
     });
 
     if (!moved.moved) {
@@ -463,16 +516,8 @@ export class ResourceService {
     // both sides of the transition carry it, and the detail lives in the
     // metadata. `booking_events` is append-only, which is what makes this the
     // record of what happened rather than a log that can be tidied.
-    await this.db.execute(sql`
-      INSERT INTO booking_events (booking_id, from_status, to_status, actor_type, reason, metadata)
-      VALUES (${row.booking_id}, 'CONFIRMED', 'CONFIRMED', 'CUSTOMER', 'RESCHEDULED',
-              ${JSON.stringify({
-                from: row.current_slot_id,
-                to: targetSlotId,
-                refundCents: verdict.refundCents,
-              })}::jsonb)
-    `);
 
+    if (refundId) await this.refunds.executeNow([refundId]);
     if (verdict.refundCents > 0) {
       this.logger.log(
         { bookingId: row.booking_id, refundCents: verdict.refundCents },

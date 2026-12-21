@@ -211,6 +211,7 @@ export const bookings = pgTable(
      * be written. A booking that moves repeatedly holds a seat on every
      * departure it touches and lands on none of them.
      */
+    lateMove: boolean('late_move').notNull().default(false),
     movesUsed: integer('moves_used').notNull().default(0),
 
     /**

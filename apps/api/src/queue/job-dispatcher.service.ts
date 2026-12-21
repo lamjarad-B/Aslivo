@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../common/database-error';
 import { Inject, Injectable, Logger, Optional, type OnApplicationShutdown } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import IORedis from 'ioredis';
@@ -15,10 +16,7 @@ import { DEFAULT_JOB_OPTIONS, JOB_NAMES, QUEUE_NAMES } from './queues';
  * producer looks exactly like working software — the queue is empty, the worker
  * is healthy, and nothing arrives.
  *
- * Its own connection rather than the shared one from `RedisModule`: BullMQ
- * requires `maxRetriesPerRequest: null` because it blocks on commands, and the
- * shared client is deliberately configured the other way for rate limiting,
- * where a command that never gives up would hang a request.
+ * Producer commands have a deadline. The worker owns a separate blocking connection.
  */
 @Injectable()
 export class JobDispatcher implements OnApplicationShutdown {
@@ -27,7 +25,11 @@ export class JobDispatcher implements OnApplicationShutdown {
   private readonly queues = new Map<string, Queue>();
 
   constructor(@Optional() @Inject(ALERT_SINK) private readonly alerts?: AlertSink) {
-    this.connection = new IORedis(loadApiEnv().REDIS_URL, { maxRetriesPerRequest: null });
+    this.connection = new IORedis(loadApiEnv().REDIS_URL, {
+      maxRetriesPerRequest: 1,
+      connectTimeout: 1500,
+      commandTimeout: 2000,
+    });
     this.connection.on('error', () => undefined);
   }
 
@@ -85,11 +87,22 @@ export class JobDispatcher implements OnApplicationShutdown {
         connection: this.connection,
         defaultJobOptions: DEFAULT_JOB_OPTIONS,
       });
+      queue.on('error', () => this.logger.warn({ queue: queueName }, 'File Redis indisponible'));
       this.queues.set(queueName, queue);
     }
 
     try {
-      await queue.add(jobName, payload, { jobId });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          queue.add(jobName, payload, { jobId }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Redis indisponible')), 2000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (error) {
       // Never fatal to the caller. This is called from the payment path, and
       // an unreachable Redis must not turn a captured payment into a 500 —
@@ -100,7 +113,7 @@ export class JobDispatcher implements OnApplicationShutdown {
           queue: queueName,
           job: jobName,
           jobId,
-          err: error instanceof Error ? error.message : error,
+          err: safeErrorMessage(error),
         },
         'Could not enqueue job',
       );
@@ -111,7 +124,7 @@ export class JobDispatcher implements OnApplicationShutdown {
       void this.alerts?.report({
         severity: 'ERROR',
         title: `Travail non mis en file : ${queueName}/${jobName}`,
-        detail: error instanceof Error ? error.message : 'unknown error',
+        detail: safeErrorMessage(error),
         context: { jobId },
       });
     }

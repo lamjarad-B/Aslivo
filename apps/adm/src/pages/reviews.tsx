@@ -1,3 +1,4 @@
+import { canOperate } from '@/lib/api';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -80,39 +81,41 @@ export function ReviewsPage() {
 
             {review.body ? <p className="prose">{review.body}</p> : null}
 
-            <div className="decide">
-              <div className="field">
-                <label htmlFor={`reason-${review.id}`}>Motif (obligatoire pour refuser)</label>
-                <input
-                  id={`reason-${review.id}`}
-                  value={reasons[review.id] ?? ''}
-                  onChange={(event) =>
-                    setReasons((current) => ({ ...current, [review.id]: event.target.value }))
+            {canOperate() && (
+              <div className="decide">
+                <div className="field">
+                  <label htmlFor={`reason-${review.id}`}>Motif (obligatoire pour refuser)</label>
+                  <input
+                    id={`reason-${review.id}`}
+                    value={reasons[review.id] ?? ''}
+                    onChange={(event) =>
+                      setReasons((current) => ({ ...current, [review.id]: event.target.value }))
+                    }
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={moderate.isPending}
+                  onClick={() => moderate.mutate({ id: review.id, action: 'UPHOLD' })}
+                >
+                  Maintenir
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={moderate.isPending || (reasons[review.id]?.trim().length ?? 0) === 0}
+                  onClick={() =>
+                    moderate.mutate({
+                      id: review.id,
+                      action: 'REJECT',
+                      reason: reasons[review.id],
+                    })
                   }
-                />
+                >
+                  Refuser
+                </button>
               </div>
-              <button
-                type="button"
-                disabled={moderate.isPending}
-                onClick={() => moderate.mutate({ id: review.id, action: 'UPHOLD' })}
-              >
-                Maintenir
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={moderate.isPending || (reasons[review.id]?.trim().length ?? 0) === 0}
-                onClick={() =>
-                  moderate.mutate({
-                    id: review.id,
-                    action: 'REJECT',
-                    reason: reasons[review.id],
-                  })
-                }
-              >
-                Refuser
-              </button>
-            </div>
+            )}
           </li>
         ))}
       </ul>

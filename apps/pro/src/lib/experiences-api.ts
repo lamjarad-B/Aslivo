@@ -29,6 +29,7 @@ export interface ExperienceSummary {
   status: ExperienceStatus;
   title: string | null;
   city: string;
+  reviewNote: string | null;
   approvedPhotos: number;
   pendingPhotos: number;
   hasPricing: boolean;
@@ -51,7 +52,7 @@ export interface ExperienceContent {
 export interface PricingRule {
   id: string;
   pricingMode: 'PER_PERSON' | 'PER_GROUP' | 'TIERED';
-  audience: 'STANDARD' | 'RESIDENT_MA';
+  audience: 'STANDARD' | 'RESIDENT_MA' | 'PRIVATE';
   priority: number;
   priceAdultCents: number;
   priceChildCents: number | null;
@@ -71,6 +72,7 @@ export interface MediaItem {
   credit: string | null;
   position: number;
   reviewStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejectionReason: string | null;
   isPortrait: boolean | null;
 }
 
@@ -164,7 +166,7 @@ export function updateExperience(id: string, body: ExperienceUpdateInput) {
 
 export interface PricingRuleInput {
   pricingMode: 'PER_PERSON' | 'PER_GROUP' | 'TIERED';
-  audience: 'STANDARD' | 'RESIDENT_MA';
+  audience: 'STANDARD' | 'RESIDENT_MA' | 'PRIVATE';
   priority: number;
   priceAdultCents: number;
   priceChildCents?: number | null;
@@ -175,8 +177,15 @@ export interface PricingRuleInput {
   tiers: { minPax: number; maxPax: number; priceCents: number }[];
 }
 
-export function addPricingRule(id: string, body: PricingRuleInput) {
-  return api<{ id: string }>(`/operator/experiences/${id}/pricing`, { method: 'PUT', body });
+export function addPricingRule(id: string, body: PricingRuleInput, replaces?: string) {
+  return api<{ id: string }>(
+    `/operator/experiences/${id}/pricing${replaces ? '/' + replaces : ''}`,
+    { method: 'PUT', body },
+  );
+}
+
+export function removePricingRule(id: string, ruleId: string) {
+  return api(`/operator/experiences/${id}/pricing/${ruleId}`, { method: 'DELETE' });
 }
 
 export function requestMediaUploadUrl(id: string, mimeType: string) {
@@ -228,7 +237,10 @@ export function generateAvailability(id: string, body: AvailabilityRuleInput) {
   });
 }
 
-export function addSlot(id: string, body: { startsAt: string; capacity: number }) {
+export function addSlot(
+  id: string,
+  body: { startsAt: string; capacity: number; cutoffMinutes: number },
+) {
   return api(`/operator/experiences/${id}/slots`, { method: 'POST', body });
 }
 

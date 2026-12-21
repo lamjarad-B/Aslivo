@@ -54,6 +54,7 @@ import { PaymentRecoveryService } from './payment-recovery.service';
         // only their own — a capture arriving on one for an intent created on
         // another would fail for a reason that has nothing to do with the
         // code being tested.
+        if (env.NODE_ENV === 'production') return new PaymentProviderRegistry({});
         const simulator = new FakePaymentProvider(env.PAYMENT_WEBHOOK_SECRET, env.NODE_ENV);
 
         return new PaymentProviderRegistry({

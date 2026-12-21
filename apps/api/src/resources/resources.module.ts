@@ -1,3 +1,5 @@
+import { PaymentsModule } from '../payments/payments.module';
+import { CheckoutModule } from '../checkout/checkout.module';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import {
@@ -15,7 +17,7 @@ import { ResourceService } from './resource.service';
  * split coherent.
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PaymentsModule, CheckoutModule],
   controllers: [OperatorResourceController, OperatorSurchargeController, TravellerChangeController],
   providers: [ResourceService],
   exports: [ResourceService],

@@ -181,7 +181,7 @@ export default async function CheckoutPage({
   // what the reader sees first, and what somebody with no JavaScript sees at
   // all.
   const adults = partySize(query['pax']);
-  const initial = await quoteSlot(slotId, await visitorIp(), adults);
+  const initial = await quoteSlot(slotId, await visitorIp(), adults, locale, privately);
 
   if (!initial) {
     return (

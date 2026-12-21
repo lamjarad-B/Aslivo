@@ -144,6 +144,7 @@ export class EstablishmentController {
     @Principal() principal: AccessTokenClaims,
     @Body(new ZodValidationPipe(widgetSettingsSchema)) body: WidgetSettings,
   ) {
+    await this.widget.requireManager(principal.sub, requireHotel(principal));
     return this.widget.updateSettings(
       requireHotel(principal),
       body,
@@ -164,6 +165,7 @@ export class EstablishmentController {
     @Principal() principal: AccessTokenClaims,
     @Body(new ZodValidationPipe(hotelSelectionSchema)) body: HotelSelectionInput,
   ) {
+    await this.widget.requireManager(principal.sub, requireHotel(principal));
     return this.widget.addToSelection(requireHotel(principal), body);
   }
 
@@ -174,6 +176,7 @@ export class EstablishmentController {
     @Principal() principal: AccessTokenClaims,
     @Param('experienceId') experienceId: string,
   ) {
+    await this.widget.requireManager(principal.sub, requireHotel(principal));
     return this.widget.removeFromSelection(requireHotel(principal), experienceId);
   }
 }

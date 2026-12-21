@@ -61,12 +61,12 @@ export function RoadsheetPage() {
   });
 
   const scan = useMutation({
-    mutationFn: (code: string) =>
+    mutationFn: ({ code, reference }: { code: string; reference: string }) =>
       api<ScanResponse>('/operator/roadsheet/scan', {
         method: 'POST',
         // Six digits typed by hand is a short code; anything longer came from a
         // QR and carries its own signature.
-        body: { code, method: /^\d{6}$/.test(code) ? 'SHORT_CODE' : 'QR' },
+        body: { code, reference, method: /^\d{6}$/.test(code) ? 'SHORT_CODE' : 'QR' },
       }),
     onSuccess: (result) => {
       if (result.accepted) {
@@ -126,10 +126,18 @@ export function RoadsheetPage() {
         onSubmit={(event) => {
           event.preventDefault();
           const input = new FormData(event.currentTarget).get('code');
-          if (typeof input === 'string' && input.trim()) scan.mutate(input.trim());
+          if (typeof input === 'string' && input.trim())
+            scan.mutate({
+              code: input.trim(),
+              reference: String(new FormData(event.currentTarget).get('reference') ?? ''),
+            });
           event.currentTarget.reset();
         }}
       >
+        <label>
+          Référence du bon (avec le code manuel)
+          <input name="reference" autoComplete="off" />
+        </label>
         <label htmlFor="scan-code">{t('roadsheet.scan')}</label>
         <div className="scan-row">
           <input
@@ -182,7 +190,11 @@ export function RoadsheetPage() {
           ) : (
             <ul className="passengers">
               {departure.passengers.map((passenger) => (
-                <PassengerRow key={passenger.bookingId} passenger={passenger} />
+                <PassengerRow
+                  key={passenger.bookingId}
+                  passenger={passenger}
+                  started={Date.parse(departure.startsAt) <= Date.now()}
+                />
               ))}
             </ul>
           )}
@@ -330,7 +342,7 @@ function CancelDeparture({ slotId, travellers }: { slotId: string; travellers: n
   );
 }
 
-function PassengerRow({ passenger }: { passenger: Passenger }) {
+function PassengerRow({ passenger, started }: { passenger: Passenger; started: boolean }) {
   const t = useTranslate();
   const queryClient = useQueryClient();
   const [askingReason, setAskingReason] = useState(false);
@@ -374,7 +386,7 @@ function PassengerRow({ passenger }: { passenger: Passenger }) {
         <span className="status off">{t('roadsheet.noShow')}</span>
       ) : passenger.checkedIn ? (
         <span className="boarded">✓</span>
-      ) : askingReason ? (
+      ) : !started ? null : askingReason ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();

@@ -49,12 +49,12 @@ describe('the operator invoices the traveller', () => {
 });
 
 describe('the platform invoices the operator', () => {
-  it('for the commission, plus VAT on it', () => {
+  it('splits the withheld commission into net and VAT', () => {
     const invoice = platformInvoice(sale());
 
-    expect(invoice.netCents).toBe(20_000);
-    expect(invoice.vatCents).toBe(4_000);
-    expect(invoice.totalCents).toBe(24_000);
+    expect(invoice.netCents).toBe(16_667);
+    expect(invoice.vatCents).toBe(3_333);
+    expect(invoice.totalCents).toBe(20_000);
   });
 
   it('does not deduct a rebate the operator never agreed to', () => {
@@ -63,14 +63,14 @@ describe('the platform invoices the operator', () => {
     // establishment they have never heard of.
     const withRebate = platformInvoice(sale({ hotelRebateCents: 8_000 }));
 
-    expect(withRebate.netCents).toBe(20_000);
+    expect(withRebate.netCents).toBe(16_667);
   });
 
   it('rounds VAT once, on the whole', () => {
     // 22 % of 8 333 is 1 833.26. Rounding per line and summing would drift.
     const invoice = platformInvoice(sale({ commissionCents: 8_333 }));
 
-    expect(invoice.vatCents).toBe(Math.round((8_333 * VAT_RATE_BPS) / 10_000));
+    expect(invoice.vatCents).toBe(Math.round((8_333 * VAT_RATE_BPS) / (10000 + VAT_RATE_BPS)));
     expect(invoice.netCents + invoice.vatCents).toBe(invoice.totalCents);
   });
 });

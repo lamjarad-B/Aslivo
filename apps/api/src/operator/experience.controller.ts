@@ -14,6 +14,7 @@ import {
   type ExperienceUpdate,
   type MediaRegistration,
   type PricingRuleInput,
+  type SingleSlotInput,
 } from '@aslivo/contracts';
 import { ApiException } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
@@ -118,6 +119,26 @@ export class ExperienceController {
    * request path that has to answer inside ENF-04's budget, and would make the
    * API's memory scale with how many operators upload at once.
    */
+  @Put(':id/pricing/:ruleId')
+  async replacePricing(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') id: string,
+    @Param('ruleId') ruleId: string,
+    @Body(new ZodValidationPipe(pricingRuleSchema)) body: PricingRuleInput,
+  ) {
+    return this.experiences.setPricing(principal.sub, parseId(id), body, parseId(ruleId));
+  }
+
+  @Delete(':id/pricing/:ruleId')
+  async removePricing(
+    @Principal() principal: AccessTokenClaims,
+    @Param('id') id: string,
+    @Param('ruleId') ruleId: string,
+  ) {
+    await this.experiences.removePricing(principal.sub, parseId(id), parseId(ruleId));
+    return { removed: true };
+  }
+
   @Post(':id/media/upload-url')
   @HttpCode(200)
   @ApiOperation({ summary: 'A short-lived direct upload target for one photo' })
@@ -194,7 +215,7 @@ export class ExperienceController {
   async slot(
     @Principal() principal: AccessTokenClaims,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(singleSlotSchema)) body: { startsAt: string; capacity: number },
+    @Body(new ZodValidationPipe(singleSlotSchema)) body: SingleSlotInput,
   ) {
     return this.experiences.addSlot(principal.sub, parseId(id), body);
   }

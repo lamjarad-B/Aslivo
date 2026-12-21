@@ -93,6 +93,21 @@ export class ConciergeController {
     @Body(new ZodValidationPipe(conciergeBookingSchema)) body: ConciergeBooking,
   ) {
     const hotelId = requireHotel(principal);
+    const key = `desk:${hotelId}:${body.idempotencyKey}`;
+    const replay = async () => {
+      const [existing] = await this.db.execute<{
+        bookingId: string;
+        reference: string;
+        grossAmountCents: number;
+        hotelCommissionCents: number;
+        paymentMethod: string;
+      }>(
+        sql`SELECT b.id AS "bookingId",b.reference,b.gross_amount_cents AS "grossAmountCents", b.hotel_commission_cents AS "hotelCommissionCents",o.payment_method AS "paymentMethod" FROM orders o JOIN bookings b ON b.order_id=o.id WHERE o.hotel_id=${hotelId} AND o.idempotency_key=${key}`,
+      );
+      return existing;
+    };
+    const existing = await replay();
+    if (existing) return existing;
 
     const [hotel] = await this.db
       .select({
@@ -145,7 +160,7 @@ export class ConciergeController {
     const hold = await this.availability.holdSeats({
       slotId: body.slotId,
       pax,
-      idempotencyKey: body.idempotencyKey,
+      idempotencyKey: key,
       ttlSeconds: 300,
     });
 
@@ -223,6 +238,7 @@ export class ConciergeController {
           .insert(orders)
           .values({
             reference: orderReference,
+            idempotencyKey: key,
             customerId: guest.id,
             source: 'HOTEL',
             channel: 'CONCIERGE',
@@ -383,6 +399,8 @@ export class ConciergeController {
       // Seats held for a booking that failed must come back immediately rather
       // than waiting for the reaper: the guest is still standing there, and the
       // receptionist will try again.
+      const retry = await replay();
+      if (retry) return retry;
       await this.availability.releaseHold(hold.holdId).catch(() => undefined);
       throw error;
     }
@@ -404,6 +422,7 @@ export class ConciergeController {
     const [row] = await this.db
       .select({
         hotelId: orders.hotelId,
+        status: bookings.status,
         phone: customers.phone,
         email: customers.email,
         language: customers.language,
@@ -414,7 +433,8 @@ export class ConciergeController {
       .where(eq(bookings.id, body.bookingId))
       .limit(1);
 
-    if (!row || row.hotelId !== hotelId) throw ApiException.notFound('Booking');
+    if (!row || row.hotelId !== hotelId || row.status !== 'CONFIRMED')
+      throw ApiException.notFound('Booking');
 
     const to = body.channel === 'WHATSAPP' ? row.phone : row.email;
 
@@ -435,6 +455,7 @@ export class ConciergeController {
       body.channel,
       to,
       row.language,
+      true,
     );
 
     if (outcome.status === 'FAILED') {

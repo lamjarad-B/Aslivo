@@ -26,17 +26,24 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { decryptBackup, isEncryptedBackup, requireBackupKey } from './lib/backup-crypto.mjs';
 
-const args = new Map();
-for (let i = 2; i < process.argv.length; i += 2) {
-  args.set(process.argv[i]?.replace(/^--/, ''), process.argv[i + 1]);
-}
+import { backupOptions } from './lib/backup-options.mjs';
+import { verifyObjects } from './lib/backup-objects.mjs';
+import { readDotEnv } from './lib/local-env.mjs';
+const config = { ...readDotEnv(), ...process.env };
+const args = backupOptions('restore');
 
-const FILE = args.get('file');
-const SCRATCH = args.get('into') ?? 'aslivo_restore_check';
-const COMPOSE = ['compose', '-f', 'infra/docker/compose.yaml', '--env-file', '.env'];
+const FILE = args.file;
+const SCRATCH = args.into ?? 'aslivo_restore_check';
+const COMPOSE = [
+  'compose',
+  '-f',
+  'infra/docker/compose.yaml',
+  '--env-file',
+  process.env.ASLIVO_ENV_FILE ?? '.env',
+];
 
-const source = process.env['POSTGRES_DB'] ?? 'aslivo';
-const user = process.env['POSTGRES_USER'] ?? 'aslivo_migration';
+const source = config['POSTGRES_DB'] ?? 'aslivo';
+const user = config['POSTGRES_USER'] ?? 'aslivo_migration';
 
 if (!FILE) {
   console.error('--file est requis. Exemple : pnpm run restore -- --file backups/aslivo-....dump');
@@ -118,10 +125,19 @@ if (isEncryptedBackup(raw)) {
 
 console.warn(`Restauration de ${FILE} vers la base de vérification ${SCRATCH}\n`);
 
+if (existsSync(FILE + '.objects'))
+  await verifyObjects(
+    FILE + '.objects',
+    isEncryptedBackup(raw) ? requireBackupKey() : null,
+    args['restore-bucket'],
+  );
+else if (args['restore-bucket'] || config.NODE_ENV === 'production')
+  throw new Error('Archive objet absente.');
+else console.warn('Archive historique sans fichiers. Seule la base sera vérifiée.');
 const before = countsIn(source);
 
 try {
-  psql('postgres', `DROP DATABASE IF EXISTS ${SCRATCH}`);
+  // CREATE fails safely when this name is already in use.
   psql('postgres', `CREATE DATABASE ${SCRATCH}`);
 
   // The schema depends on PostGIS and the text-search extensions; a fresh
@@ -148,22 +164,22 @@ try {
       SCRATCH,
       '--no-owner',
       '--no-privileges',
-      // `--exit-on-error` is deliberately absent: without it pg_restore reports
-      // errors and carries on, which is what is wanted here because the
-      // extensions created above come back as conflicts that are not failures.
-      // It takes no value — passing one makes pg_restore reject its arguments
-      // and restore nothing at all, silently, leaving an empty database that
-      // only the row comparison below would notice.
+      '--exit-on-error',
     ],
     { input: archive, maxBuffer: 1024 * 1024 * 512, stdio: ['pipe', 'inherit', 'pipe'] },
   );
 } catch (error) {
-  // pg_restore exits non-zero on benign conflicts, so this is not on its own a
-  // failure — but it is printed, because an invalid invocation lands here too
-  // and looks identical to a successful restore until the counts come back.
-  const stderr = error?.stderr?.toString().trim();
-  if (stderr) console.warn(`pg_restore : ${stderr.split('\n').slice(-5).join('\n')}\n`);
+  console.error(error?.stderr?.toString().slice(-800) ?? 'Restauration impossible');
+  process.exit(1);
 }
+psql(SCRATCH, readFileSync('packages/database/permissions.sql', 'utf8'));
+if (
+  psql(
+    SCRATCH,
+    "SELECT has_table_privilege('aslivo_app','bookings','INSERT') AND NOT has_table_privilege('aslivo_app','ledger_entries','UPDATE')",
+  ) !== 't'
+)
+  throw new Error('Droits applicatifs incorrects');
 
 const after = countsIn(SCRATCH);
 

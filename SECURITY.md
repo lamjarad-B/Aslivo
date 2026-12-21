@@ -20,18 +20,15 @@ justificatives d'opérateurs. Les mesures ci-dessous ne sont pas optionnelles.
 
 ### Journalisation
 
-Le masquage est appliqué **au niveau du logger**, pas à chaque appel : un seul appel oublié suffirait
-à provoquer une fuite. Sont systématiquement masqués les mots de passe, jetons, codes PIN et OTP,
-secrets TOTP, en-têtes d'autorisation, données de carte, IBAN, ainsi que les données personnelles
-(courriel, téléphone, nom, CIN).
+Le logger masque les champs structurés configurés. Le filtre HTTP retire les paramètres SQL et les URL brutes des erreurs. Le texte libre doit être vérifié avant journalisation. Les secrets TOTP sont chiffrés avec une clé dédiée. Les comptes existants nécessitent `node scripts/encrypt-totp.mjs`.
 
 Les identifiants de corrélation entrants sont validés avant d'être journalisés : un en-tête non
 contrôlé permettrait d'injecter du contenu arbitraire dans les journaux.
 
 ### Conteneurs
 
-- Exécution en utilisateur non privilégié (`node`, uid 1000). Vérifié par la CI.
-- Images multi-étapes : les dépendances de développement et les sources ne sont pas embarquées.
+- L’API et le worker utilisent l’utilisateur `node`. Vérifier chaque image tierce séparément.
+- Les images de production sont construites en plusieurs étapes. L’image API contient aussi les paquets partagés et les migrations.
 - `dumb-init` transmet `SIGTERM`, ce qui permet de terminer les requêtes et les tâches en cours
   plutôt que de les interrompre au milieu d'une transaction.
 - En production, aucun port de base de données n'est publié vers l'extérieur.
@@ -50,7 +47,7 @@ contrôlé permettrait d'injecter du contenu arbitraire dans les journaux.
 
 - Installations reproductibles via `pnpm install --frozen-lockfile`.
 - Audit des dépendances en CI, échec sur les vulnérabilités hautes et critiques.
-- Images de base épinglées à une version précise, jamais `latest`.
+- Les images utilisent des versions ou des empreintes. Vérifier également les outils récupérés pendant la construction.
 
 **Overrides actifs.** Lorsqu'une dépendance transitive porte une vulnérabilité, la correction
 consiste à forcer une version corrigée — jamais à abaisser le seuil d'audit, qui ne ferait que

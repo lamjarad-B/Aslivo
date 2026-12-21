@@ -44,7 +44,7 @@ export const JOB_NAMES = {
  */
 export const DEFAULT_JOB_OPTIONS = {
   attempts: 5,
-  backoff: { type: 'exponential' as const, delay: 1000 },
+  backoff: { type: 'exponential' as const, delay: 60000 },
   removeOnComplete: { age: 3600, count: 1000 },
   removeOnFail: { age: 24 * 3600 },
 } as const;

@@ -1,3 +1,4 @@
+import { currentRole } from '@/lib/api';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
@@ -82,6 +83,7 @@ export function PayoutsPage() {
 
   return (
     <section>
+      <ManualRefunds />
       <PageHead
         title="Règlements"
         lead="Un lot brouillon ne déplace rien : c’est une photographie de ce qui est dû, par opérateur, pour relire avant d’exécuter."
@@ -227,7 +229,8 @@ export function PayoutsPage() {
             </table>
           </div>
 
-          {detail.data.batch.status === 'DRAFT' ? (
+          {detail.data.batch.status === 'DRAFT' && currentRole() !== 'ADMIN' ? null : detail.data
+              .batch.status === 'DRAFT' ? (
             <button
               type="button"
               disabled={execute.isPending}
@@ -252,6 +255,50 @@ export function PayoutsPage() {
 }
 
 /** Filled once the money has moved, hollow while it has not. */
+function ManualRefunds() {
+  const pending = useQuery({
+    queryKey: ['manual-refunds'],
+    queryFn: () =>
+      api<
+        {
+          id: string;
+          reference: string;
+          payment_method: string;
+          amount_cents: number;
+          reason: string;
+        }[]
+      >('/admin/manual-refunds'),
+  });
+  const complete = useMutation({
+    mutationFn: (id: string) =>
+      api('/admin/manual-refunds/' + id + '/complete', { method: 'POST' }),
+    onSuccess: () => void pending.refetch(),
+  });
+  if (pending.isError)
+    return <p role="alert">Impossible de charger les remboursements au comptoir.</p>;
+  if (!pending.data?.length) return null;
+  return (
+    <aside className="panel">
+      <h2>Remboursements manuels à vérifier</h2>
+      {pending.data.map((row) => (
+        <p key={row.id}>
+          {row.reference} · {row.payment_method} · {price(row.amount_cents)} · {row.reason}{' '}
+          {currentRole() === 'ADMIN' && (
+            <button
+              disabled={complete.isPending}
+              onClick={() => {
+                if (window.confirm('Avez-vous vérifié le remboursement au comptoir ?'))
+                  complete.mutate(row.id);
+              }}
+            >
+              Confirmer le remboursement effectué
+            </button>
+          )}
+        </p>
+      ))}
+    </aside>
+  );
+}
 function BatchStatus({ status }: { status: string }) {
   return (
     <span className={status === 'EXECUTED' ? 'status on' : 'status'}>

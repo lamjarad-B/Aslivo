@@ -13,7 +13,7 @@ import {
   type IncidentReport,
   type TravellerIncidentReport,
 } from '@aslivo/contracts';
-import { ClientIp } from '../common';
+import { ApiException, ClientIp } from '../common';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { Public } from '../auth/decorators/public.decorator';
 import { Principal } from '../auth/decorators/principal.decorator';
@@ -49,7 +49,9 @@ export class DisputeController {
     // way to withhold a competitor's money one booking at a time.
     await this.rateLimit.consume('dispute-open', clientIp, RATE_LIMITS.disputeOpen);
 
-    return this.disputes.open(body, 'CUSTOMER');
+    return this.rateLimit.voucher(body.bookingReference, () =>
+      this.disputes.open(body, 'CUSTOMER'),
+    );
   }
 
   @ApiBearerAuth()
@@ -62,6 +64,11 @@ export class DisputeController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(disputeMessageSchema)) body: DisputeMessageInput,
   ) {
+    if (
+      principal.typ === 'ADMIN' &&
+      (!principal.role || !['ADMIN', 'OPS', 'SUPPORT'].includes(principal.role))
+    )
+      throw ApiException.forbidden();
     const isAdmin = principal.typ === 'ADMIN';
 
     return this.disputes.addMessage(
@@ -77,6 +84,24 @@ export class DisputeController {
 
   @ApiBearerAuth()
   @AllowPrincipals('OPERATOR', 'ADMIN')
+  @Post(':id/evidence/upload-url')
+  async upload(
+    @Principal() p: AccessTokenClaims,
+    @Param('id') id: string,
+    @Body() input: { mimeType: string },
+  ) {
+    if (p.typ === 'ADMIN' && (!p.role || !['ADMIN', 'OPS', 'SUPPORT'].includes(p.role)))
+      throw ApiException.forbidden();
+    return this.disputes.evidenceUpload(
+      id,
+      p.typ === 'ADMIN' ? 'ADMIN' : 'OPERATOR',
+      p.sub,
+      input?.mimeType,
+    );
+  }
+
+  @ApiBearerAuth()
+  @AllowPrincipals('OPERATOR', 'ADMIN')
   @Post(':id/evidence')
   @HttpCode(201)
   @ApiOperation({ summary: 'Attaches a document to a dispute' })
@@ -85,6 +110,11 @@ export class DisputeController {
     @Param('id') id: string,
     @Body(new ZodValidationPipe(disputeEvidenceSchema)) body: DisputeEvidenceInput,
   ) {
+    if (
+      principal.typ === 'ADMIN' &&
+      (!principal.role || !['ADMIN', 'OPS', 'SUPPORT'].includes(principal.role))
+    )
+      throw ApiException.forbidden();
     return this.disputes.addEvidence(
       id,
       body,
@@ -140,6 +170,8 @@ export class IncidentController {
 
     // A traveller has only their voucher, so the booking is required here —
     // there is no operator to fall back on.
-    return this.disputes.reportIncident(body, 'CUSTOMER', null);
+    return this.rateLimit.voucher(body.bookingReference, () =>
+      this.disputes.reportIncident(body, 'CUSTOMER', null),
+    );
   }
 }
