@@ -51,9 +51,12 @@ body {
   background: var(--sunk);
 }
 
+/* One piece under another: status under status, button under button. */
 @media (min-width: 48rem) {
-  .dossier .stack {
-    max-inline-size: 60rem;
+  .dossier .queue-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem auto;
+    align-items: center;
   }
 }
 

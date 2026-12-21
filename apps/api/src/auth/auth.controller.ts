@@ -61,12 +61,14 @@ export class AuthController {
     @Res({ passthrough: true }) reply: FastifyReply,
     @ClientIp() clientIp: string,
   ): Promise<{ accessToken: string; expiresInSeconds: number }> {
+    // Nobody signed in on this browser: every surface asks on its first load.
+    // Answered before the budget, since it costs Redis nothing.
+    const presented = readRefreshCookie(request);
+    if (!presented) throw ApiException.unauthorized('Session expirée.');
+
     // An unauthenticated endpoint that does a Redis lookup per call, on the
     // same Redis that holds the seat locks.
     await this.rateLimit.consume('auth-refresh', clientIp, RATE_LIMITS.refreshPerIp);
-
-    const presented = readRefreshCookie(request);
-    if (!presented) throw ApiException.unauthorized('Session expirée.');
 
     const rotated = await this.tokens.rotate(presented);
 
@@ -77,6 +79,9 @@ export class AuthController {
       clearRefreshCookie(reply, process.env['NODE_ENV']);
       throw ApiException.unauthorized('Session expirée.');
     }
+
+    // A live session is not an attempt at one: the address gets its unit back.
+    await this.rateLimit.refund('auth-refresh', clientIp);
 
     // Rotation issues a new refresh token and destroys the old one, so the
     // cookie has to be replaced in the same response or the next renewal

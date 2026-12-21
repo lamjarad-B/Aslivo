@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthController } from './auth.controller';
-import { RateLimitService } from './rate-limit.service';
+import { RATE_LIMITS, RateLimitService } from './rate-limit.service';
 import {
   REFRESH_COOKIE,
   REFRESH_COOKIE_PATH,
@@ -42,6 +42,11 @@ function countingRedis() {
   return {
     incr: vi.fn((key: string) => {
       const next = (store.get(key) ?? 0) + 1;
+      store.set(key, next);
+      return Promise.resolve(next);
+    }),
+    decr: vi.fn((key: string) => {
+      const next = (store.get(key) ?? 0) - 1;
       store.set(key, next);
       return Promise.resolve(next);
     }),
@@ -168,6 +173,30 @@ describe('session renewal', () => {
     ).rejects.toThrow(/session/i);
 
     expect(reply.clearCookie).toHaveBeenCalled();
+  });
+
+  it('never counts live sessions against the address they share', async () => {
+    // One establishment is one address: its desk, its back office and its
+    // phones reload far more than sixty times in a quarter of an hour.
+    for (let i = 0; i < RATE_LIMITS.refreshPerIp.limit * 2; i += 1) {
+      await controller.refresh(requestWithCookie('live-token'), fakeReply(), '203.0.113.4');
+    }
+
+    expect(rotate).toHaveBeenCalledTimes(RATE_LIMITS.refreshPerIp.limit * 2);
+  });
+
+  it('stops an address presenting tokens that open nothing', async () => {
+    rotate.mockResolvedValue(null);
+    const attempt = () =>
+      controller.refresh(requestWithCookie('forged'), fakeReply(), '203.0.113.4');
+
+    for (let i = 0; i < RATE_LIMITS.refreshPerIp.limit; i += 1) {
+      await expect(attempt()).rejects.toThrow(/session/i);
+    }
+
+    await expect(attempt()).rejects.toThrow(/too many/i);
+    // Refused before the lookup, which is what the budget protects.
+    expect(rotate).toHaveBeenCalledTimes(RATE_LIMITS.refreshPerIp.limit);
   });
 });
 

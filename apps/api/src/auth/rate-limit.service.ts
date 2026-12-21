@@ -68,8 +68,13 @@ export const RATE_LIMITS = {
 
   /**
    * Renewal is unauthenticated by necessity and touches Redis on every call —
-   * the same Redis that holds the seat locks. A legitimate client renews four
-   * times an hour at most.
+   * the same Redis that holds the seat locks.
+   *
+   * Counts the renewals that **fail**: one that succeeds is given back. Every
+   * page load renews, and a riad's desk, back office and phones all leave by
+   * one address — counting those together signed a whole establishment out for
+   * having reloaded sixty times between them. What the budget is there to stop
+   * is somebody presenting tokens that open nothing.
    */
   refreshPerIp: { limit: 60, windowSeconds: 900 },
 
@@ -246,6 +251,18 @@ export class RateLimitService {
         `Too many attempts. Try again in ${Math.max(retryAfter, 1)} seconds.`,
       );
     }
+  }
+
+  /**
+   * Gives one unit back, for a budget that only counts failures.
+   *
+   * Consumed first and returned afterwards, rather than counted at the end, so
+   * an exhausted caller is still refused before any work is done for it. If the
+   * window closed in between, the key starts at -1 with no expiry: that lends
+   * the next window one extra attempt, and its first real one sets the expiry.
+   */
+  async refund(bucket: string, identifier: string): Promise<void> {
+    await this.redis.decr(`ratelimit:${bucket}:${identifier}`);
   }
 
   /** Clears a budget after a successful authentication. */

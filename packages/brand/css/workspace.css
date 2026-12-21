@@ -315,14 +315,13 @@ button.nav-link[aria-current='page'] {
   .app-top .chrome-nav,
   .app-top .chrome-nav ul {
     display: flex;
-    align-items: flex-end;
   }
 
+  /* The full height of the bar, so sign, sections and way out share one line. */
   .app-top .nav-link {
-    min-block-size: 46px;
+    block-size: 100%;
     padding-inline: 1rem;
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
+    border-radius: 0;
   }
 }
 
@@ -686,12 +685,47 @@ legend {
   font-weight: 400;
 }
 
-/* Fields side by side while there is room, stacked when there is not. */
+/*
+ * Fields side by side while there is room, stacked when there is not.
+ *
+ * Each field lies on three rows its neighbours share — label, control, hint —
+ * so a label that wraps moves the whole line down rather than its own control,
+ * and boxes read across always stand on one line.
+ */
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 1rem 1.25rem;
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--field-min, 14rem)), 1fr));
+  gap: 0 1.25rem;
+  /* The last line of fields carries the row gap too, and gives it back here. */
+  margin-block-end: -1rem;
+}
+
+/* Four fields go by two or by four, never three and an orphan underneath. */
+.form-grid:has(> :nth-child(4):last-child),
+.form-grid:has(> :nth-child(4) + .wide:last-child) {
+  --field-min: max(14rem, clamp(20%, (60rem - 100%) * 999, 50% - 0.625rem));
+}
+
+/* Two fields over a full-width one: halves, so their edges meet its own. */
+.form-grid:has(> :nth-child(2) + .wide:last-child) {
+  --field-min: max(14rem, 50% - 0.625rem);
+}
+
+.form-grid > * {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  padding-block-end: 1rem;
+}
+
+.form-grid > * > label {
+  align-self: end;
+}
+
+.form-grid > * > button {
+  justify-self: start;
 }
 
 .form-grid > .wide {
@@ -718,6 +752,20 @@ legend {
 .toolbar > .field.grow {
   flex: 1 1 18rem;
   max-inline-size: 34rem;
+}
+
+/* On a phone the two dates of a period share the line, edge to edge. */
+@media (max-width: 47.99rem) {
+  .toolbar > .field {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+}
+
+/* Under the line, so it never stands between a field and its button. */
+.toolbar > .hint {
+  flex: 1 1 100%;
+  margin-block-start: 0;
 }
 
 /* --- Surfaces ------------------------------------------------------------ */
@@ -1021,8 +1069,9 @@ td button {
 .feedback-ok {
   display: flex;
   gap: 0.75rem;
-  max-inline-size: 48rem;
   padding: 0.75rem 1rem;
+  /* The box runs to the edge of the blocks around it; the words keep a measure. */
+  padding-inline-end: max(1rem, 100% - 48rem);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--sunk);
@@ -1131,6 +1180,33 @@ td button {
 
 .rows > li > :first-child {
   flex: 1 1 14rem;
+}
+
+/*
+ * With room for it, the rows share their columns: a status or an amount stands
+ * under the one above it whatever the length of the words beside it.
+ */
+@media (min-width: 48rem) {
+  .rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .rows > li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .rows > li > :last-child:not(:first-child) {
+    grid-column: -2 / -1;
+    justify-self: end;
+  }
+
+  /* Two things on a row: the second has both columns to itself. */
+  .rows > li > :nth-child(2):last-child {
+    grid-column: 2 / -1;
+  }
 }
 
 /* --- Code ---------------------------------------------------------------- */

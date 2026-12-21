@@ -155,8 +155,12 @@ export function DocumentsPage() {
               id="file"
               type="file"
               accept="application/pdf,image/jpeg,image/png"
+              aria-describedby="file-hint"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
+            <p className="hint" id="file-hint">
+              {t('documents.fileHint')}
+            </p>
           </div>
 
           <div>

@@ -113,14 +113,23 @@ label.checkbox {
   font-weight: 400;
 }
 
+/* Two short fields that answer each other, side by side even on a phone. Their
+   labels share a row, so one that wraps does not push its own box down. */
 .field-row {
-  display: flex;
-  gap: 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
 }
 
 .field-row > div {
-  flex: 1;
-  min-inline-size: 0;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.field-row label {
+  align-self: end;
 }
 
 .weekday-row {
@@ -148,8 +157,8 @@ fieldset:disabled {
 .feedback {
   display: flex;
   gap: 0.75rem;
-  max-inline-size: 48rem;
   padding: 0.75rem 1rem;
+  padding-inline-end: max(1rem, 100% - 48rem);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--sunk);
@@ -306,6 +315,11 @@ fieldset:disabled {
 /* The whole row opens the listing: one target for a thumb. */
 .rows > li.linked {
   padding: 0;
+}
+
+/* The link is the row, so it takes every column and lays them out itself. */
+.rows > li.linked > a {
+  grid-column: 1 / -1;
 }
 
 .rows > li.linked > a {
@@ -478,8 +492,10 @@ button.tab:focus-visible {
   hyphens: none;
 }
 
-.rows > li > .share-link {
+.rows > li > .share-link:last-child {
   flex: 1 1 100%;
+  grid-column: 1 / -1;
+  justify-self: stretch;
 }
 
 /* --- Shared resources (EF-127, EF-128, EF-212) --------------------------- */

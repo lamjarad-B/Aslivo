@@ -17,7 +17,8 @@ import { EditorialPage } from '@/pages/editorial';
 import { CurrenciesPage } from '@/pages/currencies';
 import { InsightsPage } from '@/pages/insights';
 import { AuditPage } from '@/pages/audit';
-import { ApiRequestError, refreshSession, session } from '@/lib/api';
+import { api, ApiRequestError, refreshSession, session } from '@/lib/api';
+import { canOpen, ROLE_LABEL } from '@/lib/access';
 import './styles.css';
 import { Lockup } from './brand';
 
@@ -96,16 +97,7 @@ const GROUPS = [
   },
 ] as const;
 
-const VIEWS = GROUPS.flatMap((group) => [...group.views]);
-
-type ViewId = (typeof VIEWS)[number]['id'];
-
-const ROLE_LABEL: Record<string, string> = {
-  ADMIN: 'Administrateur',
-  OPS: 'Opérations',
-  CONTENT: 'Contenu',
-  SUPPORT: 'Support',
-};
+type ViewId = (typeof GROUPS)[number]['views'][number]['id'];
 
 function App() {
   /**
@@ -117,12 +109,25 @@ function App() {
    */
   const [state, setState] = useState<'checking' | 'out' | 'in'>('checking');
   const [role, setRole] = useState('');
-  const [view, setView] = useState<ViewId>('reconciliation');
+  const [view, setView] = useState<ViewId | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     void (async () => {
-      setState((await refreshSession()) ? 'in' : 'out');
+      if (!(await refreshSession())) {
+        setState('out');
+        return;
+      }
+
+      // The renewed token says who may do what, but only to the API. Asked
+      // before the menu is drawn, because the menu depends on it.
+      try {
+        const me = await api<{ role?: string }>('/auth/me');
+        setRole(me.role ?? '');
+        setState('in');
+      } catch {
+        setState('out');
+      }
     })();
   }, []);
 
@@ -145,7 +150,15 @@ function App() {
     );
   }
 
-  const current = VIEWS.find((entry) => entry.id === view) ?? GROUPS[0].views[0];
+  // Only what this role can open. A section that answers "refused" is not a
+  // choice, and the first one left is where each job actually starts.
+  const groups = GROUPS.map((group) => ({
+    label: group.label,
+    views: group.views.filter((entry) => canOpen(role, entry.id)),
+  })).filter((group) => group.views.length > 0);
+
+  const views = groups.flatMap((group) => group.views);
+  const current = views.find((entry) => entry.id === view) ?? views[0];
 
   function open(id: ViewId) {
     setView(id);
@@ -181,12 +194,12 @@ function App() {
 
         <div id="sections" className={menuOpen ? 'chrome-body open' : 'chrome-body'}>
           <nav className="chrome-nav" aria-label="Sections">
-            {GROUPS.map((group) => (
+            {groups.map((group, index) => (
               <div key={group.label} className="chrome-group">
-                <p className="chrome-label" id={`group-${group.views[0].id}`}>
+                <p className="chrome-label" id={`group-${index}`}>
                   {group.label}
                 </p>
-                <ul aria-labelledby={`group-${group.views[0].id}`}>
+                <ul aria-labelledby={`group-${index}`}>
                   {group.views.map((entry) => (
                     <li key={entry.id}>
                       <button
@@ -195,7 +208,7 @@ function App() {
                         onClick={() => open(entry.id)}
                         // WCAG 2.4.8: a list where nothing says which section is
                         // open announces identical choices to a screen reader.
-                        aria-current={entry.id === view ? 'page' : undefined}
+                        aria-current={entry.id === current?.id ? 'page' : undefined}
                       >
                         {entry.label}
                       </button>
@@ -213,6 +226,12 @@ function App() {
               className="quiet"
               onClick={() => {
                 void session.end();
+                // The next person to sign in on this machine may hold another
+                // role: nothing this one opened or loaded is theirs to see.
+                queryClient.clear();
+                setRole('');
+                setView(null);
+                setMenuOpen(false);
                 setState('out');
               }}
             >
@@ -223,7 +242,11 @@ function App() {
       </header>
 
       <main id="contenu" className="page">
-        {current.render()}
+        {current ? (
+          current.render()
+        ) : (
+          <p className="notice">Aucune section n’est ouverte à votre rôle.</p>
+        )}
       </main>
     </div>
   );
