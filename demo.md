@@ -34,6 +34,10 @@ Pour une visite sans modification de la base, s’arrêter avant **Réserver** e
 
 ## Voyageur
 
+**Lien** : <http://localhost:3100>
+
+**Accès direct** : [Expériences](http://localhost:3100/fr/experiences) · [Destinations](http://localhost:3100/fr/destinations) · [Panier](http://localhost:3100/fr/panier) · [Retrouver une réservation](http://localhost:3100/fr/retrouver)
+
 ### V1 — Trouver une activité et vérifier son prix
 
 1. Sur [l’accueil](http://localhost:3100), choisir **Marrakech**, demain et **2 personnes**, puis **Rechercher**.
@@ -51,6 +55,10 @@ Pour une visite sans modification de la base, s’arrêter avant **Réserver** e
 **Résultat attendu** — La liste suit la ville choisie et le panier reste vide après actualisation.
 
 ## Conciergerie
+
+**Lien** : <http://localhost:3103>
+
+**Accès direct** : [Comptoir](http://localhost:3103/) · [Tableau de bord](http://localhost:3103/dashboard) · [Sélection maison](http://localhost:3103/selection) · [Widget](http://localhost:3103/widget) · [Avant l’arrivée](http://localhost:3103/prearrival)
 
 Dans [la conciergerie](http://localhost:3103), saisir le code de l’établissement, choisir son nom et entrer le PIN à six chiffres du fichier local.
 
@@ -93,6 +101,10 @@ Avec **Inès Médina** puis **Samir Mogador**, rechercher deux places pour demai
 
 ## Administration
 
+**Lien** : <http://localhost:3104>
+
+Les sections s’ouvrent depuis le menu, sans adresse propre.
+
 Dans [l’administration](http://localhost:3104), utiliser le courriel ci-dessous et le mot de passe du fichier local. À la demande du second facteur, exécuter la commande du rôle à la racine du projet et saisir les six chiffres affichés. Si le code expire, relancer la commande.
 
 | Rôle           | Courriel               | Commande                     |
@@ -129,6 +141,10 @@ Ouvrir **Réservations**, rechercher la référence de C1 et ouvrir le dossier. 
 **Résultat attendu** — La référence identifie le bon dossier. La recherche par nom peut retourner plusieurs séjours. Ne déclencher ni annulation ni remboursement pendant ce contrôle.
 
 ## Prestataires
+
+**Lien** : <http://localhost:3102>
+
+**Accès direct** : [Feuille de route](http://localhost:3102/roadsheet) · [Expériences](http://localhost:3102/experiences) · [Tableau de bord](http://localhost:3102/dashboard) · [Codes de connexion dans Mailpit](http://localhost:8026)
 
 Dans [l’espace Pro](http://localhost:3102), saisir le courriel choisi. Ouvrir [Mailpit](http://localhost:8026), sélectionner le message le plus récent destiné à cette adresse et recopier son code dans l’espace Pro.
 
