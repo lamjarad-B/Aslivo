@@ -56,6 +56,15 @@ export const TRANSITIONS: readonly Transition[] = [
     reason: 'Back on sale — compliance is re-checked at this point',
   },
   {
+    // From PAUSED only, so a listing leaves sale before its terms can move.
+    // The way back is DRAFT → IN_REVIEW → ACTIVE: an edit is reviewed like a
+    // first submission (RG-104).
+    from: 'PAUSED',
+    to: 'DRAFT',
+    by: ['OPERATOR'],
+    reason: 'The operator reopens the listing to edit it',
+  },
+  {
     // The automatic path that acceptance criteria 7 and 8 depend on.
     from: 'ACTIVE',
     to: 'DELISTED',

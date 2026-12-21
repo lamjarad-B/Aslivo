@@ -14,6 +14,7 @@ import {
   listCategories,
   pauseExperience,
   removeMedia,
+  reopenExperience,
   resumeExperience,
   submitExperience,
   updateExperience,
@@ -85,7 +86,9 @@ export function ExperienceEditorPage() {
       <ReadinessBanner experience={current} />
       <LifecycleActions experience={current} />
 
-      {!editable ? <p className="hint">{t('wizard.readOnlyNotice')}</p> : null}
+      {!editable ? (
+        <p className="hint">{t(`wizard.readOnly.${current.status}` as TranslationKey)}</p>
+      ) : null}
 
       <nav className="tabs" role="tablist">
         {(['basics', 'content', 'pricing', 'media', 'availability'] as const).map((key) => (
@@ -167,6 +170,12 @@ function LifecycleActions({ experience }: { experience: ExperienceDetail }) {
     onError,
   });
 
+  const reopen = useMutation({
+    mutationFn: () => reopenExperience(experience.id),
+    onSuccess: invalidate,
+    onError,
+  });
+
   const actions: { key: string; label: string; pending: boolean; onClick: () => void }[] = [];
 
   if (experience.status === 'DRAFT' && experience.readiness.ready) {
@@ -188,6 +197,12 @@ function LifecycleActions({ experience }: { experience: ExperienceDetail }) {
   }
 
   if (experience.status === 'PAUSED') {
+    actions.push({
+      key: 'reopen',
+      label: t('wizard.reopen'),
+      pending: reopen.isPending,
+      onClick: () => reopen.mutate(),
+    });
     actions.push({
       key: 'resume',
       label: t('wizard.resume'),

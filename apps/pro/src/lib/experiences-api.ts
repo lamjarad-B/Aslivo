@@ -272,6 +272,12 @@ export function resumeExperience(id: string) {
   });
 }
 
+export function reopenExperience(id: string) {
+  return api<{ status: ExperienceStatus }>(`/operator/experiences/${id}/reopen`, {
+    method: 'POST',
+  });
+}
+
 /**
  * Uploads a photograph and registers it, in the three steps the API's
  * direct-to-storage design requires: a short-lived signed target, the PUT

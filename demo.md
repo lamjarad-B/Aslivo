@@ -167,6 +167,14 @@ Avec **Atlas Medina**, ouvrir [les expériences](http://localhost:3102/experienc
 
 **Résultat attendu** — Dar Zellij retrouve _Atelier tajine dans une maison de famille_. Il ne peut pas modifier la fiche d’Atlas Medina, même si les deux prestataires sont à Marrakech.
 
+### P1 bis — Modifier une fiche et la faire valider à nouveau
+
+1. Avec **Atlas Medina**, ouvrir _La médina de Marrakech au lever du jour_. Cliquer sur **Mettre en pause**, puis sur **Modifier la fiche**.
+2. Changer la durée, cliquer sur **Enregistrer**, puis sur **Soumettre pour vérification**.
+3. Dans l’administration, avec le profil **Contenu**, ouvrir **Revue catalogue**, examiner la fiche et l’approuver.
+
+**Résultat attendu** — Les champs sont grisés tant que la fiche est en ligne ou en pause. L’activité disparaît du site voyageur dès la pause et n’y revient qu’après l’approbation. Ce scénario modifie la base locale : aller jusqu’à l’approbation pour remettre l’activité en vente.
+
 ### P2 — Préparer un départ
 
 Avec **Mogador Surf**, ouvrir la [feuille de route](http://localhost:3102/roadsheet). Si des départs sont affichés, ouvrir l’aperçu d’impression et exporter le CSV. Comparer les horaires et les effectifs avec l’écran.

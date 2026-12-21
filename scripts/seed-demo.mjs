@@ -33,6 +33,7 @@
  *   pnpm run seed:demo --no-photos    structure only, much faster
  *   pnpm run seed:demo --photos-only  fill empty galleries without changing departures
  *   pnpm run seed:demo --documents-only  give existing demo documents a file that opens
+ *   pnpm run seed:demo --complete     add the guide licences and photographs a listing needs to be resubmitted
  */
 
 import { readFile } from 'node:fs/promises';
@@ -50,18 +51,16 @@ const KIT_ONLY = process.argv.includes('--kit-only');
 const WITH_PHOTOS = !process.argv.includes('--no-photos');
 const PHOTOS_ONLY = process.argv.includes('--photos-only');
 const DOCUMENTS_ONLY = process.argv.includes('--documents-only');
+const COMPLETE = process.argv.includes('--complete');
 if (PHOTOS_ONLY && !WITH_PHOTOS) throw new Error('Choose --photos-only or --no-photos.');
 
 /**
- * Four photographs per listing.
+ * Five photographs per listing, as the charter asks of operators (RG-103).
  *
- * The charter asks operators for five (RG-103), and a real listing must have
- * them. This is a demonstration set fetched from a third party that rate-limits
- * us, and four fills the gallery layout — one large, three small — while
- * cutting a fifth of the requests. The rule is not being relaxed; the fixture
- * is simply not pretending to be an operator's submission.
+ * With fewer, a demonstration listing reopened for editing could never be
+ * submitted again.
  */
-const PHOTOS_PER_EXPERIENCE = 4;
+const PHOTOS_PER_EXPERIENCE = 5;
 
 if (process.env['NODE_ENV'] === 'production') {
   console.error('Refusing to seed demonstration data into production.');
@@ -293,6 +292,7 @@ async function storePhoto(experienceId, photo) {
 const DOCUMENT_TITLES = {
   RC: 'Registre de commerce',
   RCP_INSURANCE: 'Assurance RC professionnelle',
+  GUIDE_LICENSE: 'Agrément de guide',
 };
 
 /** One page, plainly marked as a specimen: we hold no real certificate. */
@@ -360,6 +360,105 @@ async function repairDocuments() {
   console.warn(`  ${rows.length} pièce(s) réparée(s)`);
 }
 
+async function insertDocument(operatorId, legalName, docType) {
+  const file = await storeDocument(operatorId, legalName, docType);
+  await sql`
+    INSERT INTO operator_documents (
+      operator_id, doc_type, file_url, file_hash_sha256, issued_at, expires_at, status, verified_at
+    )
+    VALUES (
+      ${operatorId}, ${docType}, ${file.file_url}, ${file.file_hash_sha256},
+      current_date - 30, current_date + 730, 'VALID', now()
+    )
+  `;
+}
+
+/**
+ * Brings an existing demonstration set up to what a submission requires, adding
+ * only what is missing: departures, prices and present photographs stay as they
+ * are. The `--kit-only` listings keep their single local illustration.
+ */
+async function completeListings() {
+  for (const operator of OPERATORS.filter((item) => item.guide)) {
+    const [row] = await sql`
+      SELECT id, legal_name FROM operators o
+      WHERE email = ${operator.key + '@demo.invalid'}
+        AND NOT EXISTS (SELECT 1 FROM operator_documents d
+                        WHERE d.operator_id = o.id AND d.doc_type = 'GUIDE_LICENSE')
+    `;
+    if (!row) continue;
+    await insertDocument(row.id, row.legal_name, 'GUIDE_LICENSE');
+    console.warn(`  ${operator.key} — agrément de guide ajouté`);
+  }
+
+  const mediaIds = [];
+
+  for (const experience of EXPERIENCES) {
+    const [row] = await sql`
+      SELECT e.id FROM experiences e JOIN operators o ON o.id = e.operator_id
+      WHERE e.slug = ${experience.slug} AND o.email = ${experience.operator + '@demo.invalid'}
+    `;
+    if (!row) continue;
+
+    const present = await sql`
+      SELECT width, height, is_portrait, credit, position FROM experience_media
+      WHERE experience_id = ${row.id} AND type = 'PHOTO' AND review_status = 'APPROVED'
+    `;
+    // The source address is not stored, so size and author identify a picture.
+    // Too strict at worst, which only skips a candidate.
+    const identity = (photo) => `${photo.width}x${photo.height} ${photo.credit}`;
+    const seen = new Set(present.map(identity));
+    let missingPortrait = present.some((photo) => photo.is_portrait) ? 0 : 1;
+    let missing = Math.max(PHOTOS_PER_EXPERIENCE - present.length, missingPortrait);
+    if (missing === 0) continue;
+
+    let position = Math.max(-1, ...present.map((photo) => photo.position)) + 1;
+    let added = 0;
+
+    for (const [query, category] of [
+      [experience.photoQuery],
+      [experience.photoQuery, experience.photoCategory],
+      [experience.photoQueryFallback],
+    ]) {
+      if (missing === 0) break;
+      if (!query) continue;
+      const found = await findPhotos(query, 40, category);
+      found.sort((a, b) => Number(b.portrait) - Number(a.portrait));
+
+      for (const photo of missingPortrait ? found : found.reverse()) {
+        if (missing === 0) break;
+        // The last free place is kept for the portrait the charter requires.
+        if (seen.has(identity(photo)) || (!photo.portrait && missing <= missingPortrait)) continue;
+        const stored = await storePhoto(row.id, photo).catch(() => null);
+        if (!stored) continue;
+
+        const [media] = await sql`
+          INSERT INTO experience_media (
+            experience_id, url, storage_key, type, position, width, height, is_portrait,
+            review_status, reviewed_at, credit
+          )
+          VALUES (
+            ${row.id}, ${stored.url}, ${stored.key}, 'PHOTO', ${position},
+            ${photo.width}, ${photo.height}, ${photo.portrait}, 'APPROVED', now(), ${photo.credit}
+          )
+          RETURNING id
+        `;
+        mediaIds.push(media.id);
+        seen.add(identity(photo));
+        if (photo.portrait) missingPortrait = 0;
+        position += 1;
+        missing -= 1;
+        added += 1;
+        console.warn(`  ${experience.slug} — ${photo.source}`);
+      }
+    }
+
+    console.warn(`  ${experience.slug} — ${added} photo(s) ajoutée(s), ${missing} manquante(s)`);
+  }
+
+  await queueVariants(mediaIds);
+}
+
 async function upsertOperator(operator) {
   // Looked up rather than upserted: `operators` carries no unique constraint on
   // the legal name, so ON CONFLICT has no arbiter to name and the statement
@@ -399,17 +498,8 @@ async function upsertOperator(operator) {
   // insurance certificates and two licences per operator.
   await sql`DELETE FROM operator_documents WHERE operator_id = ${row.id}`;
 
-  for (const docType of ['RC', 'RCP_INSURANCE']) {
-    const file = await storeDocument(row.id, operator.legalName, docType);
-    await sql`
-      INSERT INTO operator_documents (
-        operator_id, doc_type, file_url, file_hash_sha256, issued_at, expires_at, status, verified_at
-      )
-      VALUES (
-        ${row.id}, ${docType}, ${file.file_url}, ${file.file_hash_sha256},
-        current_date - 30, current_date + 730, 'VALID', now()
-      )
-    `;
+  for (const docType of ['RC', 'RCP_INSURANCE', ...(operator.guide ? ['GUIDE_LICENSE'] : [])]) {
+    await insertDocument(row.id, operator.legalName, docType);
   }
 
   if (operator.guide) {
@@ -672,11 +762,31 @@ async function seedPhotos(experienceId, experience) {
 
 // -----------------------------------------------------------------------------
 
+async function queueVariants(mediaIds) {
+  if (mediaIds.length === 0) return;
+
+  const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
+  const queue = new Queue(MEDIA_QUEUE_NAME, { connection });
+
+  try {
+    await enqueueMediaVariants(queue, mediaIds);
+    console.warn(`  ${mediaIds.length} encodages en file — le worker les traite en arrière-plan`);
+  } finally {
+    await queue.close();
+    await connection.quit().catch(() => undefined);
+  }
+}
+
 async function main() {
   console.warn('\nJeu de démonstration — Aslivo\n');
 
   if (DOCUMENTS_ONLY) {
     await repairDocuments();
+    return;
+  }
+
+  if (COMPLETE) {
+    await completeListings();
     return;
   }
 
@@ -756,18 +866,7 @@ async function main() {
     mediaIds.push(...pending.map((row) => row.id));
   }
 
-  if (mediaIds.length > 0) {
-    const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
-    const queue = new Queue(MEDIA_QUEUE_NAME, { connection });
-
-    try {
-      await enqueueMediaVariants(queue, mediaIds);
-      console.warn(`  ${mediaIds.length} encodages en file — le worker les traite en arrière-plan`);
-    } finally {
-      await queue.close();
-      await connection.quit().catch(() => undefined);
-    }
-  }
+  await queueVariants(mediaIds);
 
   console.warn('\n  Ouvrez http://localhost:3100/fr/\n');
 }

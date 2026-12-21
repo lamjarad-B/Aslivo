@@ -83,6 +83,8 @@ Elle ajoute des départs quotidiens pendant 42 jours et préserve les créneaux 
 Pour compléter les galeries vides du jeu initial sans modifier les départs, utilisez
 `pnpm run seed:demo --photos-only`. En cas de panne du moteur de recherche Wikimedia, le script
 consulte la catégorie de la destination.
+Sur une base créée avant l’ajout du bouton « Modifier la fiche », `pnpm run seed:demo --complete`
+ajoute les agréments de guide et les photos qui manquent pour soumettre à nouveau une fiche.
 
 Trois choses à en savoir :
 

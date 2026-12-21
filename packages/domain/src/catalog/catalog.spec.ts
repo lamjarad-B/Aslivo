@@ -172,6 +172,21 @@ describe('publication state machine', () => {
     });
   });
 
+  it('lets an operator reopen a paused experience, but not a live one', () => {
+    expect(canTransition('PAUSED', 'DRAFT', 'OPERATOR')).toEqual({ allowed: true });
+    expect(canTransition('ACTIVE', 'DRAFT', 'OPERATOR')).toEqual({
+      allowed: false,
+      reason: 'UNKNOWN_TRANSITION',
+    });
+  });
+
+  it('forbids an operator from reopening a delisted experience', () => {
+    expect(canTransition('DELISTED', 'DRAFT', 'OPERATOR')).toEqual({
+      allowed: false,
+      reason: 'ACTOR_NOT_PERMITTED',
+    });
+  });
+
   it('declares exactly one transition into ACTIVE', () => {
     const intoActive = TRANSITIONS.filter((t) => t.to === 'ACTIVE');
 

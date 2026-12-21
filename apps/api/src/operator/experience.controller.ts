@@ -219,6 +219,15 @@ export class ExperienceController {
   async resume(@Principal() principal: AccessTokenClaims, @Param('id') id: string) {
     return this.experiences.setPaused(principal.sub, parseId(id), false);
   }
+
+  @Post(':id/reopen')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Returns a paused listing to draft — it must be reviewed again (RG-104)',
+  })
+  async reopen(@Principal() principal: AccessTokenClaims, @Param('id') id: string) {
+    return this.experiences.reopen(principal.sub, parseId(id));
+  }
 }
 
 function parseId(raw: string): string {

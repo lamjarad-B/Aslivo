@@ -442,6 +442,39 @@ async function main() {
   );
 
   // ---------------------------------------------------------------------------
+  console.warn('\nModification après publication');
+
+  const act = (action) => call('POST', `/operator/experiences/${id}/${action}`, {}, token);
+  const edit = () => call('PATCH', `/operator/experiences/${id}`, { durationMinutes: 150 }, token);
+
+  const reopenedLive = await act('reopen');
+  check('une fiche en ligne ne se rouvre pas directement', reopenedLive.status >= 400);
+
+  const paused = await act('pause');
+  check('elle se met en pause', paused.payload?.status === 'PAUSED');
+  check('la pause seule n’autorise pas la modification', (await edit()).status >= 400);
+
+  const reopened = await act('reopen');
+  check(
+    'elle repasse en brouillon',
+    reopened.payload?.status === 'DRAFT',
+    JSON.stringify(reopened.payload),
+  );
+
+  const edited = await edit();
+  check('elle est alors modifiable', edited.status < 300, JSON.stringify(edited.payload));
+
+  const skipped = await act('resume');
+  check('elle ne revient pas en vente sans revue (RG-104)', skipped.status >= 400);
+
+  const resubmitted = await act('submit');
+  check(
+    'elle repart en revue',
+    resubmitted.payload?.status === 'IN_REVIEW',
+    JSON.stringify(resubmitted.payload),
+  );
+
+  // ---------------------------------------------------------------------------
   console.warn(`\nDurée des appels de publication : ${elapsed.toFixed(1)} s`);
   console.warn('(le budget de dix minutes est celui d’une personne qui saisit ; ce chiffre');
   console.warn(' mesure la part dont la plateforme est responsable)\n');

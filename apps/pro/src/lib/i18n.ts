@@ -119,12 +119,17 @@ const fr = {
   'wizard.tabs.media': 'Photos',
   'wizard.tabs.availability': 'Disponibilités',
 
-  'wizard.readOnlyNotice':
-    'Cette expérience est en ligne ou en pause : mettez-la en pause pour modifier ses informations et son contenu.',
+  'wizard.readOnly.ACTIVE':
+    'Cette expérience est en ligne : mettez-la d’abord en pause pour modifier ses informations et son contenu.',
+  'wizard.readOnly.PAUSED':
+    '« Modifier la fiche » la repasse en brouillon. Elle devra être vérifiée à nouveau avant de revenir en vente.',
+  'wizard.readOnly.DELISTED':
+    'Cette expérience a été retirée de la vente. Contactez l’équipe pour la faire rouvrir.',
   'wizard.save': 'Enregistrer',
   'wizard.submit': 'Soumettre pour vérification',
   'wizard.pause': 'Mettre en pause',
   'wizard.resume': 'Remettre en vente',
+  'wizard.reopen': 'Modifier la fiche',
 
   'readiness.ready': 'Cette expérience est prête à être soumise.',
   'readiness.title': 'Il reste à compléter :',
@@ -455,12 +460,15 @@ const ar: Record<TranslationKey, string> = {
   'wizard.tabs.media': 'الصور',
   'wizard.tabs.availability': 'المواعيد',
 
-  'wizard.readOnlyNotice':
-    'هذه التجربة منشورة أو متوقفة مؤقتاً: أوقفها مؤقتاً لتعديل معلوماتها ومحتواها.',
+  'wizard.readOnly.ACTIVE': 'هذه التجربة منشورة: أوقفها مؤقتاً أولاً لتعديل معلوماتها ومحتواها.',
+  'wizard.readOnly.PAUSED':
+    '«تعديل التجربة» يعيدها إلى مسودة. يجب مراجعتها من جديد قبل عودتها إلى البيع.',
+  'wizard.readOnly.DELISTED': 'سُحبت هذه التجربة من البيع. تواصل مع الفريق لإعادة فتحها.',
   'wizard.save': 'حفظ',
   'wizard.submit': 'إرسال للمراجعة',
   'wizard.pause': 'إيقاف مؤقت',
   'wizard.resume': 'إعادة النشر',
+  'wizard.reopen': 'تعديل التجربة',
 
   'readiness.ready': 'هذه التجربة جاهزة للإرسال للمراجعة.',
   'readiness.title': 'ما تبقى إكماله:',

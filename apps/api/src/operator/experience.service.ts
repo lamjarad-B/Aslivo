@@ -182,7 +182,7 @@ export class ExperienceService {
     if (current.status !== 'DRAFT' && current.status !== 'IN_REVIEW') {
       throw new ApiException(
         'CHANGE_NOT_ALLOWED',
-        'Une expérience publiée se modifie en la mettant en pause d’abord',
+        'Mettez l’expérience en pause, puis choisissez « Modifier la fiche »',
       );
     }
 
@@ -540,6 +540,18 @@ export class ExperienceService {
     const current = await this.owned(operatorId, id);
 
     return this.transition(id, current.status, paused ? 'PAUSED' : 'ACTIVE', 'OPERATOR');
+  }
+
+  /**
+   * Reopens a paused listing for editing.
+   *
+   * It cannot be resumed from here: the only way back on sale is another
+   * review, so an approved listing never changes unseen (RG-104).
+   */
+  async reopen(operatorId: string, id: string): Promise<{ status: ExperienceStatus }> {
+    const current = await this.owned(operatorId, id);
+
+    return this.transition(id, current.status, 'DRAFT', 'OPERATOR');
   }
 
   /**
