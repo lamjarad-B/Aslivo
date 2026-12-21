@@ -98,7 +98,7 @@ function Booting() {
   const t = useTranslate();
 
   return (
-    <main className="login">
+    <main className="page">
       <p role="status">{t('common.loading')}</p>
     </main>
   );
@@ -116,87 +116,77 @@ function Shell({
   const t = useTranslate();
   const navigate = useNavigate();
 
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
-    <>
+    <div className="app app-side">
+      <a href="#contenu" className="skip-link">
+        {t('nav.skip')}
+      </a>
+
       <header className="chrome">
-        <Lockup />
-
-        <nav className="chrome-nav">
-          <NavLink
-            to="/roadsheet"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.roadsheet')}
-          </NavLink>
-          <NavLink
-            to="/experiences"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.experiences')}
-          </NavLink>
-          <NavLink
-            to="/dashboard"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.dashboard')}
-          </NavLink>
-          <NavLink
-            to="/documents"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.documents')}
-          </NavLink>
-          <NavLink
-            to="/payouts"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.payouts')}
-          </NavLink>
-          <NavLink
-            to="/resources"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.resources')}
-          </NavLink>
-          <NavLink
-            to="/share-link"
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            {t('nav.shareLink')}
-          </NavLink>
-
+        <div className="chrome-bar">
+          <Lockup />
           <button
             type="button"
-            className="secondary"
-            // Two languages, so a toggle rather than a menu: one tap, and the
-            // label is always in the language being offered.
-            onClick={() => onLocaleChange(locale === 'fr' ? 'ar' : 'fr')}
-            lang={locale === 'fr' ? 'ar' : 'fr'}
+            className="quiet chrome-menu"
+            aria-expanded={menuOpen}
+            aria-controls="sections"
+            onClick={() => setMenuOpen((current) => !current)}
           >
-            {locale === 'fr' ? 'العربية' : 'Français'}
+            {t('nav.menu')}
           </button>
+        </div>
 
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              // Revokes the refresh token server-side. Clearing local state
-              // alone would leave a thirty-day credential live in the cookie
-              // jar of what is often a shared phone.
-              void session.end();
-              queryClient.clear();
-              // The address may name a listing. Left in place, the next operator
-              // to sign in on this phone lands on one that is not theirs.
-              navigate('/roadsheet', { replace: true });
-              onSignOut();
-            }}
-          >
-            {t('nav.signOut')}
-          </button>
-        </nav>
+        <div id="sections" className={menuOpen ? 'chrome-body open' : 'chrome-body'}>
+          <nav className="chrome-nav">
+            <ul>
+              {SECTIONS.map((section) => (
+                <li key={section.to}>
+                  {/* NavLink sets aria-current itself, which is what the
+                      stylesheet keys the open section on. */}
+                  <NavLink to={section.to} className="nav-link" onClick={() => setMenuOpen(false)}>
+                    {t(section.label)}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="chrome-foot">
+            <button
+              type="button"
+              className="quiet"
+              // Two languages, so a toggle rather than a menu: one tap, and the
+              // label is always in the language being offered.
+              onClick={() => onLocaleChange(locale === 'fr' ? 'ar' : 'fr')}
+              lang={locale === 'fr' ? 'ar' : 'fr'}
+            >
+              {locale === 'fr' ? 'العربية' : 'Français'}
+            </button>
+
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                // Revokes the refresh token server-side. Clearing local state
+                // alone would leave a thirty-day credential live in the cookie
+                // jar of what is often a shared phone.
+                void session.end();
+                queryClient.clear();
+                // The address may name a listing. Left in place, the next operator
+                // to sign in on this phone lands on one that is not theirs.
+                navigate('/roadsheet', { replace: true });
+                onSignOut();
+              }}
+            >
+              {t('nav.signOut')}
+            </button>
+          </div>
+        </div>
       </header>
 
-      <main>
+      <main id="contenu" className="page">
         <Routes>
           <Route path="/roadsheet" element={<RoadsheetPage />} />
           <Route path="/experiences" element={<ExperiencesPage />} />
@@ -209,9 +199,19 @@ function Shell({
           <Route path="*" element={<Navigate to="/roadsheet" replace />} />
         </Routes>
       </main>
-    </>
+    </div>
   );
 }
+
+const SECTIONS = [
+  { to: '/roadsheet', label: 'nav.roadsheet' },
+  { to: '/experiences', label: 'nav.experiences' },
+  { to: '/dashboard', label: 'nav.dashboard' },
+  { to: '/documents', label: 'nav.documents' },
+  { to: '/payouts', label: 'nav.payouts' },
+  { to: '/resources', label: 'nav.resources' },
+  { to: '/share-link', label: 'nav.shareLink' },
+] as const;
 
 /**
  * What a signed-out operator sees.
@@ -221,21 +221,11 @@ function Shell({
  * weight puts a decision in front of them that they made months ago.
  */
 function SignedOut({ onSignedIn }: { onSignedIn: () => void }) {
-  const t = useTranslate();
   const [registering, setRegistering] = useState(false);
 
   if (registering) return <RegisterPage onDone={() => setRegistering(false)} />;
 
-  return (
-    <>
-      <LoginPage onSignedIn={onSignedIn} />
-      <p className="register-prompt">
-        <button type="button" className="secondary" onClick={() => setRegistering(true)}>
-          {t('register.title')}
-        </button>
-      </p>
-    </>
-  );
+  return <LoginPage onSignedIn={onSignedIn} onRegister={() => setRegistering(true)} />;
 }
 
 const container = document.getElementById('root');

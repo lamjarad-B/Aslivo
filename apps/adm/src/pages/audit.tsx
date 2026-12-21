@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { dateTime } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * The audit log (EF-299).
@@ -39,27 +42,30 @@ export function AuditPage() {
 
   return (
     <section>
-      <h2>Journal d’audit</h2>
-
-      <p className="muted">
-        Registre inaltérable des actions administratives. Rien ici ne peut être modifié ni supprimé
-        — c’est ce qui lui donne sa valeur.
-      </p>
+      <PageHead
+        title="Journal d’audit"
+        lead="Registre inaltérable des actions administratives. Rien ici ne peut être modifié ni supprimé, et c’est ce qui lui donne sa valeur."
+      />
 
       <form
+        className="toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           setApplied(entityId.trim());
         }}
       >
-        <label htmlFor="entityId">Filtrer par identifiant d’entité</label>
-        <input
-          id="entityId"
-          value={entityId}
-          onChange={(event) => setEntityId(event.target.value)}
-          placeholder="UUID d’un opérateur, d’une réservation, d’un avis…"
-        />
-        <button type="submit">Filtrer</button>
+        <div className="field grow">
+          <label htmlFor="entityId">Filtrer par identifiant d’entité</label>
+          <input
+            id="entityId"
+            value={entityId}
+            onChange={(event) => setEntityId(event.target.value)}
+            placeholder="UUID d’un opérateur, d’une réservation, d’un avis…"
+          />
+        </div>
+        <button type="submit" className="secondary">
+          Filtrer
+        </button>
         {applied ? (
           <button
             type="button"
@@ -74,34 +80,55 @@ export function AuditPage() {
         ) : null}
       </form>
 
-      {entries.isPending ? <p role="status">Chargement…</p> : null}
-      {entries.data?.length === 0 ? <p>Aucune entrée.</p> : null}
+      <ListState query={entries} empty="Aucune entrée." />
 
-      <ul className="findings">
-        {(entries.data ?? []).map((entry) => (
-          <li key={entry.id}>
-            <strong>{entry.action}</strong>
-            <span className="muted">
-              {new Date(entry.createdAt).toLocaleString('fr-FR', {
-                dateStyle: 'short',
-                timeStyle: 'short',
-              })}
-            </span>
-            <span className="muted">
-              {entry.entityType}
-              {entry.entityId ? ` ${entry.entityId}` : ''}
-            </span>
-            {/*
-              The diff verbatim. Summarising it would mean deciding which part
-              of a record somebody consults precisely because they do not yet
-              know what they are looking for.
-            */}
-            <pre>
-              <code>{JSON.stringify(entry.diff, null, 2)}</code>
-            </pre>
-          </li>
-        ))}
-      </ul>
+      {entries.data && entries.data.length > 0 ? (
+        <div className="table-wrap">
+          <table className="audit">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Action</th>
+                <th scope="col">Entité</th>
+                <th scope="col">Modification</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.data.map((entry) => (
+                <tr key={entry.id}>
+                  <td className="nowrap">{dateTime(entry.createdAt)}</td>
+                  <th scope="row" className="strong">
+                    {entry.action}
+                  </th>
+                  <td>
+                    {entry.entityType}
+                    {entry.entityId ? (
+                      <span className="cell-sub nowrap">
+                        <code>{entry.entityId}</code>
+                      </span>
+                    ) : null}
+                  </td>
+                  <td>
+                    {/*
+                      The diff verbatim, one click away. Summarising it would
+                      mean deciding which part of a record somebody consults
+                      precisely because they do not yet know what they are
+                      looking for; printed in full under every line, it is what
+                      kept the log from being scanned at all.
+                    */}
+                    <details>
+                      <summary>Voir le détail</summary>
+                      <pre>
+                        <code>{JSON.stringify(entry.diff, null, 2)}</code>
+                      </pre>
+                    </details>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
 }

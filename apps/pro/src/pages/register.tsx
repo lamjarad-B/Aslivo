@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
 import { useTranslate } from '@/lib/i18n';
+import { Gate } from '@/components/gate';
 
 /**
  * Self-service registration (EF-201).
@@ -55,19 +56,17 @@ export function RegisterPage({ onDone }: { onDone: () => void }) {
 
   if (register.isSuccess) {
     return (
-      <main className="login">
-        <h1>{t('register.doneTitle')}</h1>
+      <Gate title={t('register.doneTitle')}>
         <p>{t('register.doneBody')}</p>
         <button type="button" onClick={onDone}>
           {t('register.toSignIn')}
         </button>
-      </main>
+      </Gate>
     );
   }
 
   return (
-    <main className="login">
-      <h1>{t('register.title')}</h1>
+    <Gate title={t('register.title')}>
       <p className="muted">{t('register.lead')}</p>
 
       <form
@@ -145,6 +144,6 @@ export function RegisterPage({ onDone }: { onDone: () => void }) {
       <button type="button" className="secondary" onClick={onDone}>
         {t('register.toSignIn')}
       </button>
-    </main>
+    </Gate>
   );
 }

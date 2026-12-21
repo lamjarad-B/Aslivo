@@ -25,75 +25,76 @@ export function DashboardPage() {
     <section>
       <header className="page-head">
         <h1>{t('dashboard.title')}</h1>
+        <div>
+          <label htmlFor="month">{t('dashboard.month')}</label>
+          <input
+            id="month"
+            type="month"
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+          />
+        </div>
       </header>
-
-      <label htmlFor="month">{t('dashboard.month')}</label>
-      <input
-        id="month"
-        type="month"
-        value={month}
-        onChange={(event) => setMonth(event.target.value)}
-      />
 
       {dashboard.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
 
       {dashboard.data ? (
         <>
-          <ul className="totals">
-            <li>
-              <span className="muted">{t('dashboard.bookings')}</span>
-              <span className="totals-value">{dashboard.data.bookings}</span>
-            </li>
-            <li>
-              <span className="muted">{t('dashboard.travellers')}</span>
-              <span className="totals-value">{dashboard.data.travellers}</span>
-            </li>
-            <li>
-              <span className="muted">{t('dashboard.revenue')}</span>
-              <span className="totals-value earned">
+          <dl className="stats">
+            <div>
+              <dt>{t('dashboard.revenue')}</dt>
+              <dd className="earned">
                 {(dashboard.data.revenueCents / 100).toLocaleString('fr-FR', {
                   maximumFractionDigits: 0,
                 })}{' '}
                 MAD
-              </span>
-            </li>
-            <li>
-              <span className="muted">{t('dashboard.cancelled')}</span>
-              <span className="totals-value">{dashboard.data.cancelled}</span>
-            </li>
-          </ul>
+              </dd>
+            </div>
+            <div>
+              <dt>{t('dashboard.bookings')}</dt>
+              <dd>{dashboard.data.bookings}</dd>
+            </div>
+            <div>
+              <dt>{t('dashboard.travellers')}</dt>
+              <dd>{dashboard.data.travellers}</dd>
+            </div>
+            <div>
+              <dt>{t('dashboard.cancelled')}</dt>
+              <dd>{dashboard.data.cancelled}</dd>
+            </div>
+          </dl>
 
-          <p>
-            <strong>{t('dashboard.fillRate')}</strong>{' '}
-            {dashboard.data.fillRatePct === null ? (
-              <span className="muted">{t('dashboard.fillRateNone')}</span>
-            ) : (
-              <>
-                {dashboard.data.fillRatePct} %
-                {/*
-                  Shown beside the rate, never as a computed "+25 %". The
-                  baseline is what the operator declared about themselves at
-                  signup; presenting a derived improvement figure as measured
-                  would dress up a self-report as evidence.
-                */}
-                {dashboard.data.baselineFillRatePct === null ? null : (
-                  <span className="muted">
-                    {' '}
-                    — {t('dashboard.baseline')} {dashboard.data.baselineFillRatePct} %
-                  </span>
-                )}
-              </>
-            )}
-          </p>
-
-          <p>
-            <strong>{t('dashboard.rating')}</strong>{' '}
-            {dashboard.data.ratingAverage === null ? (
-              <span className="muted">{t('dashboard.ratingNone')}</span>
-            ) : (
-              <>{dashboard.data.ratingAverage.toFixed(1)} / 5</>
-            )}
-          </p>
+          <dl className="panel record">
+            <dt>{t('dashboard.fillRate')}</dt>
+            <dd>
+              {dashboard.data.fillRatePct === null ? (
+                <span className="muted">{t('dashboard.fillRateNone')}</span>
+              ) : (
+                <>
+                  <strong>{dashboard.data.fillRatePct} %</strong>
+                  {/*
+                    Shown beside the rate, never as a computed "+25 %". The
+                    baseline is what the operator declared about themselves at
+                    signup; presenting a derived improvement figure as measured
+                    would dress up a self-report as evidence.
+                  */}
+                  {dashboard.data.baselineFillRatePct === null ? null : (
+                    <span className="cell-sub">
+                      {t('dashboard.baseline')} {dashboard.data.baselineFillRatePct} %
+                    </span>
+                  )}
+                </>
+              )}
+            </dd>
+            <dt>{t('dashboard.rating')}</dt>
+            <dd>
+              {dashboard.data.ratingAverage === null ? (
+                <span className="muted">{t('dashboard.ratingNone')}</span>
+              ) : (
+                <strong>{dashboard.data.ratingAverage.toFixed(1)} / 5</strong>
+              )}
+            </dd>
+          </dl>
         </>
       ) : null}
     </section>

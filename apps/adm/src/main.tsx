@@ -17,7 +17,7 @@ import { EditorialPage } from '@/pages/editorial';
 import { CurrenciesPage } from '@/pages/currencies';
 import { InsightsPage } from '@/pages/insights';
 import { AuditPage } from '@/pages/audit';
-import { refreshSession, session } from '@/lib/api';
+import { ApiRequestError, refreshSession, session } from '@/lib/api';
 import './styles.css';
 import { Lockup } from './brand';
 
@@ -29,42 +29,83 @@ import { Lockup } from './brand';
  * origin from the three others is what keeps a session that can do all of that
  * out of reach of any page a guest, a traveller or an operator can open.
  *
- * The views are ordered by what costs most when nobody looks: the day's
- * reconciliation, then the two screens that move money on a person's own
- * action — a support cancellation, a payout batch — then the catalogue queue
- * that gates publication, then compliance, establishments and the disputes
- * holding operators' money.
+ * It opens on the day's reconciliation, which is what costs most when nobody
+ * looks.
  */
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // One retry for a network that dropped; none for a role that is refused,
+      // which would only hold back the sentence that says so.
+      retry: (failures, error) =>
+        failures < 1 && !(error instanceof ApiRequestError && error.status === 403),
       refetchOnWindowFocus: true,
       staleTime: 30_000,
     },
   },
 });
 
-const VIEWS = [
-  { id: 'reconciliation', label: 'Réconciliation', render: () => <ReconciliationPage /> },
-  { id: 'insights', label: 'Pilotage', render: () => <InsightsPage /> },
-  { id: 'bookings', label: 'Réservations', render: () => <BookingsPage /> },
-  { id: 'payouts', label: 'Règlements', render: () => <PayoutsPage /> },
-  { id: 'operators', label: 'Opérateurs', render: () => <OperatorsPage /> },
-  { id: 'catalog', label: 'Revue catalogue', render: () => <CatalogReviewPage /> },
-  { id: 'reviews', label: 'Avis', render: () => <ReviewsPage /> },
-  { id: 'compliance', label: 'Conformité', render: () => <CompliancePage /> },
-  { id: 'hotels', label: 'Établissements', render: () => <HotelsPage /> },
-  { id: 'promotions', label: 'Promotions', render: () => <PromotionsPage /> },
-  { id: 'editorial', label: 'Éditorial', render: () => <EditorialPage /> },
-  { id: 'currencies', label: 'Devises', render: () => <CurrenciesPage /> },
-  { id: 'disputes', label: 'Litiges', render: () => <DisputesPage /> },
-  { id: 'incidents', label: 'Incidents', render: () => <IncidentsPage /> },
-  { id: 'audit', label: 'Audit', render: () => <AuditPage /> },
+/**
+ * Grouped by the job, not listed flat.
+ *
+ * Fifteen sections in one run is a list somebody rereads every time. The daily
+ * ones come first — what costs most when nobody looks — and each role finds its
+ * own work inside one or two groups.
+ */
+const GROUPS = [
+  {
+    label: 'Au quotidien',
+    views: [
+      { id: 'reconciliation', label: 'Réconciliation', render: () => <ReconciliationPage /> },
+      { id: 'bookings', label: 'Réservations', render: () => <BookingsPage /> },
+      { id: 'incidents', label: 'Incidents', render: () => <IncidentsPage /> },
+      { id: 'disputes', label: 'Litiges', render: () => <DisputesPage /> },
+    ],
+  },
+  {
+    label: 'Argent',
+    views: [
+      { id: 'payouts', label: 'Règlements', render: () => <PayoutsPage /> },
+      { id: 'promotions', label: 'Promotions', render: () => <PromotionsPage /> },
+      { id: 'currencies', label: 'Devises', render: () => <CurrenciesPage /> },
+    ],
+  },
+  {
+    label: 'Réseau',
+    views: [
+      { id: 'operators', label: 'Opérateurs', render: () => <OperatorsPage /> },
+      { id: 'compliance', label: 'Conformité', render: () => <CompliancePage /> },
+      { id: 'hotels', label: 'Établissements', render: () => <HotelsPage /> },
+    ],
+  },
+  {
+    label: 'Catalogue',
+    views: [
+      { id: 'catalog', label: 'Revue catalogue', render: () => <CatalogReviewPage /> },
+      { id: 'reviews', label: 'Avis', render: () => <ReviewsPage /> },
+      { id: 'editorial', label: 'Éditorial', render: () => <EditorialPage /> },
+    ],
+  },
+  {
+    label: 'Suivi',
+    views: [
+      { id: 'insights', label: 'Pilotage', render: () => <InsightsPage /> },
+      { id: 'audit', label: 'Audit', render: () => <AuditPage /> },
+    ],
+  },
 ] as const;
 
+const VIEWS = GROUPS.flatMap((group) => [...group.views]);
+
 type ViewId = (typeof VIEWS)[number]['id'];
+
+const ROLE_LABEL: Record<string, string> = {
+  ADMIN: 'Administrateur',
+  OPS: 'Opérations',
+  CONTENT: 'Contenu',
+  SUPPORT: 'Support',
+};
 
 function App() {
   /**
@@ -77,6 +118,7 @@ function App() {
   const [state, setState] = useState<'checking' | 'out' | 'in'>('checking');
   const [role, setRole] = useState('');
   const [view, setView] = useState<ViewId>('reconciliation');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -86,7 +128,7 @@ function App() {
 
   if (state === 'checking') {
     return (
-      <main className="shell narrow">
+      <main className="page">
         <p role="status">Ouverture de la session…</p>
       </main>
     );
@@ -103,53 +145,87 @@ function App() {
     );
   }
 
-  const current = VIEWS.find((entry) => entry.id === view) ?? VIEWS[0];
+  const current = VIEWS.find((entry) => entry.id === view) ?? GROUPS[0].views[0];
+
+  function open(id: ViewId) {
+    setView(id);
+    setMenuOpen(false);
+    // The sections share one document, so the next one would otherwise open
+    // wherever the last was left.
+    window.scrollTo(0, 0);
+  }
 
   return (
-    <>
-      {/* WCAG 2.4.1: the first focusable thing, before the whole tab list. */}
+    <div className="app app-side">
+      {/* WCAG 2.4.1: the first focusable thing, before the whole section list. */}
       <a href="#contenu" className="skip-link">
         Aller au contenu
       </a>
 
-      <div className="shell">
-        <header>
-          <Lockup />
-          <h1>Back-office</h1>
-          <span className="muted">{role}</span>
+      <header className="chrome">
+        <div className="chrome-bar">
+          <div>
+            <Lockup />
+            <p className="chrome-title">Back-office</p>
+          </div>
           <button
             type="button"
-            className="secondary"
-            onClick={() => {
-              void session.end();
-              setState('out');
-            }}
+            className="quiet chrome-menu"
+            aria-expanded={menuOpen}
+            aria-controls="sections"
+            onClick={() => setMenuOpen((current) => !current)}
           >
-            Fermer la session
+            Menu
           </button>
-        </header>
+        </div>
 
-        <nav aria-label="Sections">
-          <ul className="tabs">
-            {VIEWS.map((entry) => (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  onClick={() => setView(entry.id)}
-                  // WCAG 2.4.8: a tab list where nothing says which tab is open
-                  // announces four identical choices to a screen reader.
-                  aria-current={entry.id === view ? 'page' : undefined}
-                >
-                  {entry.label}
-                </button>
-              </li>
+        <div id="sections" className={menuOpen ? 'chrome-body open' : 'chrome-body'}>
+          <nav className="chrome-nav" aria-label="Sections">
+            {GROUPS.map((group) => (
+              <div key={group.label} className="chrome-group">
+                <p className="chrome-label" id={`group-${group.views[0].id}`}>
+                  {group.label}
+                </p>
+                <ul aria-labelledby={`group-${group.views[0].id}`}>
+                  {group.views.map((entry) => (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        className="nav-link"
+                        onClick={() => open(entry.id)}
+                        // WCAG 2.4.8: a list where nothing says which section is
+                        // open announces identical choices to a screen reader.
+                        aria-current={entry.id === view ? 'page' : undefined}
+                      >
+                        {entry.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
-        </nav>
+          </nav>
 
-        <main id="contenu">{current.render()}</main>
-      </div>
-    </>
+          <div className="chrome-foot">
+            {role ? <span>{ROLE_LABEL[role] ?? role}</span> : null}
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                void session.end();
+                setState('out');
+              }}
+            >
+              Fermer la session
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="contenu" className="page">
+        {current.render()}
+      </main>
+    </div>
   );
 }
 

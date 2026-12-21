@@ -22,40 +22,50 @@ export function PayoutsPage() {
       </header>
 
       {payouts.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
-      {payouts.data?.length === 0 ? <p className="muted">{t('payouts.none')}</p> : null}
+      {payouts.data?.length === 0 ? <p className="empty">{t('payouts.none')}</p> : null}
 
-      <ul className="experience-list">
-        {(payouts.data ?? []).map((payout) => (
-          <li key={payout.id} className="experience-row">
-            <strong>
-              {payout.periodStart} → {payout.periodEnd}
-            </strong>
-            <span className="totals-value earned">{mad(payout.netCents)}</span>
-            <span className="muted">
-              {t('payouts.gross')} {mad(payout.grossCents)} · {t('payouts.commission')}{' '}
-              {mad(payout.commissionCents)} ·{' '}
-              {t(`payouts.status.${payout.status}` as TranslationKey)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {payouts.data && payouts.data.length > 0 ? (
+        <ul className="rows">
+          {payouts.data.map((payout) => (
+            <li key={payout.id}>
+              <div>
+                <span className="cell-main">
+                  {payout.periodStart} → {payout.periodEnd}
+                </span>
+                <span className="cell-sub">
+                  {t('payouts.gross')} {mad(payout.grossCents)}, {t('payouts.commission')}{' '}
+                  {mad(payout.commissionCents)}
+                </span>
+              </div>
+              <span className="status">
+                {t(`payouts.status.${payout.status}` as TranslationKey)}
+              </span>
+              <span className="row-amount">{mad(payout.netCents)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       <h2>{t('payouts.invoices')}</h2>
 
-      {invoices.data?.length === 0 ? <p className="muted">{t('payouts.invoicesNone')}</p> : null}
+      {invoices.data?.length === 0 ? <p className="empty">{t('payouts.invoicesNone')}</p> : null}
 
-      <ul className="experience-list">
-        {(invoices.data ?? []).map((invoice) => (
-          <li key={invoice.id} className="experience-row">
-            <strong>{invoice.number}</strong>
-            <span className="totals-value">{mad(invoice.amountCents)}</span>
-            <span className="muted">
-              {invoice.bookingReference} · {t('payouts.invoiceDate')}{' '}
-              {invoice.issuedAt.slice(0, 10)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {invoices.data && invoices.data.length > 0 ? (
+        <ul className="rows">
+          {invoices.data.map((invoice) => (
+            <li key={invoice.id}>
+              <div>
+                <span className="cell-main">{invoice.number}</span>
+                <span className="cell-sub">
+                  {invoice.bookingReference}, {t('payouts.invoiceDate')}{' '}
+                  {invoice.issuedAt.slice(0, 10)}
+                </span>
+              </div>
+              <span className="row-amount">{mad(invoice.amountCents)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

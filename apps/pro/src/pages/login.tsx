@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { api, ApiRequestError, session } from '@/lib/api';
 import { useTranslate } from '@/lib/i18n';
+import { Gate } from '@/components/gate';
 
 /**
  * Sign-in.
@@ -18,7 +19,13 @@ import { useTranslate } from '@/lib/i18n';
  * registered. An attacker who could tell them apart would have the list of
  * operator addresses to target.
  */
-export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
+export function LoginPage({
+  onSignedIn,
+  onRegister,
+}: {
+  onSignedIn: () => void;
+  onRegister: () => void;
+}) {
   const t = useTranslate();
   const [email, setEmail] = useState('');
   const [codeSent, setCodeSent] = useState(false);
@@ -56,9 +63,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   });
 
   return (
-    <main className="login">
-      <h1>{t('login.title')}</h1>
-
+    <Gate title={t('login.title')}>
       {codeSent ? (
         <form
           onSubmit={(event) => {
@@ -73,6 +78,7 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
           <input
             id="code"
             name="code"
+            className="code"
             inputMode="numeric"
             // Lets the phone offer the code straight from the message.
             autoComplete="one-time-code"
@@ -125,6 +131,11 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
           {error}
         </p>
       ) : null}
-    </main>
+      <p className="register-prompt">
+        <button type="button" className="secondary" onClick={onRegister}>
+          {t('register.title')}
+        </button>
+      </p>
+    </Gate>
   );
 }

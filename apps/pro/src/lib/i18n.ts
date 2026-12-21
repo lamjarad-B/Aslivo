@@ -28,6 +28,9 @@ const fr = {
   'nav.payouts': 'Règlements',
   'nav.documents': 'Mes documents',
   'nav.signOut': 'Se déconnecter',
+  'nav.menu': 'Menu',
+  'nav.skip': 'Aller au contenu',
+  'experiences.toComplete': 'À compléter',
 
   'login.title': 'Accéder à mon espace',
   'login.email': 'Adresse e-mail',
@@ -370,6 +373,9 @@ const ar: Record<TranslationKey, string> = {
   'nav.payouts': 'المدفوعات',
   'nav.documents': 'وثائقي',
   'nav.signOut': 'تسجيل الخروج',
+  'nav.menu': 'القائمة',
+  'nav.skip': 'انتقل إلى المحتوى',
+  'experiences.toComplete': 'للإكمال',
 
   'login.title': 'الدخول إلى فضائي',
   'login.email': 'البريد الإلكتروني',

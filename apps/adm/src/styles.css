@@ -1,543 +1,193 @@
 /*
  * The back office.
  *
- * Read at a desk on a large screen, unlike the three other bundles. Denser than
- * the counter terminal, but the same contrast and focus rules: the person using
- * this can refund a payment, and a mistap costs real money.
+ * Read at a desk on a large screen, unlike the two other internal tools, so it
+ * is the densest of the three — with the same contrast and focus rules: the
+ * person using this can refund a payment, and a mistap costs real money.
  *
  * It carries the plain Aslivo lock-up. The charter locks three sub-brands — Pro,
  * Concierge, Connect — and an internal tool is not among them; inventing a
  * fourth qualifier here would extend the charter rather than apply it.
  */
 
-/* The charter, then this tool's own rules. `@import` is only valid at the top. */
+/* The charter, the shared workspace, then this tool's own rules. */
 @import '@aslivo/brand/fonts.css';
 @import '@aslivo/brand/tokens.css';
 @import '@aslivo/brand/base.css';
-
-/*
- * The reset, the type scale, the focus ring and the brand lock-up come from
- * @aslivo/brand/base.css. What is left here is what this tool alone needs.
- *
- * The three internal tools had three copies of that preamble and had already
- * begun to drift apart — the back office and the desk shared a comment about
- * being "sized for a counter", which was true of only one of them.
- */
+@import '@aslivo/brand/workspace.css';
 
 :root {
-  /*
-   * The tool's own names, mapped onto the charter. Rules below go on saying
-   * --colour-text, which keeps this port a change of values rather than a
-   * rewrite of every declaration.
-   */
-  --colour-text: var(--aslivo-encre); /* 16.64:1 on paper — AAA */
-  /* Paper: this is a long-reading tool, not a brand surface. */
-  --colour-background: var(--aslivo-papier);
-
-  /*
-   * Actions are the mark colour, not a blue.
-   *
-   * One coloured zone per screen: the charter's rule, and the reason this
-   * screen can be read at a glance between two sentences to a guest.
-   */
-  --colour-link: var(--aslivo-sienne);
-  /* Ink, not the accent — a ring in the accent's own hue is invisible on the
-     element that most needs it (WCAG 1.4.11). */
-  --colour-focus: var(--aslivo-focus);
-  /*
-   * What the establishment earns.
-   *
-   * It was a green. The charter reserves green, amber and red for the state of
-   * the seats and proscribes them everywhere else — a green commission figure
-   * spends the one signal a receptionist has to read without reading a word.
-   * A commission is not a state, so it takes the mark colour.
-   */
-  --colour-earned: var(--aslivo-sienne);
-  --colour-border: var(--aslivo-gris); /* fields and controls — 5.46:1 */
-  --colour-rule: var(--aslivo-filet); /* separations, never a boundary */
-  --colour-muted: var(--aslivo-gris);
-  --colour-sunk: var(--aslivo-creme); /* code blocks, inert rows */
+  --control: 40px;
 }
 
-/* Paper, as base.css already sets — restated so the tool's ground is a
-   decision in its own stylesheet rather than an inherited default. */
 body {
-  background: var(--colour-background);
-  font-size: 1.05rem;
-  line-height: 1.5;
+  font-size: 0.9375rem;
 }
 
-.desk {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: 1.25rem;
+.chrome-title {
+  margin-block-start: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--chrome-muted);
 }
 
-.desk header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
+/* Whose session it is, above the button that ends it. */
+.chrome-foot > span {
+  flex-basis: 100%;
 }
 
-label {
-  display: block;
-  font-weight: 600;
-  margin: 1rem 0 0.25rem;
-}
-
-input {
-  width: 100%;
-  max-width: 22rem;
-  /* 44 px minimum: this is tapped, not clicked (WCAG 2.5.5). */
-  min-height: 48px;
-  padding: 0.6rem;
-  font-size: 1.1rem;
-  border: 1px solid var(--colour-border);
-  border-radius: var(--aslivo-rayon);
-}
-
-button {
-  min-height: 48px;
-  padding: 0.7rem 1.25rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 500;
-  border: 1px solid var(--colour-link);
-  background: var(--colour-link);
-  color: var(--aslivo-blanc); /* 6.71:1 on sienne */
-  border-radius: var(--aslivo-rayon);
-  cursor: pointer;
-  margin: 0.25rem 0.5rem 0.25rem 0;
-}
-
-button:hover {
-  background: var(--aslivo-sienne-fonce);
-  border-color: var(--aslivo-sienne-fonce);
-}
-
-/* Everything that is not the one action on the screen is quiet. */
-button.secondary {
-  background: transparent;
-  color: var(--colour-link);
-}
-
-button.secondary:hover {
-  background: var(--aslivo-creme);
-  color: var(--aslivo-sienne-fonce);
-}
-
-/*
- * The selected horizon, staff member or payment method.
- *
- * Marked with aria-pressed and shown with a border weight as well as a fill:
- * colour alone would leave the state unreadable to somebody who cannot
- * distinguish it (WCAG 1.4.1).
- */
-button[aria-pressed='true'] {
-  outline: 3px solid var(--colour-text);
-  outline-offset: 1px;
-  font-weight: 600;
-}
-
-/*
- * Solid, not translucent. Transparency is proscribed, and `opacity` on a
- * button dims its label and its ground by the same amount — which is how a
- * disabled control ends up at a contrast nobody measured.
- */
-button[disabled] {
-  background: var(--aslivo-gris-clair);
-  border-color: var(--aslivo-gris-clair);
-  color: var(--aslivo-encre); /* 5.84:1 */
-  cursor: progress;
-}
-
-fieldset {
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  padding: 0.75rem 1rem 1rem;
-  margin: 1.25rem 0;
-}
-
-legend {
-  font-weight: 600;
-  padding: 0 0.4rem;
-}
-
-.staff,
-.results {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-/*
- * One result, as one large target.
- *
- * A whole row rather than a small link inside it: a receptionist taps this
- * while looking at the guest, and a mistap sells the wrong departure.
- */
-.result {
+/* Two tables side by side: the breakdowns are compared, not read in turn. */
+.columns {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.25rem 1rem;
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  color: var(--colour-text);
-  border: 1px solid var(--colour-rule);
-  margin: 0 0 0.5rem;
-  padding: 0.9rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
 }
 
-.result .title {
-  font-weight: 600;
+/* --- An operator's file -------------------------------------------------- */
+
+/* The dossier opens under its row, on the row's own ground. */
+.dossier > td {
+  padding: 1.25rem;
+  background: var(--sunk);
 }
 
-.result .price {
-  font-weight: 600;
-  text-align: right;
-}
-
-/* What the establishment earns. The reason anything gets recommended. */
-.result .commission {
-  color: var(--colour-earned);
-  font-weight: 600;
-  text-align: right;
-}
-
-.muted,
-.meta {
-  color: var(--colour-muted);
-  font-size: 0.95rem;
-}
-
-/* Never colour alone: the word is the message, the rule only draws attention. */
-.error {
-  font-weight: 600;
-  border-left: 4px solid var(--colour-focus);
-  padding-left: 0.75rem;
-}
-
-.confirmation strong {
-  font-size: 2rem;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+@media (min-width: 48rem) {
+  .dossier .stack {
+    max-inline-size: 60rem;
   }
 }
 
-/* -----------------------------------------------------------------------------
- * Back office
- *
- * Read at a desk on a large screen, unlike the three other bundles. Denser
- * than the counter terminal, but the same contrast and focus rules: the person
- * using this can refund a payment, and a mistap costs real money.
- * ---------------------------------------------------------------------------*/
-
-.shell {
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: 1.25rem;
+.dossier .stack > h2 {
+  margin-block-start: 0;
 }
 
-.shell.narrow {
-  max-width: 26rem;
+.dossier td button {
+  min-block-size: var(--control);
 }
 
-.shell header {
-  display: flex;
-  align-items: baseline;
-  gap: 1rem;
+.dossier .actions {
   flex-wrap: wrap;
-}
-
-.shell header h1 {
-  margin-right: auto;
-}
-
-/*
- * WCAG 2.4.1. Clipped rather than hidden: `display: none` removes it from the
- * tab order, which is what makes most skip links decorative.
- */
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  padding: 0.75rem 1rem;
-  background: var(--colour-background);
-  z-index: 100;
-}
-
-.skip-link:focus {
-  left: 0;
-}
-
-.tabs {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0;
-  margin: 1rem 0 1.5rem;
-  border-bottom: 2px solid var(--colour-rule);
-}
-
-.tabs button {
-  background: transparent;
-  color: var(--colour-link);
-  border: 2px solid transparent;
-  border-radius: var(--aslivo-rayon) var(--aslivo-rayon) 0 0;
-  margin: 0;
-}
-
-/* Weight and rule, not colour alone (WCAG 1.4.1). */
-.tabs button[aria-current='page'] {
-  font-weight: 600;
-  color: var(--colour-text);
-  border-color: var(--colour-rule);
-  border-bottom-color: var(--colour-background);
-  background: var(--colour-background);
-  margin-bottom: -2px;
-}
-
-/*
- * The verdict line.
- *
- * The word carries the meaning; the rule only draws the eye. A reader who
- * cannot distinguish green from red still reads "aucun écart".
- */
-.verdict {
-  font-weight: 600;
-  padding: 0.75rem 1rem;
-  border-left: 5px solid var(--colour-border);
-}
-
-.verdict.ok {
-  border-left-color: var(--colour-earned);
-}
-
-.verdict.error {
-  border-left-color: var(--colour-focus);
-}
-
-.findings {
-  list-style: none;
-  padding: 0;
-}
-
-.findings li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.35rem 1rem;
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  padding: 0.9rem 1rem;
-  margin-bottom: 0.75rem;
-}
-
-.findings .muted,
-.findings label,
-.findings input,
-.findings .actions {
-  grid-column: 1 / -1;
-}
-
-.findings .actions {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-/* Tabular figures, so columns of money line up and a wrong digit stands out. */
-.amount {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: right;
-}
-
-table {
-  border-collapse: collapse;
-  width: 100%;
-  max-width: 34rem;
-}
-
-th[scope='row'] {
-  text-align: left;
-  font-weight: 400;
-  padding: 0.4rem 1rem 0.4rem 0;
-  border-bottom: 1px solid var(--colour-rule);
-}
-
-th[scope='col'] {
-  text-align: left;
-  padding: 0.4rem 1rem 0.4rem 0;
-  border-bottom: 2px solid var(--colour-rule);
-}
-
-td {
-  padding: 0.4rem 1rem 0.4rem 0;
-  border-bottom: 1px solid var(--colour-rule);
-}
-
-select {
-  min-height: 48px;
-  padding: 0.5rem;
-  font-size: 1.05rem;
-  border: 1px solid var(--colour-border);
-  border-radius: var(--aslivo-rayon);
-  background: var(--colour-background);
-  color: var(--colour-text);
-}
-
-/*
- * A screen opened after clicking into a list row — a booking, a payout batch —
- * set apart from the row it came from so the reviewer can tell "the summary I
- * searched" from "the record I'm now acting on".
- */
-.panel {
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  padding: 1rem 1.25rem 1.25rem;
-  margin: 1rem 0 1.5rem;
-}
-
-.panel table {
-  max-width: none;
-  margin: 0.75rem 0 1rem;
-}
-
-textarea {
-  inline-size: 100%;
-  min-height: 10rem;
-  padding: 0.6rem;
-  font: inherit;
-  border: 1px solid var(--colour-border);
-  border-radius: var(--aslivo-rayon);
-  background: var(--colour-background);
-  color: var(--colour-text);
-  resize: vertical;
-}
-
-/*
- * Audit diffs and embed snippets. Scrolls inside itself rather than widening
- * the page: a long uuid in a diff must not push the whole table sideways.
- */
-pre {
-  overflow-x: auto;
-  max-inline-size: 100%;
-  padding: 0.6rem 0.75rem;
-  background: var(--colour-sunk);
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  margin: 0.5rem 0 0;
-}
-
-pre code {
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 0.85rem;
-}
-
-.findings pre {
-  grid-column: 1 / -1;
-}
-
-/* A file opened under the row it belongs to takes the whole width of that row. */
-.findings .panel,
-.document-preview {
-  grid-column: 1 / -1;
+  justify-content: flex-start;
 }
 
 .document-preview iframe {
   display: block;
   inline-size: 100%;
   block-size: min(80vh, 60rem);
-  margin-block: 0.5rem;
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  background: var(--colour-sunk);
+  margin-block-end: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunk);
 }
 
-/* A link that has to sit in a row of buttons and match their height. */
-.actions a.secondary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 0.7rem 1.25rem;
-  border: 2px solid var(--colour-link);
-  border-radius: var(--aslivo-rayon);
-  color: var(--colour-link);
-  text-decoration: none;
-  font-size: 1.05rem;
-}
-
-/* -----------------------------------------------------------------------------
- * Reviewing a submission photograph by photograph (EF-291)
- * -------------------------------------------------------------------------- */
+/* --- Reviewing a submission photograph by photograph (EF-291) ------------ */
 
 .photo-review {
-  list-style: none;
-  padding: 0;
-  margin: 1rem 0;
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
   gap: 1rem;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  padding: 0;
+  list-style: none;
 }
 
 .photo-review > li {
   display: grid;
-  gap: 0.4rem;
-  padding: 0.85rem;
-  border: 1px solid var(--colour-border);
-  border-radius: var(--aslivo-rayon);
+  gap: 0.75rem;
+  align-content: start;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .photo-review img {
-  width: 100%;
+  inline-size: 100%;
   /* Contained, never cropped: a reviewer judging composition must see the
      frame the operator chose, not the one this grid would prefer. */
-  height: 14rem;
+  block-size: 15rem;
   object-fit: contain;
-  background: var(--colour-sunk);
-  border-radius: var(--aslivo-rayon);
+  background: var(--sunk);
+}
+
+.submission-copy {
+  max-inline-size: 48rem;
 }
 
 .submission-copy dd {
-  margin: 0 0 0.75rem;
   white-space: pre-wrap;
 }
 
-/* -----------------------------------------------------------------------------
- * Deciding a dispute (EF-272)
- * -------------------------------------------------------------------------- */
+/* --- Deciding a dispute (EF-272) ----------------------------------------- */
 
 .dispute-timeline {
-  list-style: none;
-  padding: 0;
-  margin: 0.75rem 0;
   display: grid;
   gap: 0.75rem;
+  max-inline-size: 48rem;
+  padding: 0;
+  list-style: none;
 }
 
 .dispute-timeline > li {
-  padding: 0.65rem 0.85rem;
-  border-inline-start: 3px solid var(--colour-border);
-  background: var(--colour-background);
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .dispute-timeline > li p {
-  margin: 0 0 0.25rem;
   white-space: pre-wrap;
 }
 
 /* An internal note must never be mistaken for something a party was told. */
 .dispute-timeline > li.internal {
-  border-inline-start-style: dashed;
-  background: var(--colour-sunk);
+  border-color: var(--field-line);
+  border-style: dashed;
+  background: var(--sunk);
+}
+
+/* --- The audit log ------------------------------------------------------- */
+
+.audit td,
+.audit tbody th {
+  vertical-align: top;
+}
+
+.audit summary {
+  cursor: pointer;
+}
+
+.audit details pre {
+  inline-size: 26rem;
+  max-block-size: 20rem;
+  margin-block-start: 0.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stars {
+  letter-spacing: 0.1em;
+}
+
+@media (min-width: 80rem) {
+  .columns.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.shortfalls {
+  padding: 0;
+  list-style: none;
+}
+
+/* One language of an editorial page, ruled off from the one above it. */
+.translation {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  padding-block-start: 1.25rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.translation > .form-grid {
+  inline-size: 100%;
 }

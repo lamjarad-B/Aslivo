@@ -186,77 +186,93 @@ export function PrearrivalPage() {
 
   return (
     <section>
-      <h2>Message avant l’arrivée</h2>
+      <header className="page-head">
+        <div>
+          <h1>Message avant l’arrivée</h1>
+          <p className="lead">
+            Vos clients reçoivent, cinq jours avant leur arrivée, une suggestion d’activités
+            choisies par vous. Ce sont vos clients : Aslivo traite la liste pour votre compte, et
+            chaque personne peut refuser d’un clic. Les coordonnées sont effacées trente jours après
+            l’arrivée.
+          </p>
+        </div>
+      </header>
 
-      <p className="muted">
-        Vos clients reçoivent, cinq jours avant leur arrivée, une suggestion d’activités choisies
-        par vous. Ce sont vos clients : Aslivo traite la liste pour votre compte, et chaque personne
-        peut refuser d’un clic. Les coordonnées sont effacées trente jours après l’arrivée.
-      </p>
+      <div className="panel">
+        <fieldset>
+          <legend>Sur quelle base envoyez-vous ces messages ?</legend>
 
-      <fieldset>
-        <legend>Sur quelle base envoyez-vous ces messages ?</legend>
+          {BASES.map((entry) => (
+            <label key={entry.value} className="choice" htmlFor={`basis-${entry.value}`}>
+              <input
+                id={`basis-${entry.value}`}
+                type="radio"
+                name="basis"
+                checked={basis === entry.value}
+                onChange={() => setBasis(entry.value)}
+              />
+              {entry.label}
+            </label>
+          ))}
 
-        {BASES.map((entry) => (
-          <label key={entry.value} htmlFor={`basis-${entry.value}`}>
-            <input
-              id={`basis-${entry.value}`}
-              type="radio"
-              name="basis"
-              checked={basis === entry.value}
-              onChange={() => setBasis(entry.value)}
-            />{' '}
-            {entry.label}
-          </label>
-        ))}
+          <p className="hint">{chosen?.hint}</p>
+        </fieldset>
 
-        <p className="hint">{chosen?.hint}</p>
+        <div>
+          <label htmlFor="reference">Référence de l’accord ou de l’analyse</label>
+          <input
+            id="reference"
+            value={reference}
+            onChange={(event) => setReference(event.target.value)}
+            placeholder="CGV art. 7, version du 12/03/2026"
+            required
+          />
+          <p className="hint">
+            Enregistrée avec l’import. C’est ce que vous produirez si un client, ou la CNDP, demande
+            pourquoi il a reçu ce message.
+          </p>
+        </div>
+      </div>
 
-        <label htmlFor="reference">Référence de l’accord ou de l’analyse</label>
-        <input
-          id="reference"
-          value={reference}
-          onChange={(event) => setReference(event.target.value)}
-          placeholder="CGV art. 7 — version du 12/03/2026"
-          required
-        />
-        <p className="hint">
-          Enregistrée avec l’import. C’est ce que vous produirez si un client, ou la CNDP, demande
-          pourquoi il a reçu ce message.
-        </p>
-      </fieldset>
+      <div className="panel">
+        <div>
+          <label htmlFor="list">Liste des arrivées</label>
+          <textarea
+            id="list"
+            rows={10}
+            aria-describedby="list-format"
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+              setParsed(null);
+            }}
+          />
+          <p className="hint" id="list-format">
+            Collez l’export de votre PMS. Une ligne par personne :{' '}
+            <code>nom ; téléphone ; courriel ; arrivée ; départ ; langue</code>. Les dates au format
+            AAAA-MM-JJ. Le point-virgule et la virgule fonctionnent tous les deux.
+          </p>
+        </div>
 
-      <label htmlFor="list">Liste des arrivées</label>
-      <p className="hint">
-        Collez l’export de votre PMS. Une ligne par personne :{' '}
-        <code>nom ; téléphone ; courriel ; arrivée ; départ ; langue</code>. Les dates au format
-        AAAA-MM-JJ. Le point-virgule et la virgule fonctionnent tous les deux.
-      </p>
-      <textarea
-        id="list"
-        rows={10}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          setParsed(null);
-        }}
-      />
-
-      <p>
-        <button type="button" className="secondary" onClick={() => setParsed(parse(text))}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={text.trim() === ''}
+          onClick={() => setParsed(parse(text))}
+        >
           Vérifier la liste
         </button>
-      </p>
+      </div>
 
       {parsed ? (
         <>
-          <p role="status">
+          <p role="status" className={parsed.rejected.length > 0 ? 'notice alert' : 'notice ok'}>
             {parsed.rows.length} personne(s) reconnue(s)
             {parsed.rejected.length > 0 ? `, ${parsed.rejected.length} ligne(s) écartée(s)` : ''}.
           </p>
 
           {parsed.rejected.length > 0 ? (
-            <ul className="findings">
+            <ul className="rows">
               {parsed.rejected.map((entry) => (
                 <li key={entry.line}>
                   <strong>Ligne {entry.line}</strong>
@@ -272,51 +288,53 @@ export function PrearrivalPage() {
             the wrong order, which is the mistake this step exists for.
           */}
           {parsed.rows.length > 0 ? (
-            <table>
-              <caption>Cinq premières lignes, telles qu’elles ont été comprises</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Nom</th>
-                  <th scope="col">Téléphone</th>
-                  <th scope="col">Courriel</th>
-                  <th scope="col">Arrivée</th>
-                  <th scope="col">Langue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parsed.rows.slice(0, 5).map((row, index) => (
-                  <tr key={`${row.fullName}-${index}`}>
-                    <td>{row.fullName}</td>
-                    <td>{row.phone ?? '—'}</td>
-                    <td>{row.email ?? '—'}</td>
-                    <td>{row.arrivalDate}</td>
-                    <td>{row.language}</td>
+            <div className="table-wrap">
+              <table>
+                <caption>Cinq premières lignes, telles qu’elles ont été comprises</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Nom</th>
+                    <th scope="col">Téléphone</th>
+                    <th scope="col">Courriel</th>
+                    <th scope="col">Arrivée</th>
+                    <th scope="col">Langue</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {parsed.rows.slice(0, 5).map((row, index) => (
+                    <tr key={`${row.fullName}-${index}`}>
+                      <th scope="row" className="strong">
+                        {row.fullName}
+                      </th>
+                      <td>{row.phone ?? '—'}</td>
+                      <td>{row.email ?? '—'}</td>
+                      <td className="nowrap">{row.arrivalDate}</td>
+                      <td>{row.language.toUpperCase()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : null}
 
-          <p>
-            <button
-              type="button"
-              disabled={send.isPending || parsed.rows.length === 0 || reference.trim().length < 4}
-              onClick={() => send.mutate(parsed.rows)}
-            >
-              {send.isPending ? 'Import en cours…' : `Importer ${parsed.rows.length} personne(s)`}
-            </button>
-          </p>
+          <button
+            type="button"
+            disabled={send.isPending || parsed.rows.length === 0 || reference.trim().length < 4}
+            onClick={() => send.mutate(parsed.rows)}
+          >
+            {send.isPending ? 'Import en cours…' : `Importer ${parsed.rows.length} personne(s)`}
+          </button>
         </>
       ) : null}
 
       {send.isError ? (
-        <p className="feedback error" role="alert">
+        <p className="error" role="alert">
           {send.error instanceof ApiRequestError ? send.error.detail.message : 'Import refusé.'}
         </p>
       ) : null}
 
       {send.isSuccess ? (
-        <p className="feedback ok" role="status">
+        <p className="feedback-ok" role="status">
           {send.data.imported} personne(s) importée(s).
           {send.data.skippedOptOut > 0
             ? ` ${send.data.skippedOptOut} personne(s) avaient déjà refusé ces messages et ont été écartées.`

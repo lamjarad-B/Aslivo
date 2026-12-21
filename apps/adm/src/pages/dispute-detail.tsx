@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
-import { money } from '@/lib/format';
+import { dateTime, day, price } from '@/lib/format';
+import { DISPUTE_STATUS } from '@/lib/labels';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Deciding one dispute (EF-272).
@@ -120,134 +122,169 @@ export function DisputeDetailPage({ id, onClose }: { id: string; onClose: () => 
 
   return (
     <section>
-      <header className="page-head">
-        <h2>{REASON[data.reason] ?? data.reason}</h2>
+      <PageHead
+        title={REASON[data.reason] ?? data.reason}
+        lead={`Réservation ${data.bookingReference}, litige ouvert le ${day(data.openedAt)}.`}
+      >
         <button type="button" className="secondary" onClick={onClose}>
           Retour à la file
         </button>
-      </header>
+      </PageHead>
 
-      <p className="muted">
-        {data.bookingReference} · {data.operatorName} · {data.customerName} · ouvert le{' '}
-        {new Date(data.openedAt).toLocaleDateString('fr-FR')} · {data.status} ·{' '}
-        {money(data.amountAtStakeCents)} en jeu
-      </p>
+      {/* The evidence and the exchange on one side, the decision on the other:
+          whoever settles this has both in view when they do. */}
+      <div className="split open">
+        <div className="stack">
+          <dl className="panel record">
+            <dt>En jeu</dt>
+            <dd>
+              <strong>{price(data.amountAtStakeCents)}</strong>
+            </dd>
+            <dt>Client</dt>
+            <dd>{data.customerName}</dd>
+            <dt>Opérateur</dt>
+            <dd>{data.operatorName}</dd>
+            <dt>Statut</dt>
+            <dd>{DISPUTE_STATUS[data.status] ?? data.status}</dd>
+          </dl>
 
-      <h3>Ce qui est reproché</h3>
-      <p>{data.description}</p>
+          <h2>Ce qui est reproché</h2>
+          <p className="prose">{data.description}</p>
 
-      <h3>Pièces</h3>
-      {data.evidence.length === 0 ? (
-        <p className="muted">Aucune pièce versée.</p>
-      ) : (
-        <ul className="findings">
-          {data.evidence.map((piece) => (
-            <li key={piece.id}>
-              <strong>
-                <a href={piece.fileUrl} target="_blank" rel="noreferrer noopener">
-                  {piece.caption ?? 'Pièce jointe'}
-                </a>
-              </strong>
-              <span className="muted">
-                {AUTHOR[piece.uploadedBy] ?? piece.uploadedBy} ·{' '}
-                {new Date(piece.createdAt).toLocaleDateString('fr-FR')} ·{' '}
-                {/*
-                  Shown so the file being read can be checked against the file
-                  that was submitted. Evidence that can be swapped afterwards is
-                  not evidence.
-                */}
-                <code>{piece.fileHashSha256.slice(0, 16)}…</code>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+          <h2>Pièces</h2>
+          {data.evidence.length === 0 ? (
+            <p className="empty">Aucune pièce versée.</p>
+          ) : (
+            <ul className="rows">
+              {data.evidence.map((piece) => (
+                <li key={piece.id}>
+                  <div>
+                    <a
+                      className="cell-main"
+                      href={piece.fileUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      {piece.caption ?? 'Pièce jointe'}
+                    </a>
+                    <span className="cell-sub">
+                      {AUTHOR[piece.uploadedBy] ?? piece.uploadedBy}, le {day(piece.createdAt)}
+                    </span>
+                  </div>
+                  {/*
+                    Shown so the file being read can be checked against the file
+                    that was submitted. Evidence that can be swapped afterwards
+                    is not evidence.
+                  */}
+                  <code>{piece.fileHashSha256.slice(0, 16)}…</code>
+                </li>
+              ))}
+            </ul>
+          )}
 
-      <h3>Échanges</h3>
-      <ul className="dispute-timeline">
-        {data.messages.map((message) => (
-          <li key={message.id} className={message.internal ? 'internal' : undefined}>
-            <p className="muted">
-              {AUTHOR[message.authorType] ?? message.authorType} ·{' '}
-              {new Date(message.createdAt).toLocaleString('fr-FR')}
-              {/* Marked, because an internal note must never be read as
-                  something either party was told. */}
-              {message.internal ? ' · note interne' : ''}
-            </p>
-            <p>{message.body}</p>
-          </li>
-        ))}
-      </ul>
-
-      <h3>Décision</h3>
-
-      {settled ? (
-        <p className="notice">
-          Réglé le {new Date(data.resolvedAt!).toLocaleDateString('fr-FR')} — {data.outcome},{' '}
-          {money(data.refundCents)}. {data.resolutionNote}
-        </p>
-      ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            resolve.mutate({ outcome, refundCents: amountCents, note: note.trim() });
-          }}
-        >
-          <label htmlFor="outcome">Issue</label>
-          <select
-            id="outcome"
-            value={outcome}
-            onChange={(event) => setOutcome(event.target.value as Outcome)}
-          >
-            {OUTCOMES.map((entry) => (
-              <option key={entry.value} value={entry.value}>
-                {entry.label}
-              </option>
+          <h2>Échanges</h2>
+          {data.messages.length === 0 ? <p className="empty">Aucun message.</p> : null}
+          <ul className="dispute-timeline">
+            {data.messages.map((message) => (
+              <li key={message.id} className={message.internal ? 'internal' : undefined}>
+                <p>
+                  <strong>{AUTHOR[message.authorType] ?? message.authorType}</strong>{' '}
+                  <span className="muted">
+                    {dateTime(message.createdAt)}
+                    {/* Marked, because an internal note must never be read as
+                        something either party was told. */}
+                    {message.internal ? ' (note interne)' : ''}
+                  </span>
+                </p>
+                <p>{message.body}</p>
+              </li>
             ))}
-          </select>
+          </ul>
+        </div>
 
-          <label htmlFor="refund">Montant remboursé (MAD)</label>
-          <input
-            id="refund"
-            inputMode="decimal"
-            // Only a partial refund is a number somebody decides. The others
-            // are the booking's total or zero, and letting them be typed is how
-            // a "full refund" gets settled for the wrong amount.
-            disabled={outcome !== 'REFUND_PARTIAL'}
-            value={outcome === 'REFUND_PARTIAL' ? refund : (amountCents / 100).toFixed(2)}
-            onChange={(event) => setRefund(event.target.value)}
-          />
-          <p className="hint">Plafond : {money(data.amountAtStakeCents)}.</p>
+        <div className="panel">
+          <h2>Décision</h2>
 
-          <label htmlFor="note">Motivation</label>
-          <textarea
-            id="note"
-            rows={4}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            required
-          />
-          <p className="hint">
-            Conservée avec le litige. C’est ce qui est produit si la décision est contestée.
-          </p>
+          {settled ? (
+            <p className="notice ok">
+              Réglé le {day(data.resolvedAt!)} :{' '}
+              {OUTCOMES.find((entry) => entry.value === data.outcome)?.label ?? data.outcome},{' '}
+              {price(data.refundCents)}. {data.resolutionNote}
+            </p>
+          ) : (
+            <form
+              className="stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                resolve.mutate({ outcome, refundCents: amountCents, note: note.trim() });
+              }}
+            >
+              <div>
+                <label htmlFor="outcome">Issue</label>
+                <select
+                  id="outcome"
+                  value={outcome}
+                  onChange={(event) => setOutcome(event.target.value as Outcome)}
+                >
+                  {OUTCOMES.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <button type="submit" disabled={resolve.isPending || !amountValid || note.trim() === ''}>
-            {resolve.isPending ? 'Enregistrement…' : 'Régler le litige'}
-          </button>
-          <p className="hint">
-            Définitif : un litige réglé ne se rouvre pas, et un remboursement déjà versé ne s’annule
-            pas.
-          </p>
-        </form>
-      )}
+              <div>
+                <label htmlFor="refund">Montant remboursé (MAD)</label>
+                <input
+                  id="refund"
+                  inputMode="decimal"
+                  // Only a partial refund is a number somebody decides. The others
+                  // are the booking's total or zero, and letting them be typed is how
+                  // a "full refund" gets settled for the wrong amount.
+                  disabled={outcome !== 'REFUND_PARTIAL'}
+                  value={outcome === 'REFUND_PARTIAL' ? refund : (amountCents / 100).toFixed(2)}
+                  onChange={(event) => setRefund(event.target.value)}
+                />
+                <p className="hint">Plafond : {price(data.amountAtStakeCents)}.</p>
+              </div>
 
-      {resolve.isError ? (
-        <p role="alert" className="error">
-          {resolve.error instanceof ApiRequestError
-            ? resolve.error.message
-            : 'La décision n’a pas été enregistrée.'}
-        </p>
-      ) : null}
+              <div>
+                <label htmlFor="note">Motivation</label>
+                <textarea
+                  id="note"
+                  rows={4}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  required
+                />
+                <p className="hint">
+                  Conservée avec le litige. C’est ce qui est produit si la décision est contestée.
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={resolve.isPending || !amountValid || note.trim() === ''}
+              >
+                {resolve.isPending ? 'Enregistrement…' : 'Régler le litige'}
+              </button>
+              <p className="hint">
+                Définitif : un litige réglé ne se rouvre pas, et un remboursement déjà versé ne
+                s’annule pas.
+              </p>
+            </form>
+          )}
+
+          {resolve.isError ? (
+            <p role="alert" className="error">
+              {resolve.error instanceof ApiRequestError
+                ? resolve.error.message
+                : 'La décision n’a pas été enregistrée.'}
+            </p>
+          ) : null}
+        </div>
+      </div>
     </section>
   );
 }

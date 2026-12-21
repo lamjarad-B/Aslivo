@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
-import { money } from '@/lib/format';
+import { day, price } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Promotional campaigns (EF-303).
@@ -36,8 +38,8 @@ interface Promotion {
 }
 
 const FUNDING_LABEL: Record<string, string> = {
-  PLATFORM: 'Financée par la plateforme',
-  OPERATOR: 'Financée par l’opérateur',
+  PLATFORM: 'Plateforme',
+  OPERATOR: 'Opérateur',
   SHARED: 'Cofinancée',
 };
 
@@ -61,56 +63,100 @@ export function PromotionsPage() {
 
   return (
     <section>
-      <h2>Codes promotionnels</h2>
-
-      <p className="muted">
-        Le coût affiché est celui supporté par la plateforme. Sur une campagne cofinancée, la part
-        opérateur n’y figure pas : elle n’est pas une dépense de la plateforme.
-      </p>
-
-      <button type="button" onClick={() => setCreating((current) => !current)}>
-        {creating ? 'Fermer' : 'Nouvelle campagne'}
-      </button>
+      <PageHead
+        title="Codes promotionnels"
+        lead="Le coût affiché est celui supporté par la plateforme. Sur une campagne cofinancée, la part opérateur n’y figure pas : elle n’est pas une dépense de la plateforme."
+      >
+        <button
+          type="button"
+          className={creating ? 'secondary' : undefined}
+          aria-expanded={creating}
+          onClick={() => setCreating((current) => !current)}
+        >
+          {creating ? 'Fermer' : 'Nouvelle campagne'}
+        </button>
+      </PageHead>
 
       {creating ? <NewPromotionForm onDone={() => setCreating(false)} /> : null}
 
-      {promotions.isPending ? <p role="status">Chargement…</p> : null}
-      {promotions.data?.length === 0 ? <p>Aucune campagne.</p> : null}
+      <ListState query={promotions} empty="Aucune campagne." />
 
-      <ul className="findings">
-        {(promotions.data ?? []).map((promotion) => (
-          <li key={promotion.id}>
-            <strong>
-              {promotion.code} — {promotion.label}
-            </strong>
-            <span className="amount">{money(-promotion.platformSpentCents)}</span>
-            <span className="muted">
-              {promotion.rateBps !== null
-                ? `${(promotion.rateBps / 100).toFixed(2)} %`
-                : money(promotion.amountCents ?? 0)}{' '}
-              · {FUNDING_LABEL[promotion.funding] ?? promotion.funding}
-              {promotion.funding === 'SHARED'
-                ? ` (${(promotion.operatorFundedBps / 100).toFixed(0)} % opérateur)`
-                : ''}{' '}
-              · {promotion.redemptions}
-              {promotion.maxRedemptions === null ? '' : `/${promotion.maxRedemptions}`}{' '}
-              utilisation(s)
-              {promotion.validTo ? ` · jusqu’au ${promotion.validTo.slice(0, 10)}` : ''} ·{' '}
-              {promotion.active ? 'active' : 'inactive'}
-            </span>
-            <span className="actions">
-              <button
-                type="button"
-                className="secondary"
-                disabled={toggle.isPending}
-                onClick={() => toggle.mutate({ id: promotion.id, active: !promotion.active })}
-              >
-                {promotion.active ? 'Désactiver' : 'Réactiver'}
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {promotions.data && promotions.data.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Campagne</th>
+                <th scope="col">Statut</th>
+                <th scope="col">Financement</th>
+                <th scope="col">Fin de validité</th>
+                <th scope="col" className="amount">
+                  Remise
+                </th>
+                <th scope="col" className="amount">
+                  Utilisations
+                </th>
+                <th scope="col" className="amount">
+                  Coût plateforme
+                </th>
+                <th scope="col">
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {promotions.data.map((promotion) => (
+                <tr key={promotion.id}>
+                  <th scope="row">
+                    <span className="cell-main">{promotion.code}</span>
+                    <span className="cell-sub">{promotion.label}</span>
+                  </th>
+                  <td>
+                    <span className={promotion.active ? 'status on' : 'status off'}>
+                      {promotion.active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td>
+                    {FUNDING_LABEL[promotion.funding] ?? promotion.funding}
+                    {promotion.funding === 'SHARED' ? (
+                      <span className="cell-sub">
+                        {(promotion.operatorFundedBps / 100).toFixed(0)} % opérateur
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="nowrap">
+                    {promotion.validTo ? day(promotion.validTo.slice(0, 10)) : 'Sans fin'}
+                  </td>
+                  <td className="amount">
+                    {promotion.rateBps !== null
+                      ? `${(promotion.rateBps / 100).toLocaleString('fr-FR')} %`
+                      : price(promotion.amountCents ?? 0)}
+                  </td>
+                  <td className="amount">
+                    {promotion.redemptions}
+                    {promotion.maxRedemptions === null ? '' : `/${promotion.maxRedemptions}`}
+                  </td>
+                  <td className="amount">{price(promotion.platformSpentCents)}</td>
+                  <td>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={toggle.isPending}
+                        onClick={() =>
+                          toggle.mutate({ id: promotion.id, active: !promotion.active })
+                        }
+                      >
+                        {promotion.active ? 'Désactiver' : 'Réactiver'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -161,65 +207,84 @@ function NewPromotionForm({ onDone }: { onDone: () => void }) {
         create.mutate(new FormData(event.currentTarget));
       }}
     >
-      <label htmlFor="code">Code</label>
-      <input id="code" name="code" required placeholder="BIENVENUE10" />
+      <h2>Nouvelle campagne</h2>
 
-      <label htmlFor="label">Intitulé</label>
-      <input id="label" name="label" required placeholder="Lancement Marrakech" />
+      <div className="form-grid">
+        <div>
+          <label htmlFor="code">Code</label>
+          <input id="code" name="code" required placeholder="BIENVENUE10" />
+        </div>
 
-      <label htmlFor="measure">Type de remise</label>
-      <select
-        id="measure"
-        value={measure}
-        onChange={(event) => setMeasure(event.target.value as 'rate' | 'amount')}
-      >
-        <option value="rate">Pourcentage</option>
-        <option value="amount">Montant fixe</option>
-      </select>
+        <div>
+          <label htmlFor="label">Intitulé</label>
+          <input id="label" name="label" required placeholder="Lancement Marrakech" />
+        </div>
 
-      {measure === 'rate' ? (
-        <>
-          <label htmlFor="rate">Remise (%)</label>
-          <input id="rate" name="rate" type="number" min={0.01} max={100} step={0.01} required />
-        </>
-      ) : (
-        <>
-          <label htmlFor="amount">Remise (MAD)</label>
-          <input id="amount" name="amount" type="number" min={1} step={1} required />
-        </>
-      )}
+        <div>
+          <label htmlFor="measure">Type de remise</label>
+          <select
+            id="measure"
+            value={measure}
+            onChange={(event) => setMeasure(event.target.value as 'rate' | 'amount')}
+          >
+            <option value="rate">Pourcentage</option>
+            <option value="amount">Montant fixe</option>
+          </select>
+        </div>
 
-      <label htmlFor="validTo">Fin de validité</label>
-      <input id="validTo" name="validTo" type="date" />
+        {measure === 'rate' ? (
+          <div>
+            <label htmlFor="rate">Remise (%)</label>
+            <input id="rate" name="rate" type="number" min={0.01} max={100} step={0.01} required />
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="amount">Remise (MAD)</label>
+            <input id="amount" name="amount" type="number" min={1} step={1} required />
+          </div>
+        )}
 
-      <label htmlFor="maxRedemptions">Plafond d’utilisations (vide = illimité)</label>
-      <input id="maxRedemptions" name="maxRedemptions" type="number" min={1} />
+        <div>
+          <label htmlFor="validTo">Fin de validité</label>
+          <input id="validTo" name="validTo" type="date" />
+        </div>
 
-      <label htmlFor="funding">Financement</label>
-      <select
-        id="funding"
-        value={funding}
-        onChange={(event) => setFunding(event.target.value as 'PLATFORM' | 'OPERATOR' | 'SHARED')}
-      >
-        <option value="PLATFORM">Plateforme</option>
-        <option value="OPERATOR">Opérateur</option>
-        <option value="SHARED">Cofinancée</option>
-      </select>
+        <div>
+          <label htmlFor="maxRedemptions">Plafond d’utilisations</label>
+          <input id="maxRedemptions" name="maxRedemptions" type="number" min={1} />
+          <p className="hint">Vide : illimité.</p>
+        </div>
 
-      {funding === 'SHARED' ? (
-        <>
-          <label htmlFor="operatorShare">Part opérateur (% de la remise)</label>
-          <input
-            id="operatorShare"
-            name="operatorShare"
-            type="number"
-            min={1}
-            max={100}
-            defaultValue={50}
-            required
-          />
-        </>
-      ) : null}
+        <div>
+          <label htmlFor="funding">Financement</label>
+          <select
+            id="funding"
+            value={funding}
+            onChange={(event) =>
+              setFunding(event.target.value as 'PLATFORM' | 'OPERATOR' | 'SHARED')
+            }
+          >
+            <option value="PLATFORM">Plateforme</option>
+            <option value="OPERATOR">Opérateur</option>
+            <option value="SHARED">Cofinancée</option>
+          </select>
+        </div>
+
+        {funding === 'SHARED' ? (
+          <div>
+            <label htmlFor="operatorShare">Part opérateur (% de la remise)</label>
+            <input
+              id="operatorShare"
+              name="operatorShare"
+              type="number"
+              min={1}
+              max={100}
+              defaultValue={50}
+              required
+            />
+          </div>
+        ) : null}
+      </div>
 
       <button type="submit" disabled={create.isPending}>
         Créer la campagne

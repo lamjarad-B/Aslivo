@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { day } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Compliance, before it lapses.
@@ -41,39 +44,63 @@ export function CompliancePage() {
 
   return (
     <section>
-      <h2>Conformité</h2>
+      <PageHead
+        title="Conformité"
+        lead="Un agrément qui expire dépublie automatiquement les expériences concernées. Cette liste sert aux jours d’avant."
+      />
 
-      <p className="muted">
-        Un agrément qui expire dépublie automatiquement les expériences concernées. Cette liste sert
-        aux jours d’avant.
-      </p>
+      <ListState query={alerts} empty="Aucun document proche de l’échéance." />
 
-      {alerts.isPending ? <p role="status">Chargement…</p> : null}
-      {alerts.data?.length === 0 ? <p>Aucun document proche de l’échéance.</p> : null}
-
-      <ul className="findings">
-        {(alerts.data ?? []).map((alert) => (
-          <li key={`${alert.operatorId}-${alert.docType}`}>
-            <strong>{alert.operatorName}</strong>
-            <span className="amount">{DOCUMENT[alert.docType] ?? alert.docType}</span>
-            {/*
-              The consequence, not just the date. "Expire dans 6 jours" is a
-              diary entry; "3 expériences seront retirées de la vente" is a
-              reason to pick up the phone.
-            */}
-            <span className="muted">
-              {alert.daysRemaining === null
-                ? 'Échéance inconnue'
-                : alert.daysRemaining < 0
-                  ? `Expiré depuis ${Math.abs(alert.daysRemaining)} jour(s)`
-                  : `Expire dans ${alert.daysRemaining} jour(s)`}
-              {alert.experiencesAtRisk > 0
-                ? ` — ${alert.experiencesAtRisk} expérience(s) seront retirées de la vente`
-                : ''}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {alerts.data && alerts.data.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Échéance</th>
+                <th scope="col">Opérateur</th>
+                <th scope="col">Document</th>
+                <th scope="col">Conséquence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alerts.data.map((alert) => (
+                <tr key={`${alert.operatorId}-${alert.docType}`}>
+                  <td className="nowrap">
+                    <Deadline days={alert.daysRemaining} />
+                    {alert.expiresAt ? (
+                      <span className="cell-sub">{day(alert.expiresAt)}</span>
+                    ) : null}
+                  </td>
+                  <th scope="row" className="strong">
+                    {alert.operatorName}
+                  </th>
+                  <td>{DOCUMENT[alert.docType] ?? alert.docType}</td>
+                  {/*
+                    The consequence, not just the date. "Expire dans 6 jours" is
+                    a diary entry; "3 expériences seront retirées de la vente"
+                    is a reason to pick up the phone.
+                  */}
+                  <td>
+                    {alert.experiencesAtRisk > 0 ? (
+                      `${alert.experiencesAtRisk} expérience(s) seront retirées de la vente`
+                    ) : (
+                      <span className="muted">Aucune expérience concernée</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
+}
+
+/** Inked in once it has lapsed: that one is no longer a warning. */
+function Deadline({ days }: { days: number | null }) {
+  if (days === null) return <span className="status">Échéance inconnue</span>;
+  if (days < 0) return <span className="status due">Expiré depuis {Math.abs(days)} jour(s)</span>;
+
+  return <strong>Dans {days} jour(s)</strong>;
 }

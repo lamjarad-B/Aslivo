@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 import { SubmissionReviewPage } from '@/pages/submission-review';
 
 /**
@@ -58,43 +60,38 @@ export function CatalogReviewPage() {
 
   return (
     <section>
-      <h2>Revue du catalogue</h2>
+      <PageHead
+        title="Revue du catalogue"
+        lead="Rien n’est publié sans décision humaine. Un refus doit être motivé : sans motif, l’opérateur renvoie la même chose."
+      />
 
-      <p className="muted">
-        Rien n’est publié sans décision humaine. Un refus doit être motivé : sans motif, l’opérateur
-        renvoie la même chose.
-      </p>
+      <ListState query={queue} empty="Aucune expérience en attente." />
 
-      {queue.isPending ? <p role="status">Chargement…</p> : null}
-
-      {queue.data?.length === 0 ? <p>Aucune expérience en attente.</p> : null}
-
-      <ul className="findings">
+      <ul className="queue">
         {(queue.data ?? []).map((submission) => (
           <li key={submission.id}>
-            <strong>{submission.title ?? submission.slug}</strong>
-            <span className="muted">
-              {submission.operatorName} · {submission.city} · {submission.pendingPhotos} photo(s) à
-              examiner
-            </span>
+            <div className="queue-head">
+              <div>
+                <h2>{submission.title ?? submission.slug}</h2>
+                <p className="cell-sub">
+                  {submission.operatorName}, {submission.city}
+                </p>
+              </div>
+              {submission.pendingPhotos > 0 ? (
+                <span className="status due">{submission.pendingPhotos} photo(s) à examiner</span>
+              ) : (
+                <span className="status on">Photos examinées</span>
+              )}
+            </div>
 
             {submission.upcomingBookings > 0 ? (
-              <span>
+              <p className="notice">
                 {submission.upcomingBookings} réservation(s) à venir : vérifier que les conditions
                 vendues restent valables.
-              </span>
+              </p>
             ) : null}
 
-            <label htmlFor={`reason-${submission.id}`}>Motif (obligatoire pour refuser)</label>
-            <input
-              id={`reason-${submission.id}`}
-              value={reasons[submission.id] ?? ''}
-              onChange={(event) =>
-                setReasons((current) => ({ ...current, [submission.id]: event.target.value }))
-              }
-            />
-
-            <span className="actions">
+            <div className="decide">
               {/*
                 The way in. Publishing straight from the queue stays available
                 for a listing whose photographs were already decided, but it is
@@ -112,6 +109,16 @@ export function CatalogReviewPage() {
               >
                 Publier
               </button>
+              <div className="field">
+                <label htmlFor={`reason-${submission.id}`}>Motif (obligatoire pour refuser)</label>
+                <input
+                  id={`reason-${submission.id}`}
+                  value={reasons[submission.id] ?? ''}
+                  onChange={(event) =>
+                    setReasons((current) => ({ ...current, [submission.id]: event.target.value }))
+                  }
+                />
+              </div>
               <button
                 type="button"
                 className="secondary"
@@ -129,7 +136,7 @@ export function CatalogReviewPage() {
               >
                 Renvoyer en correction
               </button>
-            </span>
+            </div>
           </li>
         ))}
       </ul>

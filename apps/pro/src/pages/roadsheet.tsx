@@ -97,30 +97,32 @@ export function RoadsheetPage() {
 
   return (
     <section>
-      <h1>{t('roadsheet.title')}</h1>
+      <header className="page-head">
+        <h1>{t('roadsheet.title')}</h1>
 
-      {/*
-        Printable and exportable (EF-204). Both are built from the sheet already
-        in hand rather than from a second request: a guide doing this is
-        standing at a meeting point, and the whole page is designed to keep
-        working when the signal does not.
-      */}
-      <p className="roadsheet-actions screen-only">
-        <button type="button" className="secondary" onClick={() => window.print()}>
-          {t('roadsheet.print')}
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={list.length === 0}
-          onClick={() => downloadCsv(list)}
-        >
-          {t('roadsheet.export')}
-        </button>
-      </p>
+        {/*
+          Printable and exportable (EF-204). Both are built from the sheet already
+          in hand rather than from a second request: a guide doing this is
+          standing at a meeting point, and the whole page is designed to keep
+          working when the signal does not.
+        */}
+        <div className="actions screen-only">
+          <button type="button" className="secondary" onClick={() => window.print()}>
+            {t('roadsheet.print')}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={list.length === 0}
+            onClick={() => downloadCsv(list)}
+          >
+            {t('roadsheet.export')}
+          </button>
+        </div>
+      </header>
 
       <form
-        className="scan"
+        className="panel scan"
         onSubmit={(event) => {
           event.preventDefault();
           const input = new FormData(event.currentTarget).get('code');
@@ -156,12 +158,11 @@ export function RoadsheetPage() {
         </p>
       ) : null}
 
-      {list.length === 0 ? <p className="muted">{t('roadsheet.empty')}</p> : null}
+      {list.length === 0 ? <p className="empty">{t('roadsheet.empty')}</p> : null}
 
       {list.map((departure) => (
         <article key={departure.slotId} className="departure">
           <header>
-            <h2>{departure.title ?? '—'}</h2>
             <p className="time">
               {new Intl.DateTimeFormat(locale === 'ar' ? 'ar-MA' : 'fr-FR', {
                 hour: '2-digit',
@@ -169,13 +170,11 @@ export function RoadsheetPage() {
                 timeZone: 'Africa/Casablanca',
               }).format(new Date(departure.startsAt))}
             </p>
+            <h2>{departure.title ?? '—'}</h2>
             <p className="counts">
               {departure.paxBooked}/{departure.capacityTotal} {t('roadsheet.seats')} ·{' '}
               {departure.paxCheckedIn} {t('roadsheet.checkedIn')}
             </p>
-            {new Date(departure.startsAt).getTime() > Date.now() ? (
-              <CancelDeparture slotId={departure.slotId} travellers={departure.paxBooked} />
-            ) : null}
           </header>
 
           {departure.passengers.length === 0 ? (
@@ -187,6 +186,13 @@ export function RoadsheetPage() {
               ))}
             </ul>
           )}
+
+          {/* Last, under the people it would send home — not beside the title. */}
+          {new Date(departure.startsAt).getTime() > Date.now() ? (
+            <div className="departure-foot">
+              <CancelDeparture slotId={departure.slotId} travellers={departure.paxBooked} />
+            </div>
+          ) : null}
         </article>
       ))}
     </section>
@@ -289,7 +295,7 @@ function CancelDeparture({ slotId, travellers }: { slotId: string; travellers: n
 
   if (!open) {
     return (
-      <button type="button" className="secondary danger" onClick={() => setOpen(true)}>
+      <button type="button" className="danger" onClick={() => setOpen(true)}>
         {t('roadsheet.cancelDeparture')}
       </button>
     );
@@ -317,7 +323,7 @@ function CancelDeparture({ slotId, travellers }: { slotId: string; travellers: n
       <button type="submit" className="danger" disabled={cancel.isPending}>
         {t('roadsheet.cancelDepartureConfirm')}
       </button>
-      <button type="button" onClick={() => setOpen(false)}>
+      <button type="button" className="secondary" onClick={() => setOpen(false)}>
         {t('roadsheet.cancel')}
       </button>
     </form>
@@ -365,9 +371,9 @@ function PassengerRow({ passenger }: { passenger: Passenger }) {
       </div>
 
       {passenger.status === 'NO_SHOW' ? (
-        <span className="badge">{t('roadsheet.noShow')}</span>
+        <span className="status off">{t('roadsheet.noShow')}</span>
       ) : passenger.checkedIn ? (
-        <span className="badge boarded">✓</span>
+        <span className="boarded">✓</span>
       ) : askingReason ? (
         <form
           onSubmit={(event) => {
@@ -383,7 +389,7 @@ function PassengerRow({ passenger }: { passenger: Passenger }) {
           <button type="submit" disabled={noShow.isPending}>
             {t('roadsheet.confirm')}
           </button>
-          <button type="button" onClick={() => setAskingReason(false)}>
+          <button type="button" className="secondary" onClick={() => setAskingReason(false)}>
             {t('roadsheet.cancel')}
           </button>
         </form>

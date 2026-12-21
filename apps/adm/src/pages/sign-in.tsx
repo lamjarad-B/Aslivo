@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, session } from '@/lib/api';
+import { Lockup } from '@/brand';
 
 /**
  * Signing in to the back office.
@@ -71,53 +72,66 @@ export function SignInPage({ onSignedIn }: { onSignedIn: (role: string) => void 
   }
 
   return (
-    <main className="shell narrow">
-      <h1>Back-office</h1>
+    <div className="gate">
+      <div className="gate-brand">
+        <Lockup />
+      </div>
 
-      {challenge === null ? (
-        <form onSubmit={password}>
-          <label htmlFor="email">Adresse</label>
-          <input id="email" name="email" type="email" autoComplete="username" required />
+      <main className="gate-form stack">
+        <h1>Back-office</h1>
 
-          <label htmlFor="password">Mot de passe</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
+        {challenge === null ? (
+          <form className="stack" onSubmit={password}>
+            <div>
+              <label htmlFor="email">Adresse</label>
+              <input id="email" name="email" type="email" autoComplete="username" required />
+            </div>
 
-          <button type="submit" disabled={busy}>
-            {busy ? 'Vérification…' : 'Continuer'}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={totp}>
-          <p>Saisissez le code de votre application d’authentification.</p>
+            <div>
+              <label htmlFor="password">Mot de passe</label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </div>
 
-          <label htmlFor="code">Code à six chiffres</label>
-          <input
-            id="code"
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="\d{6}"
-            maxLength={6}
-            required
-          />
+            <button type="submit" disabled={busy}>
+              {busy ? 'Vérification…' : 'Continuer'}
+            </button>
+          </form>
+        ) : (
+          <form className="stack" onSubmit={totp}>
+            <p>Saisissez le code de votre application d’authentification.</p>
 
-          <button type="submit" disabled={busy}>
-            {busy ? 'Vérification…' : 'Ouvrir la session'}
-          </button>
-        </form>
-      )}
+            <div>
+              <label htmlFor="code">Code à six chiffres</label>
+              <input
+                id="code"
+                name="code"
+                className="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="\d{6}"
+                maxLength={6}
+                required
+              />
+            </div>
 
-      {error ? (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      ) : null}
-    </main>
+            <button type="submit" disabled={busy}>
+              {busy ? 'Vérification…' : 'Ouvrir la session'}
+            </button>
+          </form>
+        )}
+
+        {error ? (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        ) : null}
+      </main>
+    </div>
   );
 }

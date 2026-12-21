@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { day } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Operator verification (EF-290).
@@ -144,227 +147,296 @@ export function OperatorsPage() {
 
   return (
     <section>
-      <h2>Opérateurs</h2>
+      <PageHead
+        title="Opérateurs"
+        lead="Un opérateur non vérifié ne peut rien publier. Ses pièces sont la liste de contrôle : ce sont elles qui rendent la conformité opposable."
+      />
 
-      <p className="muted">
-        Un opérateur non vérifié ne peut rien publier. Les pièces ci-dessous sont la liste de
-        contrôle : ce sont elles qui rendent la conformité opposable.
-      </p>
+      <div className="toolbar">
+        <div className="field">
+          <label htmlFor="operator-status">Statut</label>
+          <select
+            id="operator-status"
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              select(null);
+            }}
+          >
+            <option value="PENDING">En attente</option>
+            <option value="VERIFIED">Vérifiés</option>
+            <option value="SUSPENDED">Suspendus</option>
+          </select>
+        </div>
+      </div>
 
-      <label htmlFor="operator-status">Statut</label>
-      <select
-        id="operator-status"
-        value={status}
-        onChange={(event) => {
-          setStatus(event.target.value);
-          select(null);
-        }}
-      >
-        <option value="PENDING">En attente</option>
-        <option value="VERIFIED">Vérifiés</option>
-        <option value="SUSPENDED">Suspendus</option>
-      </select>
+      <ListState query={operators} empty="Aucun opérateur dans cet état." />
 
-      {operators.isPending ? <p role="status">Chargement…</p> : null}
-      {operators.data?.length === 0 ? <p>Aucun opérateur dans cet état.</p> : null}
-
-      <ul className="findings">
-        {(operators.data ?? []).map((operator) => (
-          <li key={operator.id}>
-            <strong>{operator.legalName}</strong>
-            <span className="muted">
-              {operator.documents} pièce(s), dont {operator.pendingDocuments} à vérifier
-            </span>
-            <span className="muted">
-              {operator.contactName} · {operator.city} · {operator.phone} · {operator.email} ·
-              inscrit le {operator.createdAt.slice(0, 10)}
-            </span>
-            <span className="actions">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => select(selected?.id === operator.id ? null : operator)}
-                aria-expanded={selected?.id === operator.id}
-              >
-                {selected?.id === operator.id ? 'Fermer le dossier' : 'Examiner le dossier'}
-              </button>
-            </span>
-
-            {selected?.id === operator.id ? (
-              <div className="panel">
-                <h3>{selected.legalName}</h3>
-
-                {missing.length > 0 ? (
-                  <p className="verdict error">
-                    Pièces obligatoires encore non validées :{' '}
-                    {missing.map((type) => DOC_LABEL[type] ?? type).join(', ')}
-                  </p>
-                ) : (
-                  <p className="verdict ok">Toutes les pièces obligatoires sont validées.</p>
-                )}
-
-                {documents.isPending ? <p role="status">Chargement des pièces…</p> : null}
-
-                <ul className="findings">
-                  {(documents.data ?? []).map((document) => (
-                    <li key={document.id}>
-                      <strong>{DOC_LABEL[document.docType] ?? document.docType}</strong>
-                      <span className="muted">
-                        {DOC_STATUS[document.status] ?? document.status}
-                      </span>
-                      <span className="muted">
-                        empreinte {document.hashPrefix}…
-                        {document.issuedAt ? ` · délivrée le ${document.issuedAt}` : ''}
-                        {document.expiresAt ? ` · expire le ${document.expiresAt}` : ''}
-                        {document.rejectionReason ? ` · ${document.rejectionReason}` : ''}
-                      </span>
-
-                      {document.status === 'PENDING' ? (
-                        <>
-                          <label htmlFor={`expiry-${document.id}`}>
-                            Date d’expiration relevée sur la pièce
-                          </label>
-                          <input
-                            id={`expiry-${document.id}`}
-                            type="date"
-                            value={expiries[document.id] ?? document.expiresAt ?? ''}
-                            onChange={(event) =>
-                              setExpiries((current) => ({
-                                ...current,
-                                [document.id]: event.target.value,
-                              }))
-                            }
-                          />
-
-                          <label htmlFor={`doc-reason-${document.id}`}>
-                            Motif (obligatoire pour refuser)
-                          </label>
-                          <input
-                            id={`doc-reason-${document.id}`}
-                            value={reasons[document.id] ?? ''}
-                            onChange={(event) =>
-                              setReasons((current) => ({
-                                ...current,
-                                [document.id]: event.target.value,
-                              }))
-                            }
-                          />
-                        </>
+      {operators.data && operators.data.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Opérateur</th>
+                <th scope="col">Contact</th>
+                <th scope="col">Inscrit le</th>
+                <th scope="col">Pièces</th>
+                <th scope="col">
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {operators.data.map((operator) => (
+                <Fragment key={operator.id}>
+                  <tr className={selected?.id === operator.id ? 'selected' : undefined}>
+                    <th scope="row">
+                      <span className="cell-main">{operator.legalName}</span>
+                      <span className="cell-sub">{operator.city}</span>
+                    </th>
+                    <td>
+                      {operator.contactName}
+                      <span className="cell-sub">{operator.phone}</span>
+                      <span className="cell-sub">{operator.email}</span>
+                    </td>
+                    <td className="nowrap">{day(operator.createdAt)}</td>
+                    <td>
+                      {operator.pendingDocuments > 0 ? (
+                        <span className="status due">{operator.pendingDocuments} à vérifier</span>
                       ) : null}
+                      <span className="cell-sub nowrap">{operator.documents} déposée(s)</span>
+                    </td>
+                    <td>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => select(selected?.id === operator.id ? null : operator)}
+                          aria-expanded={selected?.id === operator.id}
+                        >
+                          {selected?.id === operator.id
+                            ? 'Fermer le dossier'
+                            : 'Examiner le dossier'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
 
-                      <span className="actions">
-                        {document.url ? (
-                          <button
-                            type="button"
-                            className="secondary"
-                            aria-expanded={preview?.id === document.id}
-                            onClick={() => void togglePreview(document)}
-                          >
-                            {preview?.id === document.id ? 'Fermer la pièce' : 'Ouvrir la pièce'}
-                          </button>
-                        ) : (
-                          <span className="muted">Pièce illisible</span>
-                        )}
+                  {selected?.id === operator.id ? (
+                    <tr className="dossier">
+                      <td colSpan={5}>
+                        <div className="stack">
+                          <h2>Dossier de {selected.legalName}</h2>
 
-                        {document.status === 'PENDING' ? (
-                          <>
-                            <button
-                              type="button"
-                              disabled={decideDocument.isPending}
-                              onClick={() =>
-                                decideDocument.mutate({
-                                  id: document.id,
-                                  decision: 'APPROVE',
-                                  ...(expiries[document.id]
-                                    ? { expiresAt: expiries[document.id] }
-                                    : {}),
-                                })
-                              }
-                            >
-                              Valider
-                            </button>
-                            <button
-                              type="button"
-                              className="secondary"
-                              disabled={
-                                decideDocument.isPending ||
-                                (reasons[document.id]?.trim().length ?? 0) === 0
-                              }
-                              onClick={() =>
-                                decideDocument.mutate({
-                                  id: document.id,
-                                  decision: 'REJECT',
-                                  reason: reasons[document.id],
-                                })
-                              }
-                            >
-                              Refuser
-                            </button>
-                          </>
-                        ) : null}
-                      </span>
+                          {documents.isPending ? (
+                            <p role="status">Chargement des pièces…</p>
+                          ) : missing.length > 0 ? (
+                            <p className="notice alert">
+                              Pièces obligatoires encore non validées :{' '}
+                              {missing.map((type) => DOC_LABEL[type] ?? type).join(', ')}
+                            </p>
+                          ) : (
+                            <p className="notice ok">
+                              Toutes les pièces obligatoires sont validées.
+                            </p>
+                          )}
 
-                      {preview?.id === document.id ? (
-                        <div className="document-preview">
-                          <iframe
-                            src={preview.url}
-                            title={`${DOC_LABEL[document.docType] ?? document.docType} — ${selected.legalName}`}
-                          />
-                          {/* Phones often refuse to draw a PDF inside a page. */}
-                          <a href={preview.url} target="_blank" rel="noopener noreferrer">
-                            Ouvrir dans un nouvel onglet
-                          </a>
+                          <ul className="queue">
+                            {(documents.data ?? []).map((document) => (
+                              <li key={document.id}>
+                                <div className="queue-head">
+                                  <div>
+                                    <h3>{DOC_LABEL[document.docType] ?? document.docType}</h3>
+                                    <p className="cell-sub">
+                                      {[
+                                        document.issuedAt
+                                          ? `délivrée le ${day(document.issuedAt)}`
+                                          : null,
+                                        document.expiresAt
+                                          ? `expire le ${day(document.expiresAt)}`
+                                          : null,
+                                        `empreinte ${document.hashPrefix}…`,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(', ')}
+                                    </p>
+                                    {document.rejectionReason ? (
+                                      <p className="cell-sub">Motif : {document.rejectionReason}</p>
+                                    ) : null}
+                                  </div>
+
+                                  <DocumentStatus status={document.status} />
+
+                                  {document.url ? (
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      aria-expanded={preview?.id === document.id}
+                                      onClick={() => void togglePreview(document)}
+                                    >
+                                      {preview?.id === document.id
+                                        ? 'Fermer la pièce'
+                                        : 'Ouvrir la pièce'}
+                                    </button>
+                                  ) : (
+                                    <span className="muted">Pièce illisible</span>
+                                  )}
+                                </div>
+
+                                {preview?.id === document.id ? (
+                                  <div className="document-preview">
+                                    <iframe
+                                      src={preview.url}
+                                      title={`${DOC_LABEL[document.docType] ?? document.docType} — ${selected.legalName}`}
+                                    />
+                                    {/* Phones often refuse to draw a PDF inside a page. */}
+                                    <a href={preview.url} target="_blank" rel="noopener noreferrer">
+                                      Ouvrir dans un nouvel onglet
+                                    </a>
+                                  </div>
+                                ) : null}
+
+                                {document.status === 'PENDING' ? (
+                                  <div className="decide">
+                                    <div className="field">
+                                      <label htmlFor={`expiry-${document.id}`}>
+                                        Date d’expiration relevée sur la pièce
+                                      </label>
+                                      <input
+                                        id={`expiry-${document.id}`}
+                                        type="date"
+                                        value={expiries[document.id] ?? document.expiresAt ?? ''}
+                                        onChange={(event) =>
+                                          setExpiries((current) => ({
+                                            ...current,
+                                            [document.id]: event.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </div>
+
+                                    <div className="field">
+                                      <label htmlFor={`doc-reason-${document.id}`}>
+                                        Motif (obligatoire pour refuser)
+                                      </label>
+                                      <input
+                                        id={`doc-reason-${document.id}`}
+                                        value={reasons[document.id] ?? ''}
+                                        onChange={(event) =>
+                                          setReasons((current) => ({
+                                            ...current,
+                                            [document.id]: event.target.value,
+                                          }))
+                                        }
+                                      />
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      disabled={decideDocument.isPending}
+                                      onClick={() =>
+                                        decideDocument.mutate({
+                                          id: document.id,
+                                          decision: 'APPROVE',
+                                          ...(expiries[document.id]
+                                            ? { expiresAt: expiries[document.id] }
+                                            : {}),
+                                        })
+                                      }
+                                    >
+                                      Valider
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      disabled={
+                                        decideDocument.isPending ||
+                                        (reasons[document.id]?.trim().length ?? 0) === 0
+                                      }
+                                      onClick={() =>
+                                        decideDocument.mutate({
+                                          id: document.id,
+                                          decision: 'REJECT',
+                                          reason: reasons[document.id],
+                                        })
+                                      }
+                                    >
+                                      Refuser
+                                    </button>
+                                  </div>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+
+                          <div className="panel">
+                            <h3>Décision sur l’opérateur</h3>
+                            <p className="muted">
+                              Suspendre met fin à toutes ses sessions, met ses expériences en vente
+                              en pause et, s’il vendait déjà, lui envoie le motif par courriel. Les
+                              réservations confirmées ne sont pas annulées.
+                            </p>
+
+                            <div className="decide">
+                              <div className="field">
+                                <label htmlFor="verdict-reason">
+                                  Motif (obligatoire pour suspendre)
+                                </label>
+                                <input
+                                  id="verdict-reason"
+                                  value={verdictReason}
+                                  onChange={(event) => setVerdictReason(event.target.value)}
+                                />
+                              </div>
+
+                              <button
+                                type="button"
+                                // Disabled while a required piece is unvalidated. The API does not
+                                // enforce this — a verified operator with no insurance is a
+                                // decision somebody could still take deliberately — but it must
+                                // not be one taken by clicking through a screen too fast.
+                                disabled={decideOperator.isPending || missing.length > 0}
+                                onClick={() =>
+                                  decideOperator.mutate({ id: selected.id, decision: 'APPROVE' })
+                                }
+                              >
+                                Vérifier cet opérateur
+                              </button>
+                              <button
+                                type="button"
+                                className="danger"
+                                disabled={
+                                  decideOperator.isPending || verdictReason.trim().length === 0
+                                }
+                                onClick={() =>
+                                  decideOperator.mutate({
+                                    id: selected.id,
+                                    decision: 'REJECT',
+                                    reason: verdictReason,
+                                  })
+                                }
+                              >
+                                Suspendre
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-
-                <p className="muted">
-                  Suspendre met fin à toutes ses sessions, met ses expériences en vente en pause et,
-                  s’il vendait déjà, lui envoie le motif par courriel. Les réservations confirmées
-                  ne sont pas annulées.
-                </p>
-
-                <label htmlFor="verdict-reason">Motif (obligatoire pour refuser l’opérateur)</label>
-                <input
-                  id="verdict-reason"
-                  value={verdictReason}
-                  onChange={(event) => setVerdictReason(event.target.value)}
-                />
-
-                <span className="actions">
-                  <button
-                    type="button"
-                    // Disabled while a required piece is unvalidated. The API does not
-                    // enforce this — a verified operator with no insurance is a
-                    // decision somebody could still take deliberately — but it must
-                    // not be one taken by clicking through a screen too fast.
-                    disabled={decideOperator.isPending || missing.length > 0}
-                    onClick={() => decideOperator.mutate({ id: selected.id, decision: 'APPROVE' })}
-                  >
-                    Vérifier cet opérateur
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={decideOperator.isPending || verdictReason.trim().length === 0}
-                    onClick={() =>
-                      decideOperator.mutate({
-                        id: selected.id,
-                        decision: 'REJECT',
-                        reason: verdictReason,
-                      })
-                    }
-                  >
-                    Suspendre
-                  </button>
-                </span>
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
+}
+
+function DocumentStatus({ status }: { status: string }) {
+  const tone =
+    status === 'VALID' ? 'status on' : status === 'PENDING' ? 'status due' : 'status off';
+
+  return <span className={tone}>{DOC_STATUS[status] ?? status}</span>;
 }

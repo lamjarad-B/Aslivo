@@ -43,10 +43,11 @@ export function ShareLinkPage() {
   return (
     <section>
       <header className="page-head">
-        <h1>{t('share.title')}</h1>
+        <div>
+          <h1>{t('share.title')}</h1>
+          <p className="lead">{t('share.lead')}</p>
+        </div>
       </header>
-
-      <p>{t('share.lead')}</p>
 
       {profile.isLoading ? <p className="muted">{t('common.loading')}</p> : null}
 
@@ -64,7 +65,7 @@ export function ShareLinkPage() {
             Only published listings: a link to a draft is a 404 with an
             operator's name on it.
           */}
-          <ul className="findings">
+          <ul className="rows">
             {(experiences.data ?? [])
               .filter((experience) => experience.status === 'ACTIVE')
               .map((experience) => (

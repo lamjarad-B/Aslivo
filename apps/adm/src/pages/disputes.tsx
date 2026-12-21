@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { money } from '@/lib/format';
+import { day, price } from '@/lib/format';
+import { DISPUTE_STATUS } from '@/lib/labels';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 import { DisputeDetailPage } from '@/pages/dispute-detail';
 
 /**
@@ -52,33 +55,58 @@ export function DisputesPage() {
 
   return (
     <section>
-      <h2>Litiges en retard</h2>
+      <PageHead
+        title="Litiges en retard"
+        lead="Un litige ouvert gèle le règlement de l’opérateur sur cette réservation. Chaque jour ici est un jour où quelqu’un attend son argent."
+      />
 
-      <p className="muted">
-        Un litige ouvert gèle le règlement de l’opérateur sur cette réservation. Chaque jour ici est
-        un jour où quelqu’un attend son argent.
-      </p>
+      <ListState query={overdue} empty="Aucun litige au-delà de son délai." />
 
-      {overdue.isPending ? <p role="status">Chargement…</p> : null}
-      {overdue.data?.length === 0 ? <p>Aucun litige au-delà de son délai.</p> : null}
-
-      <ul className="findings">
-        {(overdue.data ?? []).map((dispute) => (
-          <li key={dispute.id}>
-            <strong>{REASON[dispute.reason] ?? dispute.reason}</strong>
-            <span className="amount">{money(dispute.amountAtStakeCents)}</span>
-            <span className="muted">
-              {dispute.bookingReference} · {dispute.operatorName} · échéance{' '}
-              {new Date(dispute.dueAt).toLocaleDateString('fr-FR')} · {dispute.status}
-            </span>
-            <span className="actions">
-              <button type="button" onClick={() => setOpen(dispute.id)}>
-                Instruire
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {overdue.data && overdue.data.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Échéance</th>
+                <th scope="col">Motif</th>
+                <th scope="col">Opérateur</th>
+                <th scope="col">Statut</th>
+                <th scope="col" className="amount">
+                  En jeu
+                </th>
+                <th scope="col">
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {overdue.data.map((dispute) => (
+                <tr key={dispute.id}>
+                  <td className="nowrap">{day(dispute.dueAt)}</td>
+                  <th scope="row">
+                    <span className="cell-main">{REASON[dispute.reason] ?? dispute.reason}</span>
+                    <span className="cell-sub">{dispute.bookingReference}</span>
+                  </th>
+                  <td>{dispute.operatorName}</td>
+                  <td>
+                    <span className="status">
+                      {DISPUTE_STATUS[dispute.status] ?? dispute.status}
+                    </span>
+                  </td>
+                  <td className="amount">{price(dispute.amountAtStakeCents)}</td>
+                  <td>
+                    <div className="actions">
+                      <button type="button" onClick={() => setOpen(dispute.id)}>
+                        Instruire
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </section>
   );
 }

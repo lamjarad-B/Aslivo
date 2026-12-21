@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { day } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Review moderation (EF-301).
@@ -49,41 +52,45 @@ export function ReviewsPage() {
 
   return (
     <section>
-      <h2>Avis signalés</h2>
+      <PageHead
+        title="Avis signalés"
+        lead="Un avis signalé disparaît du catalogue en attendant la décision. Le maintenir le remet en ligne ; le refuser le retire définitivement et exige un motif."
+      />
 
-      <p className="muted">
-        Un avis signalé disparaît du catalogue en attendant la décision. Le maintenir le remet en
-        ligne ; le refuser le retire définitivement et exige un motif.
-      </p>
+      <ListState query={pending} empty="Aucun avis en attente de modération." />
 
-      {pending.isPending ? <p role="status">Chargement…</p> : null}
-      {pending.data?.length === 0 ? <p>Aucun avis en attente de modération.</p> : null}
-
-      <ul className="findings">
+      <ul className="queue">
         {(pending.data ?? []).map((review) => (
           <li key={review.id}>
-            <strong>
-              {'★'.repeat(review.rating)}
-              {'☆'.repeat(5 - review.rating)} {review.title ?? ''}
-            </strong>
-            <span className="muted">{review.operator_name}</span>
+            <div className="queue-head">
+              <div>
+                <h2>{review.title ?? 'Sans titre'}</h2>
+                <p className="cell-sub">
+                  Sur {review.operator_name}, déposé le {day(review.submitted_at)}
+                </p>
+              </div>
+              <p>
+                <span className="stars" aria-hidden="true">
+                  {'★'.repeat(review.rating)}
+                  {'☆'.repeat(5 - review.rating)}
+                </span>{' '}
+                {review.rating}/5
+              </p>
+            </div>
 
-            {review.body ? <p>{review.body}</p> : null}
+            {review.body ? <p className="prose">{review.body}</p> : null}
 
-            <span className="muted">
-              déposé le {new Date(review.submitted_at).toLocaleDateString('fr-FR')}
-            </span>
-
-            <label htmlFor={`reason-${review.id}`}>Motif (obligatoire pour refuser)</label>
-            <input
-              id={`reason-${review.id}`}
-              value={reasons[review.id] ?? ''}
-              onChange={(event) =>
-                setReasons((current) => ({ ...current, [review.id]: event.target.value }))
-              }
-            />
-
-            <span className="actions">
+            <div className="decide">
+              <div className="field">
+                <label htmlFor={`reason-${review.id}`}>Motif (obligatoire pour refuser)</label>
+                <input
+                  id={`reason-${review.id}`}
+                  value={reasons[review.id] ?? ''}
+                  onChange={(event) =>
+                    setReasons((current) => ({ ...current, [review.id]: event.target.value }))
+                  }
+                />
+              </div>
               <button
                 type="button"
                 disabled={moderate.isPending}
@@ -105,7 +112,7 @@ export function ReviewsPage() {
               >
                 Refuser
               </button>
-            </span>
+            </div>
           </li>
         ))}
       </ul>

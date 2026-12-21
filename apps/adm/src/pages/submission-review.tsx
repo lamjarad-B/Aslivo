@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { dateTime } from '@/lib/format';
+import { PageHead } from '@/components/page-head';
 
 /**
  * One submission, photograph by photograph (EF-291, RG-103).
@@ -33,6 +35,12 @@ const STATUS_LABEL: Record<string, string> = {
   APPROVED: 'Retenue',
   REJECTED: 'Refusée',
 };
+
+const ORIENTATION_LABEL = {
+  PORTRAIT: 'Verticale',
+  LANDSCAPE: 'Horizontale',
+  SQUARE: 'Carrée',
+} as const;
 
 interface Media {
   id: string;
@@ -109,57 +117,81 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
 
   return (
     <section>
-      <header className="page-head">
-        <h2>{data.title ?? data.slug}</h2>
+      <PageHead title={data.title ?? data.slug} lead={`${data.operatorName}, ${data.city}`}>
         <button type="button" className="secondary" onClick={onClose}>
           Retour à la file
         </button>
-      </header>
+      </PageHead>
 
-      <p className="muted">
-        {data.operatorName} · {data.city} · {data.durationMinutes} min · {data.minPax} à{' '}
-        {data.maxPax} participants
-        {data.minAge === null ? '' : ` · à partir de ${data.minAge} ans`}
-        {data.difficulty ? ` · ${data.difficulty}` : ''}
-      </p>
+      <dl className="stats">
+        <div>
+          <dt>Durée</dt>
+          <dd>{data.durationMinutes} min</dd>
+        </div>
+        <div>
+          <dt>Participants</dt>
+          <dd>
+            {data.minPax} à {data.maxPax}
+          </dd>
+        </div>
+        <div>
+          <dt>Âge minimum</dt>
+          <dd>{data.minAge === null ? 'Aucun' : `${data.minAge} ans`}</dd>
+        </div>
+        {data.difficulty ? (
+          <div>
+            <dt>Difficulté</dt>
+            <dd>{data.difficulty}</dd>
+          </div>
+        ) : null}
+      </dl>
 
       {data.bookedDepartures.length > 0 ? (
         <>
-          <h3>Réservations à venir</h3>
+          <h2>Réservations à venir</h2>
           <p className="notice">
             Ces clients ont réservé avant cette revue et ne sont pas prévenus d’un changement. Avant
             de publier, vérifiez que la durée, la taille du groupe et le point de rendez-vous leur
             conviennent toujours.
           </p>
-          <ul className="findings">
-            {data.bookedDepartures.map((departure) => (
-              <li key={departure.startsAt}>
-                <strong>
-                  {new Date(departure.startsAt).toLocaleString('fr-FR', {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                  })}
-                </strong>
-                <span className="muted">
-                  {departure.bookings} réservation(s) · {departure.guests} voyageur(s)
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Départ</th>
+                  <th scope="col" className="amount">
+                    Réservations
+                  </th>
+                  <th scope="col" className="amount">
+                    Voyageurs
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.bookedDepartures.map((departure) => (
+                  <tr key={departure.startsAt}>
+                    <th scope="row">{dateTime(departure.startsAt)}</th>
+                    <td className="amount">{departure.bookings}</td>
+                    <td className="amount">{departure.guests}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       ) : null}
 
-      <h3>Le texte</h3>
-      <dl className="submission-copy">
+      <h2>Le texte</h2>
+      <dl className="panel record submission-copy">
         <dt>Résumé</dt>
         <dd>{data.summary ?? '—'}</dd>
         <dt>Description</dt>
         <dd>{data.description ?? '—'}</dd>
-        <dt>Point de rendez-vous</dt>
+        <dt>Rendez-vous</dt>
         <dd>{data.meetingInstructions ?? '—'}</dd>
       </dl>
 
-      <h3>Les photos</h3>
+      <h2>Les photos</h2>
 
       {/*
         Computed on what would be retained if everything still pending were
@@ -169,13 +201,13 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
       {data.charter.sufficient ? (
         <p className="notice ok">La série satisfera la charte une fois vos décisions prises.</p>
       ) : (
-        <ul className="findings">
-          {data.charter.shortfalls.map((shortfall) => (
-            <li key={shortfall}>
-              <strong>{SHORTFALL_LABEL[shortfall] ?? shortfall}</strong>
-            </li>
-          ))}
-        </ul>
+        <div className="notice alert">
+          <ul className="shortfalls">
+            {data.charter.shortfalls.map((shortfall) => (
+              <li key={shortfall}>{SHORTFALL_LABEL[shortfall] ?? shortfall}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <ul className="photo-review">
@@ -189,30 +221,46 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
             */}
             <img src={photo.url} alt={photo.altFr ?? ''} loading="lazy" />
 
-            <p className="muted">
-              {STATUS_LABEL[photo.reviewStatus] ?? photo.reviewStatus} · {photo.orientation}
-              {photo.width && photo.height ? ` · ${photo.width}×${photo.height}` : ''}
-              {photo.credit ? ` · ${photo.credit}` : ''}
-            </p>
+            <div className="queue-head">
+              <span
+                className={
+                  photo.reviewStatus === 'PENDING'
+                    ? 'status due'
+                    : photo.reviewStatus === 'APPROVED'
+                      ? 'status on'
+                      : 'status off'
+                }
+              >
+                {STATUS_LABEL[photo.reviewStatus] ?? photo.reviewStatus}
+              </span>
+              <span className="cell-sub">
+                {ORIENTATION_LABEL[photo.orientation]}
+                {photo.width && photo.height ? `, ${photo.width}×${photo.height}` : ''}
+              </span>
+            </div>
+
+            {photo.credit ? <p className="cell-sub">© {photo.credit}</p> : null}
 
             {photo.altFr ? null : (
-              <p className="muted">Sans texte alternatif : à demander avant publication.</p>
+              <p className="cell-sub">Sans texte alternatif : à demander avant publication.</p>
             )}
 
             {photo.rejectionReason ? (
-              <p className="muted">Motif : {photo.rejectionReason}</p>
+              <p className="cell-sub">Motif : {photo.rejectionReason}</p>
             ) : null}
 
-            <label htmlFor={`photo-reason-${photo.id}`}>Motif (obligatoire pour refuser)</label>
-            <input
-              id={`photo-reason-${photo.id}`}
-              value={reasons[photo.id] ?? ''}
-              onChange={(event) =>
-                setReasons((current) => ({ ...current, [photo.id]: event.target.value }))
-              }
-            />
+            <div>
+              <label htmlFor={`photo-reason-${photo.id}`}>Motif (obligatoire pour refuser)</label>
+              <input
+                id={`photo-reason-${photo.id}`}
+                value={reasons[photo.id] ?? ''}
+                onChange={(event) =>
+                  setReasons((current) => ({ ...current, [photo.id]: event.target.value }))
+                }
+              />
+            </div>
 
-            <span className="actions">
+            <div className="actions">
               <button
                 type="button"
                 disabled={decideMedia.isPending || photo.reviewStatus === 'APPROVED'}
@@ -237,47 +285,51 @@ export function SubmissionReviewPage({ id, onClose }: { id: string; onClose: () 
               >
                 Refuser
               </button>
-            </span>
+            </div>
           </li>
         ))}
       </ul>
 
-      <h3>La fiche</h3>
+      <h2>La fiche</h2>
 
-      {pending.length > 0 ? (
-        <p className="notice">
-          {pending.length} photo(s) n’ont pas encore été examinée(s). Décidez-les avant de publier.
-        </p>
-      ) : null}
+      <div className="panel">
+        {pending.length > 0 ? (
+          <p className="notice">
+            {pending.length} photo(s) n’ont pas encore été examinée(s). Décidez-les avant de
+            publier.
+          </p>
+        ) : null}
 
-      <label htmlFor="listing-reason">Motif de renvoi (obligatoire pour renvoyer)</label>
-      <input
-        id="listing-reason"
-        value={listingReason}
-        onChange={(event) => setListingReason(event.target.value)}
-      />
-
-      <span className="actions">
-        <button
-          type="button"
-          // Publication is refused while a photograph is unexamined or the set
-          // falls short. A reviewer who could publish past a shortfall would,
-          // on the afternoon the queue is long — and RG-103 would become a
-          // number in a document.
-          disabled={decideListing.isPending || pending.length > 0 || !data.charter.sufficient}
-          onClick={() => decideListing.mutate({ decision: 'APPROVE' })}
-        >
-          Publier la fiche
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={decideListing.isPending || listingReason.trim().length < 10}
-          onClick={() => decideListing.mutate({ decision: 'REJECT', reason: listingReason })}
-        >
-          Renvoyer en correction
-        </button>
-      </span>
+        <div className="decide">
+          <button
+            type="button"
+            // Publication is refused while a photograph is unexamined or the set
+            // falls short. A reviewer who could publish past a shortfall would,
+            // on the afternoon the queue is long — and RG-103 would become a
+            // number in a document.
+            disabled={decideListing.isPending || pending.length > 0 || !data.charter.sufficient}
+            onClick={() => decideListing.mutate({ decision: 'APPROVE' })}
+          >
+            Publier la fiche
+          </button>
+          <div className="field">
+            <label htmlFor="listing-reason">Motif de renvoi (obligatoire pour renvoyer)</label>
+            <input
+              id="listing-reason"
+              value={listingReason}
+              onChange={(event) => setListingReason(event.target.value)}
+            />
+          </div>
+          <button
+            type="button"
+            className="secondary"
+            disabled={decideListing.isPending || listingReason.trim().length < 10}
+            onClick={() => decideListing.mutate({ decision: 'REJECT', reason: listingReason })}
+          >
+            Renvoyer en correction
+          </button>
+        </div>
+      </div>
 
       {decideMedia.isError || decideListing.isError ? (
         <p role="alert" className="error">

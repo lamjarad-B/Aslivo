@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, session } from '@/lib/api';
+import { Lockup } from '@/brand';
 
 /**
  * Signing in at the desk.
@@ -82,16 +83,18 @@ export function DeskLoginPage({ onSignedIn }: { onSignedIn: (hotelName: string) 
 
   if (!desk) {
     return (
-      <main className="desk">
-        <h1>Comptoir</h1>
+      <Gate title="Comptoir">
         <form
+          className="stack"
           onSubmit={(event) => {
             event.preventDefault();
             setSlug(new FormData(event.currentTarget).get('slug') as string);
           }}
         >
-          <label htmlFor="slug">Adresse du comptoir</label>
-          <input id="slug" name="slug" defaultValue={slug} autoComplete="off" required />
+          <div>
+            <label htmlFor="slug">Adresse du comptoir</label>
+            <input id="slug" name="slug" defaultValue={slug} autoComplete="off" required />
+          </div>
           <button type="submit">Continuer</button>
         </form>
         {error ? (
@@ -99,14 +102,12 @@ export function DeskLoginPage({ onSignedIn }: { onSignedIn: (hotelName: string) 
             {error}
           </p>
         ) : null}
-      </main>
+      </Gate>
     );
   }
 
   return (
-    <main className="desk">
-      <h1>{desk.hotel.name}</h1>
-
+    <Gate title={desk.hotel.name}>
       {/*
         The roster as buttons. A receptionist taps their own name and types four
         digits — two gestures, because the forty-five seconds acceptance
@@ -114,7 +115,7 @@ export function DeskLoginPage({ onSignedIn }: { onSignedIn: (hotelName: string) 
       */}
       <fieldset>
         <legend>Qui êtes-vous ?</legend>
-        <ul className="staff">
+        <ul className="staff segmented">
           {desk.staff.map((member) => (
             <li key={member.id}>
               <button
@@ -130,20 +131,23 @@ export function DeskLoginPage({ onSignedIn }: { onSignedIn: (hotelName: string) 
       </fieldset>
 
       {userId ? (
-        <form onSubmit={signIn}>
-          <label htmlFor="pin">Code personnel</label>
-          <input
-            id="pin"
-            // A numeric keypad on a tablet, and the value never reaches the
-            // browser's autofill store — this is a shared machine.
-            inputMode="numeric"
-            autoComplete="off"
-            type="password"
-            value={pin}
-            onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
-            maxLength={8}
-            required
-          />
+        <form className="stack" onSubmit={signIn}>
+          <div>
+            <label htmlFor="pin">Code personnel</label>
+            <input
+              id="pin"
+              className="code"
+              // A numeric keypad on a tablet, and the value never reaches the
+              // browser's autofill store — this is a shared machine.
+              inputMode="numeric"
+              autoComplete="off"
+              type="password"
+              value={pin}
+              onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+              maxLength={8}
+              required
+            />
+          </div>
           <button type="submit" disabled={busy || pin.length < 4}>
             {busy ? 'Vérification…' : 'Ouvrir la session'}
           </button>
@@ -155,7 +159,21 @@ export function DeskLoginPage({ onSignedIn }: { onSignedIn: (hotelName: string) 
           {error}
         </p>
       ) : null}
-    </main>
+    </Gate>
+  );
+}
+
+function Gate({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="gate">
+      <div className="gate-brand">
+        <Lockup />
+      </div>
+      <main className="gate-form stack">
+        <h1>{title}</h1>
+        {children}
+      </main>
+    </div>
   );
 }
 

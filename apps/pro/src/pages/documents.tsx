@@ -66,10 +66,11 @@ export function DocumentsPage() {
   return (
     <section>
       <header className="page-head">
-        <h1>{t('documents.title')}</h1>
+        <div>
+          <h1>{t('documents.title')}</h1>
+          <p className="lead">{t('documents.intro')}</p>
+        </div>
       </header>
-
-      <p className="muted">{t('documents.intro')}</p>
 
       {missing.length > 0 ? (
         <p className="error">
@@ -78,79 +79,106 @@ export function DocumentsPage() {
         </p>
       ) : null}
 
-      <ul className="experience-list">
-        {profile.data.documents.length === 0 ? (
-          <li className="muted">{t('documents.none')}</li>
-        ) : null}
-
-        {profile.data.documents.map((document) => (
-          <li key={document.id} className="experience-row">
-            <strong>{t(`documents.type.${document.docType}` as TranslationKey)}</strong>
-            <span className="muted">
-              {t(`documents.status.${document.status}` as TranslationKey)}
-              {document.expiresAt ? ` · ${t('documents.expires')} ${document.expiresAt}` : ''}
-            </span>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                // Fetched on demand rather than rendered as an href: these
-                // objects are private, and a signed link is short-lived — one
-                // baked into the page at render time would already be stale by
-                // the time anyone clicked it.
-                void fetchDocumentLink(document.id).then(({ url }) => {
-                  window.open(url, '_blank', 'noopener');
-                });
-              }}
-            >
-              {t('documents.open')}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {profile.data.documents.length === 0 ? (
+        <p className="empty">{t('documents.none')}</p>
+      ) : (
+        <ul className="rows">
+          {profile.data.documents.map((document) => (
+            <li key={document.id}>
+              <div>
+                <span className="cell-main">
+                  {t(`documents.type.${document.docType}` as TranslationKey)}
+                </span>
+                {document.expiresAt ? (
+                  <span className="cell-sub">
+                    {t('documents.expires')} {document.expiresAt}
+                  </span>
+                ) : null}
+              </div>
+              <span
+                className={
+                  document.status === 'VALID'
+                    ? 'status on'
+                    : document.status === 'PENDING'
+                      ? 'status'
+                      : 'status due'
+                }
+              >
+                {t(`documents.status.${document.status}` as TranslationKey)}
+              </span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  // Fetched on demand rather than rendered as an href: these
+                  // objects are private, and a signed link is short-lived — one
+                  // baked into the page at render time would already be stale by
+                  // the time anyone clicked it.
+                  void fetchDocumentLink(document.id).then(({ url }) => {
+                    window.open(url, '_blank', 'noopener');
+                  });
+                }}
+              >
+                {t('documents.open')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <form
+        className="panel"
         onSubmit={(event) => {
           event.preventDefault();
           if (file) upload.mutate();
         }}
       >
-        <label htmlFor="docType">{t('documents.type')}</label>
-        <select
-          id="docType"
-          value={docType}
-          onChange={(event) => setDocType(event.target.value as DocumentType)}
-        >
-          {DOC_TYPES.map((type) => (
-            <option key={type} value={type}>
-              {t(`documents.type.${type}` as TranslationKey)}
-            </option>
-          ))}
-        </select>
+        <div className="form-grid">
+          <div>
+            <label htmlFor="docType">{t('documents.type')}</label>
+            <select
+              id="docType"
+              value={docType}
+              onChange={(event) => setDocType(event.target.value as DocumentType)}
+            >
+              {DOC_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`documents.type.${type}` as TranslationKey)}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <label htmlFor="file">{t('documents.file')}</label>
-        <input
-          id="file"
-          type="file"
-          accept="application/pdf,image/jpeg,image/png"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
+          <div>
+            <label htmlFor="file">{t('documents.file')}</label>
+            <input
+              id="file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </div>
 
-        <label htmlFor="issuedAt">{t('documents.issuedAt')}</label>
-        <input
-          id="issuedAt"
-          type="date"
-          value={issuedAt}
-          onChange={(event) => setIssuedAt(event.target.value)}
-        />
+          <div>
+            <label htmlFor="issuedAt">{t('documents.issuedAt')}</label>
+            <input
+              id="issuedAt"
+              type="date"
+              value={issuedAt}
+              onChange={(event) => setIssuedAt(event.target.value)}
+            />
+          </div>
 
-        <label htmlFor="expiresAt">{t('documents.expiresAt')}</label>
-        <input
-          id="expiresAt"
-          type="date"
-          value={expiresAt}
-          onChange={(event) => setExpiresAt(event.target.value)}
-        />
+          <div>
+            <label htmlFor="expiresAt">{t('documents.expiresAt')}</label>
+            <input
+              id="expiresAt"
+              type="date"
+              value={expiresAt}
+              onChange={(event) => setExpiresAt(event.target.value)}
+            />
+          </div>
+        </div>
 
         <button type="submit" disabled={!file || upload.isPending}>
           {upload.isPending ? t('documents.uploading') : t('documents.submit')}

@@ -85,14 +85,15 @@ export function WidgetSettingsPage() {
   }
 
   return (
-    <main className="desk">
-      <header>
-        <h1>Widget de réservation</h1>
+    <section>
+      <header className="page-head">
+        <div>
+          <h1>Widget de réservation</h1>
+          <p className="lead">
+            Adresse de votre widget : <strong>{settings.data.accessSlug}</strong>
+          </p>
+        </div>
       </header>
-
-      <p className="muted">
-        Adresse de votre widget : <strong>{settings.data.accessSlug}</strong>
-      </p>
 
       {/*
         The one thing on this screen a hotelier actually comes back to copy —
@@ -100,9 +101,10 @@ export function WidgetSettingsPage() {
         nowhere on the page turned it into the tag a webmaster can paste.
       */}
       <div className="panel">
+        <h2>À coller sur votre site</h2>
         <p className="muted">
-          Collez cette ligne dans le site de votre établissement, à l’endroit où le widget doit
-          apparaître :
+          Cette ligne se place dans la page de votre établissement, à l’endroit où le widget doit
+          apparaître.
         </p>
         <pre>
           <code>{embedSnippet(settings.data.accessSlug)}</code>
@@ -122,99 +124,113 @@ export function WidgetSettingsPage() {
       </div>
 
       <form
+        className="stack"
         onSubmit={(event) => {
           event.preventDefault();
           save.mutate();
         }}
       >
-        <fieldset>
-          <legend>Activation</legend>
-          <label>
+        <div className="panel">
+          <h2>Activation</h2>
+          <label className="choice">
             <input
               type="checkbox"
               checked={enabled}
               onChange={(event) => setEnabled(event.target.checked)}
-            />{' '}
+            />
             Widget activé
           </label>
-        </fieldset>
+        </div>
 
-        <fieldset>
-          <legend>Domaines autorisés</legend>
-          <p className="muted">
-            Adresse exacte, avec https:// — pas de joker : *.riad.ma inclut le prochain sous-domaine
+        <div className="panel">
+          <h2>Domaines autorisés</h2>
+          <p className="muted prose">
+            Adresse exacte, avec https:// et sans joker : *.riad.ma inclut le prochain sous-domaine
             que votre hébergeur donnera à un autre client.
           </p>
 
-          {origins.length === 0 ? <p className="muted">Aucun domaine déclaré.</p> : null}
+          {origins.length === 0 ? (
+            <p>Aucun domaine déclaré.</p>
+          ) : (
+            <ul className="rows">
+              {origins.map((origin) => (
+                <li key={origin}>
+                  <span className="cell-main">{origin}</span>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setOrigins(origins.filter((candidate) => candidate !== origin))}
+                  >
+                    Retirer
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
-          <ul className="results">
-            {origins.map((origin) => (
-              <li key={origin} className="result origin-row">
-                <span className="title">{origin}</span>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setOrigins(origins.filter((candidate) => candidate !== origin))}
-                >
-                  Retirer
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="toolbar">
+            <div className="field grow">
+              <label htmlFor="newOrigin">Ajouter un domaine</label>
+              <input
+                id="newOrigin"
+                value={newOrigin}
+                onChange={(event) => setNewOrigin(event.target.value)}
+                placeholder="https://www.monriad.ma"
+              />
+            </div>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                const trimmed = newOrigin.trim();
+                if (trimmed && !origins.includes(trimmed) && origins.length < 10) {
+                  setOrigins([...origins, trimmed]);
+                  setNewOrigin('');
+                }
+              }}
+            >
+              Ajouter
+            </button>
+          </div>
+        </div>
 
-          <label htmlFor="newOrigin">Ajouter un domaine</label>
-          <input
-            id="newOrigin"
-            value={newOrigin}
-            onChange={(event) => setNewOrigin(event.target.value)}
-            placeholder="https://www.monriad.ma"
-          />
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              const trimmed = newOrigin.trim();
-              if (trimmed && !origins.includes(trimmed) && origins.length < 10) {
-                setOrigins([...origins, trimmed]);
-                setNewOrigin('');
-              }
-            }}
-          >
-            Ajouter
-          </button>
-        </fieldset>
+        <div className="panel">
+          <h2>Apparence</h2>
+          <div className="form-grid">
+            <div>
+              <label htmlFor="primaryColour">Couleur principale</label>
+              <input
+                id="primaryColour"
+                type="color"
+                value={primaryColour}
+                onChange={(event) => setPrimaryColour(event.target.value)}
+              />
+            </div>
 
-        <fieldset>
-          <legend>Apparence</legend>
+            <div>
+              <label htmlFor="locale">Langue du widget</label>
+              <select
+                id="locale"
+                value={locale}
+                onChange={(event) => setLocale(event.target.value as 'fr' | 'en' | 'es')}
+              >
+                <option value="fr">Français</option>
+                <option value="en">Anglais</option>
+                <option value="es">Espagnol</option>
+              </select>
+            </div>
 
-          <label htmlFor="primaryColour">Couleur principale</label>
-          <input
-            id="primaryColour"
-            type="color"
-            value={primaryColour}
-            onChange={(event) => setPrimaryColour(event.target.value)}
-          />
-
-          <label htmlFor="logoUrl">Logo (adresse d’une image)</label>
-          <input
-            id="logoUrl"
-            value={logoUrl}
-            onChange={(event) => setLogoUrl(event.target.value)}
-            placeholder="https://www.monriad.ma/logo.png"
-          />
-
-          <label htmlFor="locale">Langue du widget</label>
-          <select
-            id="locale"
-            value={locale}
-            onChange={(event) => setLocale(event.target.value as 'fr' | 'en' | 'es')}
-          >
-            <option value="fr">Français</option>
-            <option value="en">Anglais</option>
-            <option value="es">Espagnol</option>
-          </select>
-        </fieldset>
+            <div className="wide">
+              <label htmlFor="logoUrl">Logo (adresse d’une image)</label>
+              <input
+                id="logoUrl"
+                value={logoUrl}
+                onChange={(event) => setLogoUrl(event.target.value)}
+                placeholder="https://www.monriad.ma/logo.png"
+              />
+            </div>
+          </div>
+        </div>
 
         <button type="submit" disabled={save.isPending}>
           {save.isPending ? 'Enregistrement…' : 'Enregistrer'}
@@ -226,6 +242,6 @@ export function WidgetSettingsPage() {
           </p>
         ) : null}
       </form>
-    </main>
+    </section>
   );
 }

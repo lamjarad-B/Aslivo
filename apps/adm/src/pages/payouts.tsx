@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
-import { money } from '@/lib/format';
+import { day, price } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Payout batches (EF-294).
@@ -80,38 +82,45 @@ export function PayoutsPage() {
 
   return (
     <section>
-      <h2>Lots de règlement</h2>
-
-      <p className="muted">
-        Un lot brouillon ne déplace rien : c’est une photographie de ce qui est dû, par opérateur,
-        pour relire avant d’exécuter.
-      </p>
+      <PageHead
+        title="Règlements"
+        lead="Un lot brouillon ne déplace rien : c’est une photographie de ce qui est dû, par opérateur, pour relire avant d’exécuter."
+      />
 
       <form
+        className="toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           create.mutate();
         }}
       >
-        <label htmlFor="period-start">Début de période</label>
-        <input
-          id="period-start"
-          type="date"
-          value={periodStart}
-          onChange={(event) => setPeriodStart(event.target.value)}
-          required
-        />
+        <div className="field">
+          <label htmlFor="period-start">Début de période</label>
+          <input
+            id="period-start"
+            type="date"
+            value={periodStart}
+            onChange={(event) => setPeriodStart(event.target.value)}
+            required
+          />
+        </div>
 
-        <label htmlFor="period-end">Fin de période</label>
-        <input
-          id="period-end"
-          type="date"
-          value={periodEnd}
-          onChange={(event) => setPeriodEnd(event.target.value)}
-          required
-        />
+        <div className="field">
+          <label htmlFor="period-end">Fin de période</label>
+          <input
+            id="period-end"
+            type="date"
+            value={periodEnd}
+            onChange={(event) => setPeriodEnd(event.target.value)}
+            required
+          />
+        </div>
 
-        <button type="submit" disabled={create.isPending || !periodStart || !periodEnd}>
+        <button
+          type="submit"
+          className="secondary"
+          disabled={create.isPending || !periodStart || !periodEnd}
+        >
           Créer le brouillon
         </button>
       </form>
@@ -124,61 +133,99 @@ export function PayoutsPage() {
         </p>
       ) : null}
 
-      {batches.isPending ? <p role="status">Chargement…</p> : null}
-      {batches.data?.length === 0 ? <p>Aucun lot pour le moment.</p> : null}
+      <ListState query={batches} empty="Aucun lot pour le moment." />
 
-      <ul className="findings">
-        {(batches.data ?? []).map((batch) => (
-          <li key={batch.id}>
-            <strong>
-              {batch.periodStart} → {batch.periodEnd}
-            </strong>
-            <span className="amount">{money(batch.totalCents)}</span>
-            <span className="muted">
-              {batch.operatorCount} opérateur(s) · {STATUS_LABEL[batch.status] ?? batch.status}
-            </span>
-            <span className="actions">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => setSelectedId(batch.id)}
-                aria-pressed={selectedId === batch.id}
-              >
-                Détail
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      {selectedId && detail.data ? (
-        <div className="panel">
-          <h3>
-            Lot {detail.data.batch.periodStart} → {detail.data.batch.periodEnd}
-          </h3>
-
+      {batches.data && batches.data.length > 0 ? (
+        <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th scope="col">Opérateur</th>
-                <th scope="col">Brut</th>
-                <th scope="col">Commission</th>
-                <th scope="col">Net</th>
+                <th scope="col">Période</th>
                 <th scope="col">Statut</th>
+                <th scope="col" className="amount">
+                  Opérateurs
+                </th>
+                <th scope="col" className="amount">
+                  Total net
+                </th>
+                <th scope="col">
+                  <span className="sr-only">Action</span>
+                </th>
               </tr>
             </thead>
             <tbody>
-              {detail.data.lines.map((line) => (
-                <tr key={line.id}>
-                  <td>{line.operatorName}</td>
-                  <td className="amount">{money(line.grossCents)}</td>
-                  <td className="amount">{money(line.commissionCents)}</td>
-                  <td className="amount">{money(line.netCents)}</td>
-                  <td>{STATUS_LABEL[line.status] ?? line.status}</td>
+              {batches.data.map((batch) => (
+                <tr key={batch.id} className={selectedId === batch.id ? 'selected' : undefined}>
+                  <th scope="row" className="strong nowrap">
+                    {day(batch.periodStart)} au {day(batch.periodEnd)}
+                  </th>
+                  <td>
+                    <BatchStatus status={batch.status} />
+                  </td>
+                  <td className="amount">{batch.operatorCount}</td>
+                  <td className="amount">{price(batch.totalCents)}</td>
+                  <td>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setSelectedId(batch.id)}
+                        aria-pressed={selectedId === batch.id}
+                      >
+                        Détail
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+
+      {selectedId && detail.data ? (
+        <>
+          <div className="section-head queue-head">
+            <h2>
+              Lot du {day(detail.data.batch.periodStart)} au {day(detail.data.batch.periodEnd)}
+            </h2>
+            <BatchStatus status={detail.data.batch.status} />
+          </div>
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Opérateur</th>
+                  <th scope="col">Statut</th>
+                  <th scope="col" className="amount">
+                    Brut
+                  </th>
+                  <th scope="col" className="amount">
+                    Commission
+                  </th>
+                  <th scope="col" className="amount">
+                    Net à verser
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.data.lines.map((line) => (
+                  <tr key={line.id}>
+                    <th scope="row" className="strong">
+                      {line.operatorName}
+                    </th>
+                    <td>
+                      <BatchStatus status={line.status} />
+                    </td>
+                    <td className="amount">{price(line.grossCents)}</td>
+                    <td className="amount">{price(line.commissionCents)}</td>
+                    <td className="amount">{price(line.netCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           {detail.data.batch.status === 'DRAFT' ? (
             <button
@@ -186,11 +233,11 @@ export function PayoutsPage() {
               disabled={execute.isPending}
               onClick={() => execute.mutate(detail.data.batch.id)}
             >
-              Exécuter — {money(detail.data.batch.totalCents)} à {detail.data.lines.length}{' '}
+              Exécuter : {price(detail.data.batch.totalCents)} à {detail.data.lines.length}{' '}
               opérateur(s)
             </button>
           ) : (
-            <p className="verdict ok">Ce lot a déjà été exécuté.</p>
+            <p className="notice ok">Ce lot a déjà été exécuté.</p>
           )}
 
           {execute.isError ? (
@@ -198,8 +245,17 @@ export function PayoutsPage() {
               L’exécution a échoué.
             </p>
           ) : null}
-        </div>
+        </>
       ) : null}
     </section>
+  );
+}
+
+/** Filled once the money has moved, hollow while it has not. */
+function BatchStatus({ status }: { status: string }) {
+  return (
+    <span className={status === 'EXECUTED' ? 'status on' : 'status'}>
+      {STATUS_LABEL[status] ?? status}
+    </span>
   );
 }

@@ -25,20 +25,19 @@ export function DashboardPage() {
   });
 
   return (
-    <main className="desk">
-      <header>
+    <section>
+      <header className="page-head">
         <h1>Tableau de bord</h1>
+        <div>
+          <label htmlFor="month">Mois</label>
+          <input
+            id="month"
+            type="month"
+            value={month}
+            onChange={(event) => setMonth(event.target.value)}
+          />
+        </div>
       </header>
-
-      <p>
-        <label htmlFor="month">Mois</label>
-        <input
-          id="month"
-          type="month"
-          value={month}
-          onChange={(event) => setMonth(event.target.value)}
-        />
-      </p>
 
       {dashboard.isLoading ? <p role="status">Chargement…</p> : null}
 
@@ -50,46 +49,63 @@ export function DashboardPage() {
 
       {dashboard.data ? (
         <>
-          <ul className="totals">
-            <li>
-              <span className="totals-value">{dashboard.data.bookings}</span>
-              <span className="muted">réservations confirmées</span>
-            </li>
-            <li>
-              <span className="totals-value">{dashboard.data.cancelled}</span>
-              <span className="muted">annulées</span>
-            </li>
-            <li>
-              <span className="totals-value">{money(dashboard.data.grossCents)}</span>
-              <span className="muted">chiffre d’affaires</span>
-            </li>
-            <li>
-              <span className="totals-value earned">{money(dashboard.data.commissionCents)}</span>
-              <span className="muted">commission acquise</span>
-            </li>
-          </ul>
+          <dl className="stats">
+            <div>
+              <dt>Commission acquise</dt>
+              <dd className="earned">{money(dashboard.data.commissionCents)}</dd>
+            </div>
+            <div>
+              <dt>Chiffre d’affaires</dt>
+              <dd>{money(dashboard.data.grossCents)}</dd>
+            </div>
+            <div>
+              <dt>Réservations confirmées</dt>
+              <dd>{dashboard.data.bookings}</dd>
+            </div>
+            <div>
+              <dt>Annulées</dt>
+              <dd>{dashboard.data.cancelled}</dd>
+            </div>
+          </dl>
 
           <h2>Départs à venir</h2>
 
           {dashboard.data.upcoming.length === 0 ? (
-            <p className="muted">Aucun départ à venir sur ce mois.</p>
+            <p className="empty">Aucun départ à venir sur ce mois.</p>
           ) : (
-            <ul className="results">
-              {dashboard.data.upcoming.map((booking) => (
-                <li key={booking.reference} className="result upcoming">
-                  <span className="title">{booking.title}</span>
-                  <span className="commission">{money(booking.hotel_commission_cents)}</span>
-                  <span className="muted">{formatDate(booking.starts_at)}</span>
-                  <span className="muted">
-                    {booking.reference} · {booking.pax} pers.
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Départ</th>
+                    <th scope="col">Expérience</th>
+                    <th scope="col" className="amount">
+                      Personnes
+                    </th>
+                    <th scope="col" className="amount">
+                      Commission
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dashboard.data.upcoming.map((booking) => (
+                    <tr key={booking.reference}>
+                      <td className="nowrap">{formatDate(booking.starts_at)}</td>
+                      <th scope="row">
+                        <span className="cell-main">{booking.title}</span>
+                        <span className="cell-sub">{booking.reference}</span>
+                      </th>
+                      <td className="amount">{booking.pax}</td>
+                      <td className="amount commission">{money(booking.hotel_commission_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </>
       ) : null}
-    </main>
+    </section>
   );
 }
 

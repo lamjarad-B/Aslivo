@@ -139,10 +139,11 @@ export function ResourcesPage() {
   return (
     <section>
       <header className="page-head">
-        <h1>{t('resources.title')}</h1>
+        <div>
+          <h1>{t('resources.title')}</h1>
+          <p className="lead">{t('resources.lead')}</p>
+        </div>
       </header>
-
-      <p className="muted">{t('resources.lead')}</p>
 
       {/*
         Conflicts first. They are the only thing on this page that is already
@@ -152,16 +153,18 @@ export function ResourcesPage() {
       {(conflicts.data ?? []).length > 0 ? (
         <>
           <h2>{t('resources.conflicts')}</h2>
-          <ul className="findings">
+          <ul className="rows">
             {(conflicts.data ?? []).map((conflict) => (
               <li key={`${conflict.resource_id}-${conflict.starts_at}`}>
-                <strong>{conflict.resource_name}</strong>
-                <span className="amount">
+                <div>
+                  <span className="cell-main">{conflict.resource_name}</span>
+                  <span className="cell-sub">
+                    {new Date(conflict.starts_at).toLocaleString('fr-FR')},{' '}
+                    {conflict.slot_ids.length} {t('resources.departures')}
+                  </span>
+                </div>
+                <span className="status due">
                   {conflict.committed}/{conflict.capacity}
-                </span>
-                <span className="muted">
-                  {new Date(conflict.starts_at).toLocaleString('fr-FR')} —{' '}
-                  {conflict.slot_ids.length} {t('resources.departures')}
                 </span>
               </li>
             ))}
@@ -171,6 +174,33 @@ export function ResourcesPage() {
 
       <h2>{t('resources.mine')}</h2>
 
+      {/* Above the list, because it is what the departures under each one cover. */}
+      <fieldset>
+        <legend>{t('resources.window')}</legend>
+        <div className="toolbar">
+          <div className="field">
+            <label htmlFor="from">{t('resources.from')}</label>
+            <input
+              id="from"
+              type="date"
+              value={window_.from}
+              onChange={(event) =>
+                setWindow((current) => ({ ...current, from: event.target.value }))
+              }
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="to">{t('resources.to')}</label>
+            <input
+              id="to"
+              type="date"
+              value={window_.to}
+              onChange={(event) => setWindow((current) => ({ ...current, to: event.target.value }))}
+            />
+          </div>
+        </div>
+      </fieldset>
+
       {create.isError ? (
         <p role="alert" className="error">
           {create.error instanceof ApiRequestError
@@ -179,77 +209,37 @@ export function ResourcesPage() {
         </p>
       ) : null}
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          const seats = Number(form.get('seats'));
-
-          create.mutate({
-            kind: String(form.get('kind')) as ResourceKind,
-            name: String(form.get('name') ?? '').trim(),
-            capacity: Number(form.get('capacity')) || 1,
-            // Only meaningful on something people sit in. Sent as absent rather
-            // than zero, which would read as a vehicle with no seats.
-            ...(Number.isFinite(seats) && seats > 0 ? { seats } : {}),
-          });
-          event.currentTarget.reset();
-        }}
-      >
-        <fieldset>
-          <legend>{t('resources.add')}</legend>
-
-          <label htmlFor="kind">{t('resources.kind')}</label>
-          <select id="kind" name="kind" defaultValue="VEHICLE">
-            {(Object.keys(KIND_LABEL) as ResourceKind[]).map((kind) => (
-              <option key={kind} value={kind}>
-                {KIND_LABEL[kind]}
-              </option>
-            ))}
-          </select>
-
-          <label htmlFor="name">{t('resources.name')}</label>
-          <input id="name" name="name" required autoComplete="off" />
-
-          <label htmlFor="capacity">{t('resources.capacity')}</label>
-          <input id="capacity" name="capacity" type="number" min={1} max={500} defaultValue={1} />
-          <p className="hint">{t('resources.capacityHint')}</p>
-
-          <label htmlFor="seats">{t('resources.seats')}</label>
-          <input id="seats" name="seats" type="number" min={1} max={500} />
-          <p className="hint">{t('resources.seatsHint')}</p>
-
-          <button type="submit" disabled={create.isPending}>
-            {t('resources.add')}
-          </button>
-        </fieldset>
-      </form>
-
       {resources.isPending ? <p role="status">{t('common.loading')}</p> : null}
-      {resources.data?.length === 0 ? <p>{t('resources.none')}</p> : null}
+      {resources.data?.length === 0 ? <p className="empty">{t('resources.none')}</p> : null}
 
-      <ul className="findings">
+      <ul className="queue">
         {(resources.data ?? []).map((resource) => (
           <li key={resource.id}>
-            <strong>{resource.name}</strong>
-            <span className="muted">
-              {KIND_LABEL[resource.kind] ?? resource.kind} · ×{resource.capacity}
-              {resource.seats === null ? '' : ` · ${resource.seats} ${t('resources.seatsShort')}`}
-              {resource.active ? '' : ` · ${t('resources.inactive')}`}
-            </span>
+            <div className="queue-head">
+              <div>
+                <h3>{resource.name}</h3>
+                <p className="cell-sub">
+                  {KIND_LABEL[resource.kind] ?? resource.kind} ×{resource.capacity}
+                  {resource.seats === null
+                    ? ''
+                    : `, ${resource.seats} ${t('resources.seatsShort')}`}
+                  {resource.active ? '' : `, ${t('resources.inactive')}`}
+                </p>
+              </div>
 
-            <span className="actions">
               <button
                 type="button"
                 className="secondary"
+                aria-expanded={assigning === resource.id}
                 onClick={() => setAssigning(assigning === resource.id ? null : resource.id)}
               >
                 {t('resources.assign')}
               </button>
-            </span>
+            </div>
 
             {assigning === resource.id ? (
               <form
+                className="toolbar"
                 onSubmit={(event) => {
                   event.preventDefault();
                   const form = new FormData(event.currentTarget);
@@ -260,29 +250,36 @@ export function ResourcesPage() {
                   });
                 }}
               >
-                <label htmlFor={`exp-${resource.id}`}>{t('resources.experience')}</label>
-                <select id={`exp-${resource.id}`} name="experienceId" required>
-                  {(experiences.data ?? []).map((experience) => (
-                    <option key={experience.id} value={experience.id}>
-                      {experience.title ?? experience.slug}
-                    </option>
-                  ))}
-                </select>
+                <div className="field grow">
+                  <label htmlFor={`exp-${resource.id}`}>{t('resources.experience')}</label>
+                  <select id={`exp-${resource.id}`} name="experienceId" required>
+                    {(experiences.data ?? []).map((experience) => (
+                      <option key={experience.id} value={experience.id}>
+                        {experience.title ?? experience.slug}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                <label htmlFor={`units-${resource.id}`}>{t('resources.units')}</label>
-                <input
-                  id={`units-${resource.id}`}
-                  name="units"
-                  type="number"
-                  min={1}
-                  max={50}
-                  defaultValue={1}
-                />
-                <p className="hint">{t('resources.unitsHint')}</p>
+                <div className="field">
+                  <label htmlFor={`units-${resource.id}`}>{t('resources.units')}</label>
+                  <input
+                    id={`units-${resource.id}`}
+                    name="units"
+                    type="number"
+                    min={1}
+                    max={50}
+                    defaultValue={1}
+                    aria-describedby={`units-hint-${resource.id}`}
+                  />
+                </div>
 
                 <button type="submit" disabled={assign.isPending}>
                   {t('resources.assign')}
                 </button>
+                <p className="hint" id={`units-hint-${resource.id}`}>
+                  {t('resources.unitsHint')}
+                </p>
               </form>
             ) : null}
 
@@ -308,23 +305,60 @@ export function ResourcesPage() {
         ))}
       </ul>
 
-      <h2>{t('resources.window')}</h2>
-      <p className="resource-window">
-        <label htmlFor="from">{t('resources.from')}</label>
-        <input
-          id="from"
-          type="date"
-          value={window_.from}
-          onChange={(event) => setWindow((current) => ({ ...current, from: event.target.value }))}
-        />
-        <label htmlFor="to">{t('resources.to')}</label>
-        <input
-          id="to"
-          type="date"
-          value={window_.to}
-          onChange={(event) => setWindow((current) => ({ ...current, to: event.target.value }))}
-        />
-      </p>
+      <form
+        className="panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const seats = Number(form.get('seats'));
+
+          create.mutate({
+            kind: String(form.get('kind')) as ResourceKind,
+            name: String(form.get('name') ?? '').trim(),
+            capacity: Number(form.get('capacity')) || 1,
+            // Only meaningful on something people sit in. Sent as absent rather
+            // than zero, which would read as a vehicle with no seats.
+            ...(Number.isFinite(seats) && seats > 0 ? { seats } : {}),
+          });
+          event.currentTarget.reset();
+        }}
+      >
+        <h2>{t('resources.add')}</h2>
+
+        <div className="form-grid">
+          <div>
+            <label htmlFor="kind">{t('resources.kind')}</label>
+            <select id="kind" name="kind" defaultValue="VEHICLE">
+              {(Object.keys(KIND_LABEL) as ResourceKind[]).map((kind) => (
+                <option key={kind} value={kind}>
+                  {KIND_LABEL[kind]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="name">{t('resources.name')}</label>
+            <input id="name" name="name" required autoComplete="off" />
+          </div>
+
+          <div>
+            <label htmlFor="capacity">{t('resources.capacity')}</label>
+            <input id="capacity" name="capacity" type="number" min={1} max={500} defaultValue={1} />
+            <p className="hint">{t('resources.capacityHint')}</p>
+          </div>
+
+          <div>
+            <label htmlFor="seats">{t('resources.seats')}</label>
+            <input id="seats" name="seats" type="number" min={1} max={500} />
+            <p className="hint">{t('resources.seatsHint')}</p>
+          </div>
+        </div>
+
+        <button type="submit" disabled={create.isPending}>
+          {t('resources.add')}
+        </button>
+      </form>
     </section>
   );
 }

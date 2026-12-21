@@ -53,41 +53,48 @@ export function SelectionPage() {
   });
 
   return (
-    <main className="desk">
-      <header>
-        <h1>Sélection maison</h1>
+    <section>
+      <header className="page-head">
+        <div>
+          <h1>Sélection maison</h1>
+          <p className="lead">
+            Ce que votre widget propose à vos clients, et rien d’autre. Recherchez une expérience
+            dans le catalogue et ajoutez-la.
+          </p>
+        </div>
       </header>
 
-      <p className="muted">
-        Ce que votre widget propose à vos clients — rien d’autre. Recherchez une expérience dans le
-        catalogue et ajoutez-la.
-      </p>
-
       <form
+        className="toolbar"
         onSubmit={(event) => {
           event.preventDefault();
           setSearching(true);
           search.mutate(query, { onSettled: () => setSearching(false) });
         }}
       >
-        <label htmlFor="query">Rechercher</label>
-        <input
-          id="query"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Nom de l’expérience ou ville"
-        />
+        <div className="field grow">
+          <label htmlFor="query">Rechercher</label>
+          <input
+            id="query"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Nom de l’expérience ou ville"
+          />
+        </div>
         <button type="submit" disabled={searching || query.trim().length < 2}>
           {searching ? 'Recherche…' : 'Chercher'}
         </button>
       </form>
 
       {results.length > 0 ? (
-        <ul className="results">
+        <ul className="rows">
           {results.map((card) => (
-            <li key={card.slug} className="result">
-              <span className="title">{card.title}</span>
-              <span className="muted">{card.city}</span>
+            <li key={card.slug}>
+              <div>
+                <span className="cell-main">{card.title}</span>
+                <span className="cell-sub">{card.city}</span>
+              </div>
               <button type="button" onClick={() => add.mutate(card)} disabled={add.isPending}>
                 Ajouter
               </button>
@@ -107,25 +114,29 @@ export function SelectionPage() {
       {selection.isLoading ? <p role="status">Chargement…</p> : null}
 
       {selection.data?.length === 0 ? (
-        <p className="muted">Aucune expérience sélectionnée pour le moment.</p>
+        <p className="empty">Aucune expérience sélectionnée pour le moment.</p>
       ) : null}
 
-      <ul className="results">
-        {(selection.data ?? []).map((row) => (
-          <li key={row.experience_id} className="result">
-            <span className="title">{row.title}</span>
-            <span className="muted">{row.city}</span>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => remove.mutate(row.experience_id)}
-              disabled={remove.isPending}
-            >
-              Retirer
-            </button>
-          </li>
-        ))}
-      </ul>
-    </main>
+      {selection.data && selection.data.length > 0 ? (
+        <ul className="rows">
+          {selection.data.map((row) => (
+            <li key={row.experience_id}>
+              <div>
+                <span className="cell-main">{row.title}</span>
+                <span className="cell-sub">{row.city}</span>
+              </div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => remove.mutate(row.experience_id)}
+                disabled={remove.isPending}
+              >
+                Retirer
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

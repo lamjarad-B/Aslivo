@@ -46,13 +46,15 @@ export function ExperiencesPage() {
 
       {creating ? <NewExperienceForm onClose={() => setCreating(false)} /> : null}
 
-      {list.length === 0 ? <p className="muted">{t('experiences.empty')}</p> : null}
+      {list.length === 0 ? <p className="empty">{t('experiences.empty')}</p> : null}
 
-      <ul className="experience-list">
-        {list.map((experience) => (
-          <ExperienceRow key={experience.id} experience={experience} />
-        ))}
-      </ul>
+      {list.length > 0 ? (
+        <ul className="rows">
+          {list.map((experience) => (
+            <ExperienceRow key={experience.id} experience={experience} />
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }
@@ -61,20 +63,23 @@ function ExperienceRow({ experience }: { experience: ExperienceSummary }) {
   const t = useTranslate();
 
   return (
-    <li className="experience-row">
+    <li className="linked">
       <Link to={`/experiences/${experience.id}`}>
         <div>
-          <strong>{experience.title ?? t('experiences.untitled')}</strong>
-          <p className="muted">{experience.city}</p>
+          <span className="cell-main">{experience.title ?? t('experiences.untitled')}</span>
+          <span className="cell-sub">{experience.city}</span>
         </div>
 
-        <div className="experience-row-meta">
+        <div className="row-state">
+          {/* "Ready to submit" only where there is still something to submit. */}
+          {!experience.readiness.ready ? (
+            <span className="muted">
+              {t('experiences.toComplete')} ({experience.readiness.missing.length})
+            </span>
+          ) : experience.status === 'DRAFT' ? (
+            <span className="muted">{t('experiences.ready')}</span>
+          ) : null}
           <StatusBadge status={experience.status} />
-          {experience.readiness.ready ? (
-            <span className="badge ok">{t('experiences.ready')}</span>
-          ) : (
-            <span className="badge">{experience.readiness.missing.length}</span>
-          )}
         </div>
       </Link>
     </li>
@@ -83,10 +88,10 @@ function ExperienceRow({ experience }: { experience: ExperienceSummary }) {
 
 export function StatusBadge({ status }: { status: ExperienceStatus }) {
   const t = useTranslate();
-  const tone = status === 'ACTIVE' ? 'ok' : status === 'DELISTED' ? 'error' : '';
+  const tone = status === 'ACTIVE' ? 'on' : status === 'DELISTED' ? 'off' : '';
 
   return (
-    <span className={tone ? `badge status ${tone}` : 'badge status'}>
+    <span className={tone ? `status ${tone}` : 'status'}>
       {t(`status.${status}` as TranslationKey)}
     </span>
   );

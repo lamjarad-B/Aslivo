@@ -21,8 +21,8 @@ import { Lockup } from './brand';
  *
  * The desk itself (`/`) is still built for one specific machine — a terminal
  * or tablet behind a counter — and its own content is unchanged: every screen
- * there is either the search or one booking, at the same size and with the
- * same number of taps as before. What sits above it now is a thin nav strip,
+ * there is either the search or one booking, with the same number of taps as
+ * before. What sits above it now is a thin nav strip,
  * there only because the three screens behind it — the establishment's own
  * dashboard, house selection and widget settings — need *some* way to be
  * reached, and a receptionist mid-booking can simply not look at it.
@@ -64,7 +64,7 @@ function App() {
 
   if (state === 'checking') {
     return (
-      <main className="desk">
+      <main className="page">
         <p role="status">Ouverture du comptoir…</p>
       </main>
     );
@@ -93,45 +93,77 @@ function App() {
 }
 
 function Shell({ hotelName, onSignOut }: { hotelName: string; onSignOut: () => void }) {
-  return (
-    <>
-      <nav className="chrome-nav">
-        <Lockup />
-        <NavLink to="/" end className={({ isActive }) => navClass(isActive)}>
-          Comptoir
-        </NavLink>
-        <NavLink to="/dashboard" className={({ isActive }) => navClass(isActive)}>
-          Tableau de bord
-        </NavLink>
-        <NavLink to="/selection" className={({ isActive }) => navClass(isActive)}>
-          Sélection maison
-        </NavLink>
-        <NavLink to="/widget" className={({ isActive }) => navClass(isActive)}>
-          Widget
-        </NavLink>
-        <NavLink to="/prearrival" className={({ isActive }) => navClass(isActive)}>
-          Avant l’arrivée
-        </NavLink>
-        <button type="button" className="secondary" onClick={onSignOut}>
-          Fermer la session
-        </button>
-      </nav>
+  const [menuOpen, setMenuOpen] = useState(false);
 
-      <Routes>
-        <Route path="/" element={<DeskPage hotelName={hotelName} onSignOut={onSignOut} />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/selection" element={<SelectionPage />} />
-        <Route path="/widget" element={<WidgetSettingsPage />} />
-        <Route path="/prearrival" element={<PrearrivalPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </>
+  return (
+    <div className="app app-top">
+      <a href="#contenu" className="skip-link">
+        Aller au contenu
+      </a>
+
+      <header className="chrome">
+        <div className="chrome-bar">
+          <Lockup />
+          <button
+            type="button"
+            className="quiet chrome-menu"
+            aria-expanded={menuOpen}
+            aria-controls="sections"
+            onClick={() => setMenuOpen((current) => !current)}
+          >
+            Menu
+          </button>
+        </div>
+
+        <div id="sections" className={menuOpen ? 'chrome-body open' : 'chrome-body'}>
+          <nav className="chrome-nav" aria-label="Sections">
+            <ul>
+              {SECTIONS.map((section) => (
+                <li key={section.to}>
+                  {/* NavLink sets aria-current itself, which is what the
+                      stylesheet keys the open section on. */}
+                  <NavLink
+                    to={section.to}
+                    end
+                    className="nav-link"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    {section.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className="chrome-foot">
+            <button type="button" className="quiet" onClick={onSignOut}>
+              Fermer la session
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="contenu" className="page">
+        <Routes>
+          <Route path="/" element={<DeskPage hotelName={hotelName} />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/selection" element={<SelectionPage />} />
+          <Route path="/widget" element={<WidgetSettingsPage />} />
+          <Route path="/prearrival" element={<PrearrivalPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </div>
   );
 }
 
-function navClass(isActive: boolean): string {
-  return isActive ? 'nav-link active' : 'nav-link';
-}
+const SECTIONS = [
+  { to: '/', label: 'Comptoir' },
+  { to: '/dashboard', label: 'Tableau de bord' },
+  { to: '/selection', label: 'Sélection maison' },
+  { to: '/widget', label: 'Widget' },
+  { to: '/prearrival', label: 'Avant l’arrivée' },
+];
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Root element missing');

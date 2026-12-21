@@ -16,6 +16,7 @@
     "./fonts.css": "./css/fonts.css",
     "./fonts-ar.css": "./css/fonts-ar.css",
     "./base.css": "./css/base.css",
+    "./workspace.css": "./css/workspace.css",
     "./assets/*": "./assets/*"
   },
   "files": [

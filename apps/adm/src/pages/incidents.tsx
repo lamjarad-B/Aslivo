@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { dateTime } from '@/lib/format';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Incidents reported during a departure (EF-187, EF-275).
@@ -56,34 +59,43 @@ export function IncidentsPage() {
 
   return (
     <section>
-      <h2>Incidents</h2>
+      <PageHead
+        title="Incidents"
+        lead="Les incidents majeurs et critiques sont aussi envoyés sur le canal d’alerte. Prendre en charge un incident indique à l’équipe que quelqu’un s’en occupe."
+      />
 
-      <p className="muted">
-        Les incidents majeurs et critiques sont aussi envoyés sur le canal d’alerte. Prendre en
-        charge un incident indique à l’équipe que quelqu’un s’en occupe.
-      </p>
+      <ListState query={incidents} empty="Aucun incident signalé." />
 
-      {incidents.isPending ? <p role="status">Chargement…</p> : null}
-      {incidents.data?.length === 0 ? <p>Aucun incident signalé.</p> : null}
-
-      <ul className="findings">
+      <ul className="queue">
         {(incidents.data ?? []).map((incident) => (
           <li key={incident.id}>
-            <strong>
-              {SEVERITY[incident.severity]} · {incident.operatorName}
-              {incident.bookingReference ? ` · ${incident.bookingReference}` : ''}
-            </strong>
-            <span className="muted">
-              Signalé par {REPORTER[incident.reportedBy] ?? incident.reportedBy} le{' '}
-              {incident.createdAt.slice(0, 16).replace('T', ' ')}
-              {incident.operatorPhone ? ` · ${incident.operatorPhone}` : ''}
-            </span>
-            <p>{incident.description}</p>
+            <div className="queue-head">
+              <div>
+                <h2>{incident.operatorName}</h2>
+                <p className="cell-sub">
+                  Signalé par {REPORTER[incident.reportedBy] ?? incident.reportedBy}, le{' '}
+                  {dateTime(incident.createdAt)}
+                  {incident.bookingReference ? `, réservation ${incident.bookingReference}` : ''}
+                </p>
+              </div>
+              {/* Inked in only while it is both serious and nobody's. */}
+              <span
+                className={
+                  incident.severity !== 'MINOR' && !incident.acknowledgedAt
+                    ? 'status due'
+                    : 'status'
+                }
+              >
+                {SEVERITY[incident.severity]}
+              </span>
+            </div>
 
-            <span className="actions">
+            <p className="prose">{incident.description}</p>
+
+            <div className="actions">
               {incident.acknowledgedAt ? (
-                <span className="muted">
-                  Pris en charge le {incident.acknowledgedAt.slice(0, 16).replace('T', ' ')}
+                <span className="status on">
+                  Pris en charge le {dateTime(incident.acknowledgedAt)}
                 </span>
               ) : (
                 <button
@@ -94,7 +106,12 @@ export function IncidentsPage() {
                   Je prends en charge
                 </button>
               )}
-            </span>
+              {incident.operatorPhone ? (
+                <a className="button secondary" href={`tel:${incident.operatorPhone}`}>
+                  Appeler le {incident.operatorPhone}
+                </a>
+              ) : null}
+            </div>
           </li>
         ))}
       </ul>

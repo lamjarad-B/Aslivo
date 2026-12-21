@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Displayed currencies (EF-165, RG-164).
@@ -60,18 +62,97 @@ export function CurrenciesPage() {
 
   return (
     <section>
-      <h2>Devises d’affichage</h2>
-
-      <p className="muted">
-        Les prix sont facturés et réglés en dirhams. Ces taux ne servent qu’à afficher un montant
-        indicatif au voyageur, avec sa marge, qui lui est toujours montrée. Un taux non confirmé
-        depuis {MAX_AGE_DAYS} jours cesse d’être proposé : le site revient au dirham.
-      </p>
+      <PageHead
+        title="Devises d’affichage"
+        lead={`Les prix sont facturés et réglés en dirhams. Ces taux ne servent qu’à afficher un montant indicatif au voyageur, avec sa marge, qui lui est toujours montrée. Un taux non confirmé depuis ${MAX_AGE_DAYS} jours cesse d’être proposé : le site revient au dirham.`}
+      />
 
       {save.isError ? (
-        <p className="notice error" role="alert">
+        <p className="error" role="alert">
           {save.error instanceof ApiRequestError ? save.error.message : 'Enregistrement refusé.'}
         </p>
+      ) : null}
+
+      <ListState query={rates} empty="Aucune devise d’affichage." />
+
+      {rates.data && rates.data.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Devise</th>
+                <th scope="col">Sur le site</th>
+                <th scope="col">Dernière confirmation</th>
+                <th scope="col" className="amount">
+                  Taux de référence
+                </th>
+                <th scope="col" className="amount">
+                  Marge
+                </th>
+                <th scope="col" className="amount">
+                  Taux affiché
+                </th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rates.data.map((rate) => {
+                const age = ageInDays(rate.updatedAt);
+                const stale = age >= MAX_AGE_DAYS;
+
+                return (
+                  <tr key={rate.currency}>
+                    <th scope="row" className="strong">
+                      {rate.currency}
+                    </th>
+                    <td>
+                      {!rate.enabled ? (
+                        <span className="status off">Désactivée</span>
+                      ) : stale ? (
+                        <span className="status due">Périmée, plus affichée</span>
+                      ) : (
+                        <span className="status on">Affichée</span>
+                      )}
+                    </td>
+                    <td>{age === 0 ? 'Aujourd’hui' : `Il y a ${age} jour(s)`}</td>
+                    <td className="amount">{rate.referenceRate}</td>
+                    <td className="amount">{(rate.marginBps / 100).toFixed(2)} %</td>
+                    <td className="amount">
+                      {(Number(rate.referenceRate) * (1 + rate.marginBps / 10_000)).toFixed(4)}
+                    </td>
+                    <td>
+                      <div className="actions">
+                        {/*
+                          Confirming a rate that has not changed is a real act: it
+                          is what keeps it out of the staleness window, and it is
+                          the most common thing anybody will do on this page.
+                        */}
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={save.isPending}
+                          onClick={() => save.mutate(rate)}
+                        >
+                          Confirmer
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={save.isPending}
+                          onClick={() => save.mutate({ ...rate, enabled: !rate.enabled })}
+                        >
+                          {rate.enabled ? 'Désactiver' : 'Réactiver'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : null}
 
       <RateForm
@@ -79,54 +160,6 @@ export function CurrenciesPage() {
         pending={save.isPending}
         existing={rates.data ?? []}
       />
-
-      {rates.isPending ? <p role="status">Chargement…</p> : null}
-      {rates.data?.length === 0 ? <p>Aucune devise d’affichage.</p> : null}
-
-      <ul className="findings">
-        {(rates.data ?? []).map((rate) => {
-          const age = ageInDays(rate.updatedAt);
-          const stale = age >= MAX_AGE_DAYS;
-
-          return (
-            <li key={rate.currency}>
-              <strong>{rate.currency}</strong>
-              <span className="amount">
-                {(Number(rate.referenceRate) * (1 + rate.marginBps / 10_000)).toFixed(4)}
-              </span>
-              <span className="muted">
-                taux de référence {rate.referenceRate} · marge {(rate.marginBps / 100).toFixed(2)} %
-                · confirmé il y a {age} jour(s)
-                {stale ? ' — plus affiché' : ''}
-                {rate.enabled ? '' : ' — désactivée'}
-              </span>
-              <span className="actions">
-                {/*
-                  Confirming a rate that has not changed is a real act: it is
-                  what keeps it out of the staleness window, and it is the most
-                  common thing anybody will do on this page.
-                */}
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={save.isPending}
-                  onClick={() => save.mutate(rate)}
-                >
-                  Confirmer
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={save.isPending}
-                  onClick={() => save.mutate({ ...rate, enabled: !rate.enabled })}
-                >
-                  {rate.enabled ? 'Désactiver' : 'Réactiver'}
-                </button>
-              </span>
-            </li>
-          );
-        })}
-      </ul>
     </section>
   );
 }
@@ -142,6 +175,7 @@ function RateForm({
 }) {
   return (
     <form
+      className="panel"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -161,12 +195,13 @@ function RateForm({
         event.currentTarget.reset();
       }}
     >
-      <fieldset>
-        <legend>Fixer un taux</legend>
+      <h2>Fixer un taux</h2>
 
-        <label>
-          Devise (ISO 4217)
+      <div className="form-grid">
+        <div>
+          <label htmlFor="currency">Devise (ISO 4217)</label>
           <input
+            id="currency"
             name="currency"
             required
             maxLength={3}
@@ -174,28 +209,29 @@ function RateForm({
             placeholder="EUR"
             list="known-currencies"
           />
-        </label>
+          <datalist id="known-currencies">
+            {existing.map((rate) => (
+              <option key={rate.currency} value={rate.currency} />
+            ))}
+          </datalist>
+        </div>
 
-        <datalist id="known-currencies">
-          {existing.map((rate) => (
-            <option key={rate.currency} value={rate.currency} />
-          ))}
-        </datalist>
-
-        <label>
-          Unités pour 1 MAD
+        <div>
+          <label htmlFor="referenceRate">Unités pour 1 MAD</label>
           <input
+            id="referenceRate"
             name="referenceRate"
             required
             inputMode="decimal"
             pattern="\d+(\.\d{1,6})?"
             placeholder="0.093"
           />
-        </label>
+        </div>
 
-        <label>
-          Marge de change (%)
+        <div>
+          <label htmlFor="marginPercent">Marge de change (%)</label>
           <input
+            id="marginPercent"
             name="marginPercent"
             required
             type="number"
@@ -204,12 +240,12 @@ function RateForm({
             step={0.05}
             defaultValue={0}
           />
-        </label>
+        </div>
+      </div>
 
-        <button type="submit" disabled={pending}>
-          Enregistrer
-        </button>
-      </fieldset>
+      <button type="submit" disabled={pending}>
+        Enregistrer
+      </button>
     </form>
   );
 }

@@ -1,350 +1,214 @@
 /*
- * The desk terminal.
+ * The desk terminal, and the establishment's own screens behind it.
  *
  * The charter's most constrained module: an untrained receptionist has to book
- * in under forty-five seconds. So the visual system is cut to the bone — a
- * cream surface, a sign, one action colour, and nothing else.
- *
- * Sized for a counter: a tablet held at arm's length, or a screen glanced at
- * between sentences. Everything is deliberately larger than a desktop
- * application would be, because the person using it is looking at a guest most
- * of the time and at this only in glances.
+ * in under forty-five seconds. So everything here is larger than a desktop
+ * application would make it — a tablet held at arm's length, or a screen
+ * glanced at between two sentences to a guest — and the first thing on a row is
+ * the first thing a guest asks: when.
  */
 
-/* The charter, then this tool's own rules. `@import` is only valid at the top. */
+/* The charter, the shared workspace, then this tool's own rules. */
 @import '@aslivo/brand/fonts.css';
 @import '@aslivo/brand/tokens.css';
 @import '@aslivo/brand/base.css';
-
-/*
- * The reset, the type scale, the focus ring and the brand lock-up come from
- * @aslivo/brand/base.css. What is left here is what this tool alone needs.
- *
- * The three internal tools had three copies of that preamble and had already
- * begun to drift apart — the back office and the desk shared a comment about
- * being "sized for a counter", which was true of only one of them.
- */
+@import '@aslivo/brand/workspace.css';
 
 :root {
-  /*
-   * The tool's own names, mapped onto the charter. Rules below go on saying
-   * --colour-text, which keeps this port a change of values rather than a
-   * rewrite of every declaration.
-   */
-  --colour-text: var(--aslivo-encre); /* 16.64:1 on paper — AAA */
   /* Cream, which the charter assigns to this interface by name. */
-  --colour-background: var(--aslivo-creme);
-
-  /*
-   * Actions are the mark colour, not a blue.
-   *
-   * One coloured zone per screen: the charter's rule, and the reason this
-   * screen can be read at a glance between two sentences to a guest.
-   */
-  --colour-link: var(--aslivo-sienne);
-  /* Ink, not the accent — a ring in the accent's own hue is invisible on the
-     element that most needs it (WCAG 1.4.11). */
-  --colour-focus: var(--aslivo-focus);
-  /*
-   * What the establishment earns.
-   *
-   * It was a green. The charter reserves green, amber and red for the state of
-   * the seats and proscribes them everywhere else — a green commission figure
-   * spends the one signal a receptionist has to read without reading a word.
-   * A commission is not a state, so it takes the mark colour.
-   */
-  --colour-earned: var(--aslivo-sienne);
-  --colour-border: var(--aslivo-gris); /* fields and controls — 5.46:1 */
-  --colour-rule: var(--aslivo-filet); /* separations, never a boundary */
-  --colour-muted: var(--aslivo-gris);
-  --colour-sunk: var(--aslivo-creme); /* code blocks, inert rows */
+  --ground: var(--aslivo-creme);
+  --sunk: var(--aslivo-papier);
+  --control: 48px; /* tapped, not clicked, and at a counter */
 }
 
-/*
- * The ground base.css sets is paper; this interface is cream, which the charter
- * assigns to it by name. Declared here rather than left to the import order,
- * because "whichever stylesheet loads last" is not a decision anybody made.
- *
- * The larger base is deliberate too: read in glances, at arm's length.
- */
 body {
-  background: var(--colour-background);
-  font-size: 1.05rem;
-  line-height: 1.5;
+  font-size: 1.0625rem;
 }
 
-.desk {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: 1.25rem;
+/* Bar and page on one centred measure, so the open tab stands over its page. */
+.page {
+  max-inline-size: 75rem;
+  margin-inline: auto;
 }
 
-.desk header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
+@media (min-width: 64rem) {
+  .app-top > .chrome {
+    padding-inline: max(2.5rem, (100% - 75rem) / 2 + 2.5rem);
+  }
 }
 
-label {
-  display: block;
-  font-weight: 600;
-  margin: 1rem 0 0.25rem;
-}
+/* --- Signing in ---------------------------------------------------------- */
 
-input {
-  width: 100%;
-  max-width: 22rem;
-  /* 44 px minimum: this is tapped, not clicked (WCAG 2.5.5). */
-  min-height: 48px;
-  padding: 0.6rem;
-  font-size: 1.1rem;
-  border: 1px solid var(--colour-border);
-  border-radius: var(--aslivo-rayon);
-}
-
-button {
-  min-height: 48px;
-  padding: 0.7rem 1.25rem;
-  font-family: inherit;
-  font-size: 1.05rem;
-  font-weight: 500;
-  border: 1px solid var(--colour-link);
-  background: var(--colour-link);
-  color: var(--aslivo-blanc); /* 6.71:1 on sienne */
-  border-radius: var(--aslivo-rayon);
-  cursor: pointer;
-  margin: 0.25rem 0.5rem 0.25rem 0;
-}
-
-button:hover {
-  background: var(--aslivo-sienne-fonce);
-  border-color: var(--aslivo-sienne-fonce);
-}
-
-/* Everything that is not the one action on the screen is quiet. */
-button.secondary {
-  background: transparent;
-  color: var(--colour-link);
-}
-
-button.secondary:hover {
-  background: var(--aslivo-creme);
-  color: var(--aslivo-sienne-fonce);
-}
-
-/*
- * The selected horizon, staff member or payment method.
- *
- * Marked with aria-pressed and shown with a border weight as well as a fill:
- * colour alone would leave the state unreadable to somebody who cannot
- * distinguish it (WCAG 1.4.1).
- */
-button[aria-pressed='true'] {
-  outline: 3px solid var(--colour-text);
-  outline-offset: 1px;
-  font-weight: 600;
-}
-
-/*
- * Solid, not translucent. Transparency is proscribed, and `opacity` on a
- * button dims its label and its ground by the same amount — which is how a
- * disabled control ends up at a contrast nobody measured.
- */
-button[disabled] {
-  background: var(--aslivo-gris-clair);
-  border-color: var(--aslivo-gris-clair);
-  color: var(--aslivo-encre); /* 5.84:1 */
-  cursor: progress;
-}
-
-fieldset {
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  padding: 0.75rem 1rem 1rem;
-  margin: 1.25rem 0;
-}
-
-legend {
-  font-weight: 600;
-  padding: 0 0.4rem;
-}
-
-.staff,
-.results {
-  list-style: none;
+.staff {
+  display: grid;
+  gap: 0.5rem;
   padding: 0;
-  margin: 0;
+  list-style: none;
+}
+
+.staff button {
+  inline-size: 100%;
+  justify-content: flex-start;
+  min-block-size: 56px;
+  font-size: 1.125rem;
+}
+
+/* --- The counter --------------------------------------------------------- */
+
+/* The two questions a guest answers, before anything is offered to them. */
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem 2rem;
+}
+
+.ask legend,
+.ask label {
+  margin-block-end: 0.5rem;
+  font-size: 1.0625rem;
+}
+
+.ask .segmented button {
+  min-inline-size: 9rem;
+}
+
+.ask input {
+  inline-size: 7rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: center;
 }
 
 /*
- * One result, as one large target.
+ * One departure, as one large target.
  *
- * A whole row rather than a small link inside it: a receptionist taps this
+ * The whole row rather than a small link inside it: a receptionist taps this
  * while looking at the guest, and a mistap sells the wrong departure.
  */
-.result {
+.departures {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  list-style: none;
+}
+
+.departures > li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.departure,
+button.departure {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.25rem 1rem;
-  width: 100%;
-  text-align: left;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  inline-size: 100%;
+  padding: 1rem 1.25rem;
+  border: 0;
   background: transparent;
-  color: var(--colour-text);
-  border: 1px solid var(--colour-rule);
-  margin: 0 0 0.5rem;
-  padding: 0.9rem 1rem;
+  color: var(--text);
+  font-weight: 400;
+  text-align: start;
 }
 
-.result .title {
+button.departure:hover {
+  background: var(--sunk);
+  color: var(--text);
+}
+
+button.departure:focus-visible {
+  outline-offset: -3px;
+}
+
+.departure .time {
+  font-family: var(--aslivo-titre);
+  font-size: 1.625rem;
+  font-weight: 500;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.1;
+}
+
+.departure .title {
+  display: block;
+  font-size: 1.125rem;
   font-weight: 600;
 }
 
-.result .price {
+.departure .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  color: var(--muted);
+}
+
+.departure .money {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.departure .price {
+  display: block;
+  font-size: 1.25rem;
   font-weight: 600;
-  text-align: right;
 }
 
 /* What the establishment earns. The reason anything gets recommended. */
-.result .commission {
-  color: var(--colour-earned);
+.commission {
+  color: var(--accent-text);
   font-weight: 600;
-  text-align: right;
 }
 
-.muted,
-.meta {
-  color: var(--colour-muted);
-  font-size: 0.95rem;
+@media (max-width: 39.99rem) {
+  .departure,
+  button.departure {
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    padding-inline: 1rem;
+  }
+
+  .departure .money {
+    display: flex;
+    grid-column: 2;
+    align-items: baseline;
+    gap: 1rem;
+    text-align: start;
+  }
 }
 
-/* Never colour alone: the word is the message, the rule only draws attention. */
-.error {
-  font-weight: 600;
-  border-left: 4px solid var(--colour-focus);
-  padding-left: 0.75rem;
+/* --- Taking the booking -------------------------------------------------- */
+
+/* The form beside what is being sold, so the price is still in view when the
+   guest asks for it again. On a narrow screen the summary comes first. */
+.booking {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.booking > .summary {
+  order: -1;
+}
+
+@media (min-width: 64rem) {
+  .booking {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  .booking > .summary {
+    position: sticky;
+    inset-block-start: 1.5rem;
+    order: 0;
+  }
+}
+
+.booking form > * + * {
+  margin-block-start: 1.75rem;
 }
 
 .confirmation strong {
-  font-size: 2rem;
+  font-size: 2.5rem;
   font-variant-numeric: tabular-nums;
-}
-
-/* Establishment back office (Phase 18) --------------------------------------- */
-
-.chrome-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--colour-rule);
-}
-
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 0.75rem;
-  color: var(--colour-text);
-  text-decoration: none;
-  font-weight: 600;
-  border-radius: var(--aslivo-rayon);
-}
-
-.nav-link.active {
-  background: var(--colour-earned);
-  color: var(--aslivo-blanc);
-}
-
-.chrome-nav button {
-  margin-inline-start: auto;
-}
-
-select,
-input[type='month'],
-input[type='color'] {
-  min-height: 48px;
-  padding: 0.6rem;
-  font-size: 1.1rem;
-  border: 1px solid var(--colour-border);
-  border-radius: var(--aslivo-rayon);
-  background: var(--aslivo-blanc);
-  font-family: inherit;
-}
-
-.totals {
-  list-style: none;
-  margin: 1rem 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: 0.75rem;
-}
-
-.totals li {
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.totals-value {
-  font-size: 1.5rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.totals-value.earned {
-  color: var(--colour-earned);
-}
-
-.result.upcoming,
-.result.origin-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
-}
-
-.result.upcoming .commission {
-  color: var(--colour-earned);
-  font-weight: 600;
-  margin-inline-start: auto;
-}
-
-.feedback-ok {
-  font-weight: 600;
-  color: var(--colour-earned);
-}
-
-.panel {
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-  padding: 1rem 1.25rem 1.25rem;
-  margin: 1rem 0 1.5rem;
-}
-
-.panel pre {
-  overflow-x: auto;
-  padding: 0.75rem;
-  background: var(--colour-sunk);
-  border: 1px solid var(--colour-rule);
-  border-radius: var(--aslivo-rayon);
-}
-
-.panel code {
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 0.9rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  overflow-wrap: anywhere;
 }

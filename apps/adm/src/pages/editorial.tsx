@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiRequestError } from '@/lib/api';
+import { ListState } from '@/components/list-state';
+import { PageHead } from '@/components/page-head';
 
 /**
  * Destination and theme pages (EF-298).
@@ -42,6 +44,18 @@ const KIND_LABEL: Record<string, string> = {
   THEME: 'Thème',
 };
 
+const LANGUAGE_LABEL: Record<string, string> = {
+  fr: 'Français',
+  en: 'Anglais',
+  es: 'Espagnol',
+};
+
+const ADJECTIVE: Record<string, string> = {
+  fr: 'française',
+  en: 'anglaise',
+  es: 'espagnole',
+};
+
 const EMPTY: Translation = { lang: 'fr', title: '', summary: '', body: '' };
 
 export function EditorialPage() {
@@ -56,63 +70,95 @@ export function EditorialPage() {
 
   return (
     <section>
-      <h2>Pages éditoriales</h2>
-
-      <p className="muted">
-        Les pages destination et thème du site voyageur. Elles filtrent le catalogue elles-mêmes :
-        une sélection figée d’expériences serait périmée dès qu’un opérateur met une annonce en
-        pause.
-      </p>
-
-      <button
-        type="button"
-        onClick={() => {
-          setCreating((current) => !current);
-          setEditingId(null);
-        }}
+      <PageHead
+        title="Pages éditoriales"
+        lead="Les pages destination et thème du site voyageur. Elles filtrent le catalogue elles-mêmes : une sélection figée d’expériences serait périmée dès qu’un opérateur met une annonce en pause."
       >
-        {creating ? 'Fermer' : 'Nouvelle page'}
-      </button>
+        <button
+          type="button"
+          className={creating ? 'secondary' : undefined}
+          aria-expanded={creating}
+          onClick={() => {
+            setCreating((current) => !current);
+            setEditingId(null);
+          }}
+        >
+          {creating ? 'Fermer' : 'Nouvelle page'}
+        </button>
+      </PageHead>
 
       {creating ? <PageForm onDone={() => setCreating(false)} /> : null}
 
-      {pages.isPending ? <p role="status">Chargement…</p> : null}
-      {pages.data?.length === 0 ? <p>Aucune page éditoriale.</p> : null}
+      <ListState query={pages} empty="Aucune page éditoriale." />
 
-      <ul className="findings">
-        {(pages.data ?? []).map((page) => (
-          <li key={page.id}>
-            <strong>{page.title ?? page.slug}</strong>
-            <span className="muted">{page.published ? 'Publiée' : 'Brouillon'}</span>
-            <span className="muted">
-              {KIND_LABEL[page.kind] ?? page.kind} · /{page.slug} · filtre « {page.filterValue} » ·{' '}
-              {page.languages.join(', ') || 'aucune traduction'}
-            </span>
-            <span className="actions">
-              <button
-                type="button"
-                className="secondary"
-                onClick={() => {
-                  setEditingId(editingId === page.id ? null : page.id);
-                  setCreating(false);
-                }}
-                aria-pressed={editingId === page.id}
-              >
-                Modifier
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {pages.data && pages.data.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Page</th>
+                <th scope="col">Statut</th>
+                <th scope="col">Type</th>
+                <th scope="col">Filtre du catalogue</th>
+                <th scope="col">Langues</th>
+                <th scope="col">
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {pages.data.map((page) => (
+                <Fragment key={page.id}>
+                  <tr className={editingId === page.id ? 'selected' : undefined}>
+                    <th scope="row">
+                      <span className="cell-main">{page.title ?? page.slug}</span>
+                      <span className="cell-sub">/{page.slug}</span>
+                    </th>
+                    <td>
+                      <span className={page.published ? 'status on' : 'status'}>
+                        {page.published ? 'Publiée' : 'Brouillon'}
+                      </span>
+                    </td>
+                    <td>{KIND_LABEL[page.kind] ?? page.kind}</td>
+                    <td>{page.filterValue}</td>
+                    <td>{page.languages.join(', ').toUpperCase() || 'Aucune'}</td>
+                    <td>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => {
+                            setEditingId(editingId === page.id ? null : page.id);
+                            setCreating(false);
+                          }}
+                          aria-expanded={editingId === page.id}
+                        >
+                          {editingId === page.id ? 'Fermer' : 'Modifier'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
 
-      {editingId ? (
-        <PageForm
-          pageId={editingId}
-          onDone={() => {
-            setEditingId(null);
-            void queryClient.invalidateQueries({ queryKey: ['editorial'] });
-          }}
-        />
+                  {/* Under its own row: opened below the whole table, the form
+                      was off the screen of whoever had just asked for it. */}
+                  {editingId === page.id ? (
+                    <tr className="dossier">
+                      <td colSpan={6}>
+                        <PageForm
+                          pageId={page.id}
+                          onDone={() => {
+                            setEditingId(null);
+                            void queryClient.invalidateQueries({ queryKey: ['editorial'] });
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </section>
   );
@@ -181,114 +227,133 @@ function PageForm({ pageId, onDone }: { pageId?: string; onDone: () => void }) {
         save.mutate();
       }}
     >
-      <h3>{pageId ? 'Modifier la page' : 'Nouvelle page'}</h3>
+      <h2>{pageId ? 'Modifier la page' : 'Nouvelle page'}</h2>
 
-      <label htmlFor="kind">Type</label>
-      <select id="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
-        <option value="DESTINATION">Destination</option>
-        <option value="THEME">Thème</option>
-      </select>
+      <div className="form-grid">
+        <div>
+          <label htmlFor="kind">Type</label>
+          <select id="kind" value={kind} onChange={(event) => setKind(event.target.value)}>
+            <option value="DESTINATION">Destination</option>
+            <option value="THEME">Thème</option>
+          </select>
+        </div>
 
-      <label htmlFor="slug">Identifiant d’URL</label>
-      <input
-        id="slug"
-        value={slug}
-        onChange={(event) => setSlug(event.target.value)}
-        placeholder="marrakech"
-        required
-      />
+        <div>
+          <label htmlFor="slug">Identifiant d’URL</label>
+          <input
+            id="slug"
+            value={slug}
+            onChange={(event) => setSlug(event.target.value)}
+            placeholder="marrakech"
+            required
+          />
+        </div>
 
-      <label htmlFor="filterValue">
-        {kind === 'DESTINATION' ? 'Ville filtrée' : 'Identifiant de catégorie filtrée'}
-      </label>
-      <input
-        id="filterValue"
-        value={filterValue}
-        onChange={(event) => setFilterValue(event.target.value)}
-        required
-      />
+        <div>
+          <label htmlFor="filterValue">
+            {kind === 'DESTINATION' ? 'Ville filtrée' : 'Identifiant de catégorie filtrée'}
+          </label>
+          <input
+            id="filterValue"
+            value={filterValue}
+            onChange={(event) => setFilterValue(event.target.value)}
+            required
+          />
+        </div>
 
-      <label htmlFor="sortOrder">Ordre d’affichage</label>
-      <input
-        id="sortOrder"
-        type="number"
-        min={0}
-        max={9999}
-        value={sortOrder}
-        onChange={(event) => setSortOrder(event.target.value)}
-      />
+        <div>
+          <label htmlFor="sortOrder">Ordre d’affichage</label>
+          <input
+            id="sortOrder"
+            type="number"
+            min={0}
+            max={9999}
+            value={sortOrder}
+            onChange={(event) => setSortOrder(event.target.value)}
+          />
+        </div>
+      </div>
 
-      <label htmlFor="published">
+      <label className="choice" htmlFor="published">
         <input
           id="published"
           type="checkbox"
           checked={published}
           onChange={(event) => setPublished(event.target.checked)}
-        />{' '}
-        Publiée
+        />
+        Publiée sur le site
       </label>
 
       {translations.map((entry, index) => (
-        <div key={entry.lang} className="panel">
-          <h4>{entry.lang.toUpperCase()}</h4>
+        <div key={entry.lang} className="translation">
+          <h3>{LANGUAGE_LABEL[entry.lang] ?? entry.lang.toUpperCase()}</h3>
 
-          <label htmlFor={`title-${entry.lang}`}>Titre</label>
-          <input
-            id={`title-${entry.lang}`}
-            value={entry.title}
-            onChange={(event) => update(index, 'title', event.target.value)}
-            required
-          />
+          <div className="form-grid">
+            <div className="wide">
+              <label htmlFor={`title-${entry.lang}`}>Titre</label>
+              <input
+                id={`title-${entry.lang}`}
+                value={entry.title}
+                onChange={(event) => update(index, 'title', event.target.value)}
+                required
+              />
+            </div>
 
-          <label htmlFor={`summary-${entry.lang}`}>Résumé (méta-description)</label>
-          <input
-            id={`summary-${entry.lang}`}
-            value={entry.summary}
-            onChange={(event) => update(index, 'summary', event.target.value)}
-            required
-          />
+            <div className="wide">
+              <label htmlFor={`summary-${entry.lang}`}>Résumé (méta-description)</label>
+              <input
+                id={`summary-${entry.lang}`}
+                value={entry.summary}
+                onChange={(event) => update(index, 'summary', event.target.value)}
+                required
+              />
+            </div>
 
-          <label htmlFor={`body-${entry.lang}`}>Texte de la page</label>
-          <textarea
-            id={`body-${entry.lang}`}
-            rows={10}
-            value={entry.body}
-            onChange={(event) => update(index, 'body', event.target.value)}
-            required
-          />
+            <div className="wide">
+              <label htmlFor={`body-${entry.lang}`}>Texte de la page</label>
+              <textarea
+                id={`body-${entry.lang}`}
+                rows={10}
+                value={entry.body}
+                onChange={(event) => update(index, 'body', event.target.value)}
+                required
+              />
+            </div>
 
-          {entry.lang !== 'fr' ? (
-            <button
-              type="button"
-              className="secondary"
-              onClick={() =>
-                setTranslations((current) => current.filter((_, position) => position !== index))
-              }
-            >
-              Retirer cette langue
-            </button>
-          ) : null}
+            {entry.lang !== 'fr' ? (
+              <div className="wide">
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() =>
+                    setTranslations((current) =>
+                      current.filter((_, position) => position !== index),
+                    )
+                  }
+                >
+                  Retirer cette langue
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       ))}
 
-      {available.length > 0 ? (
-        <span className="actions">
-          {available.map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              className="secondary"
-              onClick={() => setTranslations((current) => [...current, { ...EMPTY, lang }])}
-            >
-              Ajouter {lang.toUpperCase()}
-            </button>
-          ))}
-        </span>
-      ) : null}
-
-      <button type="submit" disabled={save.isPending}>
-        Enregistrer
-      </button>
+      <div className="actions">
+        <button type="submit" disabled={save.isPending}>
+          Enregistrer
+        </button>
+        {available.map((lang) => (
+          <button
+            key={lang}
+            type="button"
+            className="secondary"
+            onClick={() => setTranslations((current) => [...current, { ...EMPTY, lang }])}
+          >
+            Ajouter la version {ADJECTIVE[lang] ?? lang}
+          </button>
+        ))}
+      </div>
 
       {save.isError ? (
         <p role="alert" className="error">
